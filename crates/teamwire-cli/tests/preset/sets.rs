@@ -360,14 +360,30 @@ fn the_research_note_states_what_song_and_greptile_measured() {
          on the 29 artifacts with no failed session.",
         "\"the classification is keyword-based and was not validated\"",
         "measured the recall of high-severity bugs",
-        "about 2.0 and 3.2 percentage points",
+        // Greptile's own-code claim is prose with no number, and its
+        // numbers compare the two models on the same pull requests.
+        "The post says that \"both models find more bugs in code written by the other model \
+         than in code they wrote themselves\", and gives no number for that claim.",
+        "In Claude Code's pull requests, GPT-5.5 caught a higher share of high-severity bugs \
+         than Opus 4.7. In Codex's pull requests, Opus 4.7 caught a higher share than GPT-5.5.",
+        "the post states no gap in percentage points",
+        // Song's mixed pair against two GPT-5.4 reviews: a gain that is not
+        // significant, in the words and numbers of section 5.2.
+        "The mixed pair scored 4.1 points higher, 82 of 145 planted errors against 76. The \
+         paper finds that gain not significant, with a 95% confidence interval of -2.1 to \
+         10.3 points and an adjusted p of .184.",
     ] {
         assert!(note.contains(phrase), "the note lacks: {phrase}");
     }
-    assert!(
-        !note.contains("2 to 3 points more"),
-        "the note still counts bugs"
-    );
+    for gone in [
+        "2 to 3 points more",
+        "2.0 and 3.2",
+        "puts the gap at about 2.0",
+        "higher in the other model's pull requests",
+        "did not beat them",
+    ] {
+        assert!(!note.contains(gone), "the note still says: {gone}");
+    }
 }
 
 /// Launch compares briefs only between planned readers, and reads an
