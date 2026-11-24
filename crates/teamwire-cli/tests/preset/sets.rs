@@ -444,12 +444,17 @@ fn the_two_limits_of_the_set_warnings_are_written_beside_them() {
          `$TEAMWIRE_HOME/teams/<team>/briefs/<role>.md`, and the team's archive keeps the \
          copy after a close.",
         "run `diff` on their two brief files",
-        "Launch pairs each reader of the spec file with every other reader of the set, \
-         earlier readers included.",
+        "Launch pairs each reader of the spec file with the set's other readers, earlier \
+         readers included. Launch skips an earlier reader that was removed or failed before \
+         it reported.",
         "two launches at the same time can miss two readers of one family (`set_same_family`)",
     ] {
         assert!(section.contains(phrase), "the set section lacks: {phrase}");
     }
+    assert!(
+        !section.contains("with every other reader of the set"),
+        "the set section still pairs a new reader with every earlier reader"
+    );
     assert!(
         !section.contains("only between readers of the spec file"),
         "the set section still says the family check sees only the spec file"

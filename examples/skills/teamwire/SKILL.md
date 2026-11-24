@@ -527,8 +527,9 @@ briefs and the families of a set's readers, and each check has one limit:
   every member's brief at `$TEAMWIRE_HOME/teams/<team>/briefs/<role>.md`,
   and the team's archive keeps the copy after a close. To compare two
   readers' briefs by hand, run `diff` on their two brief files.
-- **The families.** Launch pairs each reader of the spec file with every
-  other reader of the set, earlier readers included. Launch reads an
+- **The families.** Launch pairs each reader of the spec file with the
+  set's other readers, earlier readers included. Launch skips an earlier
+  reader that was removed or failed before it reported. Launch reads an
   earlier reader's model from the record of its start. A reader whose
   launch has not finished yet has no model there. So two launches at the
   same time can miss two readers of one family (`set_same_family`).
