@@ -81,13 +81,20 @@ harmonic mean of precision and recall.
 
 Greptile ran 1,000 real pull requests and measured the recall of
 high-severity bugs. The post says that "both models find more bugs in code
-written by the other model than in code they wrote themselves", and gives no
-number for that claim. The post's prose also compares the two models on the
-same pull requests. In Claude Code's pull requests, GPT-5.5 caught a higher
-share of high-severity bugs than Opus 4.7. In Codex's pull requests, Opus
-4.7 caught a higher share than GPT-5.5. The post's chart shows four values,
-60.0%, 62.0%, 53.7% and 50.5%, and the post states no gap in percentage
-points. Greptile sells a review tool, reports no variance and builds its ground truth from a
+written by the other model than in code they wrote themselves". The post's
+first figure, "Recall of high severity bugs", sits under the heading "Each
+model finds more bugs in the other model's code". On "Claude Authored PRs",
+"Claude Opus 4.7" scored 60.0% and "GPT 5.5" scored 62.0%. On "Codex
+Authored PRs", "Claude Opus 4.7" scored 53.7% and "GPT 5.5" scored 50.5%.
+The figure's page code ties each value to a model by the legend's colour,
+and to a group by its place under the group's label. So on each set of pull
+requests, the model that did not write the code scored higher. GPT 5.5
+scored 2.0 points higher on Claude Code's pull requests, and Claude Opus 4.7
+scored 3.2 points higher on Codex's. The post itself states no gap in
+percentage points. Read across the two groups, the figure fits the post's
+sentence for GPT 5.5 only. GPT 5.5 scored 62.0% on Claude Code's code and
+50.5% on its own. Claude Opus 4.7 scored 53.7% on Codex's code and 60.0% on
+its own. Greptile sells a review tool, reports no variance and builds its ground truth from a
 heuristic. A design-document study (arXiv 2606.01490) scored a reviewer from
 another family at 4.606 of 5, against 4.493 for a same-family reviewer.
 Model judges gave every score, with no human check.
@@ -466,7 +473,7 @@ SWE for software engineering.
 | --- | --- | --- | --- | --- |
 | Song, "When Does a Second Model Help? Cross-Model Review in LLM Verification" (arXiv 2610.01471 v2) | 2026-10-01, rev. 2026-10-06 | https://arxiv.org/html/2610.01471v2 | A GPT-5.4 reviewer is not significantly better in F1 than a fresh Claude session. A fresh Claude plus GPT-5.4 pair matched 56.7% of planted errors, against 42.7% for two fresh Claude reviews. | measured, on point |
 | Song, "Cross-Context Review" (arXiv 2603.12123 v2) | 2026-03-12, rev. 2026-10-01 | https://arxiv.org/abs/2603.12123 | A fresh session beat a second pass in the same session. A fresh session did not differ significantly from the first same-session review. | measured, nearby |
-| Greptile, "Models are worse at reviewing their own code" | 2026-07-21 | https://www.greptile.com/blog/model-inversion | The post says that each model finds more bugs in the other model's code, and gives no number for that claim. On the same pull requests, GPT-5.5 caught a higher share of high-severity bugs than Opus 4.7 in Claude Code's pull requests, and Opus 4.7 a higher share than GPT-5.5 in Codex's. The chart shows 60.0%, 62.0%, 53.7% and 50.5%, and the post states no gap in percentage points. The post reports no variance. | measured, on point (a review-tool maker with a stake, weak controls) |
+| Greptile, "Models are worse at reviewing their own code" | 2026-07-21 | https://www.greptile.com/blog/model-inversion | The post's first figure, under the heading "Each model finds more bugs in the other model's code", gives the recall of high-severity bugs. On "Claude Authored PRs", "Claude Opus 4.7" scored 60.0% and "GPT 5.5" 62.0%. On "Codex Authored PRs", "Claude Opus 4.7" scored 53.7% and "GPT 5.5" 50.5%. On each set, the model that did not write the code scored higher, by 2.0 and 3.2 points. The post itself states no gap, and reports no variance. | measured, on point (a review-tool maker with a stake, weak controls) |
 | Kumar, Bararia, Raj, "Bigger Isn't Always Better" (arXiv 2606.15689) | 2026-04-09 | https://arxiv.org/html/2606.15689v1 | Every two-model union scored a lower F1 than the best single model. The union numbers do not add up. | measured, on point |
 | Kanamarlapudi and K, "LLM Consortium for Software Design Refinement" (arXiv 2606.01490) | 2026-05-31 | https://arxiv.org/html/2606.01490v1 | Joined parallel plans scored worst of 12 setups. One planner with a reviewer from another family scored second. | measured, on point (design documents, judged by models, no human check) |
 | Kim, Garg, Peng, Garg, "Correlated Errors in Large Language Models" (arXiv 2506.07962, International Conference on Machine Learning 2025) | 2025-06-09 | https://arxiv.org/html/2506.07962v1 | Two wrong models pick the same wrong answer about 60% of the time. Same-company pairs agree a little more. | measured, nearby |

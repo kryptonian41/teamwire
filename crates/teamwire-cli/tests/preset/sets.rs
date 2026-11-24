@@ -404,13 +404,18 @@ fn the_research_note_states_what_song_and_greptile_measured() {
          on the 29 artifacts with no failed session.",
         "\"the classification is keyword-based and was not validated\"",
         "measured the recall of high-severity bugs",
-        // Greptile's own-code claim is prose with no number, and its
-        // numbers compare the two models on the same pull requests.
-        "The post says that \"both models find more bugs in code written by the other model \
-         than in code they wrote themselves\", and gives no number for that claim.",
-        "In Claude Code's pull requests, GPT-5.5 caught a higher share of high-severity bugs \
-         than Opus 4.7. In Codex's pull requests, Opus 4.7 caught a higher share than GPT-5.5.",
-        "the post states no gap in percentage points",
+        // Greptile's first figure: each value with the model and the group
+        // the post gives it, the two gaps on the same pull requests, and the
+        // fact that the post itself states no gap.
+        "The post's first figure, \"Recall of high severity bugs\", sits under the heading \
+         \"Each model finds more bugs in the other model's code\".",
+        "On \"Claude Authored PRs\", \"Claude Opus 4.7\" scored 60.0% and \"GPT 5.5\" scored \
+         62.0%. On \"Codex Authored PRs\", \"Claude Opus 4.7\" scored 53.7% and \"GPT 5.5\" \
+         scored 50.5%.",
+        "GPT 5.5 scored 2.0 points higher on Claude Code's pull requests, and Claude Opus 4.7 \
+         scored 3.2 points higher on Codex's.",
+        "The post itself states no gap in percentage points.",
+        "On \"Claude Authored PRs\", \"Claude Opus 4.7\" scored 60.0% and \"GPT 5.5\" 62.0%.",
         // Song's mixed pair against two GPT-5.4 reviews: a gain that is not
         // significant, in the words and numbers of section 5.2.
         "The mixed pair scored 4.1 points higher, 82 of 145 planted errors against 76. The \
@@ -425,6 +430,7 @@ fn the_research_note_states_what_song_and_greptile_measured() {
     for gone in [
         "2 to 3 points more",
         "higher in the other model's pull requests",
+        "gives no number for that claim",
         "did not beat them",
     ] {
         assert!(!note.contains(gone), "the note still says: {gone}");
