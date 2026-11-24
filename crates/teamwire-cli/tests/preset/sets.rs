@@ -419,10 +419,11 @@ fn the_research_note_states_what_song_and_greptile_measured() {
     ] {
         assert!(note.contains(phrase), "the note lacks: {phrase}");
     }
+    // The old text tied Greptile's 2.0 and 3.2 to one model's recall on
+    // the other model's pull requests. The ban covers that pairing only, so
+    // a correct sentence may still give the two gaps.
     for gone in [
         "2 to 3 points more",
-        "2.0 and 3.2",
-        "puts the gap at about 2.0",
         "higher in the other model's pull requests",
         "did not beat them",
     ] {
