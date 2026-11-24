@@ -158,7 +158,7 @@ fn the_skill_describes_set_and_quiet() {
 }
 
 /// The closing section and the reference show the money line, with a
-/// made-up role and an OpenRouter model as `<vendor>/<model>`, and say what
+/// made-up role and an `OpenRouter` model as `<vendor>/<model>`, and say what
 /// the `model` label holds for each kind of provider.
 #[test]
 fn the_skill_and_the_reference_show_the_money_line() {
@@ -227,14 +227,11 @@ fn the_skill_and_the_reference_show_the_money_line() {
     assert!(reference.contains("The counter `teamwire.member.cost`, unit `usd`"));
 }
 
-/// The text of `text` from `start` up to the first `end` after it, with
-/// both ends. It fails the test when either end is missing.
+/// The text of `text` between `start` and the first `end` after it.
 fn between<'a>(text: &'a str, start: &str, end: &str) -> &'a str {
-    let from = text.find(start).unwrap_or_else(|| panic!("no {start}"));
-    let len = text[from..]
-        .find(end)
-        .unwrap_or_else(|| panic!("no {end} after {start}"));
-    &text[from..from + len + end.len()]
+    let (_, rest) = text.split_once(start).unwrap();
+    let (inside, _) = rest.split_once(end).unwrap();
+    inside
 }
 
 /// The reference lists every set warning launch prints, as the interface
