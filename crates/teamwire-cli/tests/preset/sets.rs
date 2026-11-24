@@ -158,8 +158,8 @@ fn the_skill_describes_set_and_quiet() {
 }
 
 /// The closing section and the reference show the money line, with a
-/// made-up role and an `OpenRouter` model as `<vendor>/<model>`, and say what
-/// the `model` label holds for each kind of provider.
+/// made-up role and the model as `<vendor>/<model>`, and say that the
+/// `model` label is pi's string unchanged, with examples only.
 #[test]
 fn the_skill_and_the_reference_show_the_money_line() {
     let line = "teamwire.member.cost{team=myteam,role=revb,kind=reviewer,\
@@ -170,15 +170,16 @@ fn the_skill_and_the_reference_show_the_money_line() {
     assert!(closing.contains(line), "{closing}");
     assert!(flat(closing).contains("read a missing line as not recorded, never as zero"));
     assert!(reference.contains(line));
-    // The two placeholders stand for two different strings, and each one
-    // says which. The `model` label is pi's string unchanged, whose shape
-    // depends on the provider, so the lead finds money by the role.
+    // The `model` label is pi's string unchanged. Its shape does not tell
+    // the provider: the direct Groq provider records `openai/gpt-oss-120b`,
+    // and OpenRouter's router records `auto`. So the docs give shapes as
+    // examples only, and the lead finds money by the role.
     for phrase in [
-        "The `model` label is the model string as pi's session file records it, unchanged.",
-        "For an OpenRouter model that string is `<vendor>/<model>`, without the `openrouter/` \
-         that the spec's id starts with.",
-        "A direct provider records a bare name, such as `gpt-5`.",
-        "An OpenRouter alias can start with `~`.",
+        "The `model` label is the model string exactly as pi's session file records it, \
+         unchanged.",
+        "The `<vendor>/<model>` in the line above is only an example of that string.",
+        "Other examples are `openai/gpt-oss-120b` from the direct Groq provider and `auto` \
+         from OpenRouter.",
         "Find a member's money by its `role` label, not by a `model` label you guessed.",
     ] {
         assert!(
@@ -188,16 +189,27 @@ fn the_skill_and_the_reference_show_the_money_line() {
     }
     let reference_flat = flat(&reference);
     for phrase in [
-        "its `model` is the model string as pi's session file records it, unchanged:",
-        "`<vendor>/<model>` for an OpenRouter model",
-        "a bare name such as `gpt-5` for a direct provider",
-        "can start with `~` for an OpenRouter alias",
+        "its `model` is the model string exactly as pi's session file records it, unchanged, \
+         such as `openai/gpt-oss-120b` from the direct Groq provider or `auto` from OpenRouter.",
         "Find a member's money by its `role` label, not by a guessed `model` label.",
     ] {
         assert!(
             reference_flat.contains(phrase),
             "the reference lacks: {phrase}"
         );
+    }
+    for (place, text) in [("SKILL.md", flat(&skill)), ("reference.md", reference_flat)] {
+        for gone in [
+            "A direct provider records a bare name",
+            "a bare name such as `gpt-5` for a direct provider",
+            "For an OpenRouter model that string is",
+            "`<vendor>/<model>` for an OpenRouter model",
+        ] {
+            assert!(
+                !text.contains(gone),
+                "{place} still ties the label to a provider: {gone}"
+            );
+        }
     }
     assert!(flat(&skill).contains(
         "A pi id is the whole id that `teamwire models --harness pi` prints, with its provider \
