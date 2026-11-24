@@ -194,17 +194,21 @@ fn the_fill_is_the_newest_reading() {
 }
 
 /// A pi session file in the shape pi 1.4 writes, its message text cut out.
-/// One line is made up for the test: the `"type":"usage"` line that holds a
-/// `cost`. No real pi file has that line type. It proves that a line of any
-/// type other than `message` adds no tokens and no money.
+/// Two lines are made up for the test, both of type `"usage"`, and no real
+/// pi file has a line of that type. The first holds its model, usage and
+/// `cost` at the top level with no `message` object, so it proves that such
+/// a line adds no tokens and no money. The second holds a nested assistant
+/// `message` with a model, a usage and a cost, so it proves that the reader
+/// checks the line's type: a line of any type other than `message` adds
+/// nothing even when it carries a whole assistant message.
 const USAGE_FIXTURE: &str = include_str!("fixtures/session-usage.jsonl");
 
 /// Every assistant message counts once, by its model. pi splits a response
 /// into input, output, cache reads and cache writes, as Claude Code does.
 /// Its money is `usage.cost.total`, rounded per reply to whole millionths
 /// of a dollar: 25424 + 9515 (from 9515.3) + 23481 (from 23480.5) for
-/// the Gemini model. A model a subscription pays for records 0. The
-/// made-up `"type":"usage"` line counts for nothing.
+/// the Gemini model. A model a subscription pays for records 0. The two
+/// made-up `"type":"usage"` lines count for nothing.
 #[test]
 fn the_usage_sums_every_assistant_message_by_model() {
     let rig = Rig::new();
