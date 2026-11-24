@@ -353,21 +353,34 @@ fn the_research_note_states_what_song_and_greptile_measured() {
     );
 }
 
-/// Launch compares briefs only within one spec file, and reads an earlier
-/// reader's model from the record of its start. The set section tells the
-/// lead to launch the readers together, and each list of the warnings says
-/// the limit beside its code.
+/// Launch compares briefs only between planned readers, and reads an
+/// earlier reader's model from the record of its start. The set section
+/// tells the lead to launch the readers together, gives the true reason for
+/// the brief limit and where each brief is kept, and each list of the
+/// warnings says the limit beside its code. Launch does keep every brief, so
+/// no file may say that it stores none.
 #[test]
 fn the_two_limits_of_the_set_warnings_are_written_beside_them() {
-    let section = set_section();
+    let section = flat(&set_section());
     for phrase in [
         "Launch every reader of one set from one spec file.",
-        "teamwire stores no brief text.",
+        "Launch compares the briefs of planned readers only, the readers of the spec file \
+         it launches. It never reads the stored brief of an earlier reader.",
         "never compares a reader added later with `--add` with an earlier one (`set_briefs_differ`)",
+        "Launch keeps a copy of every member's brief at \
+         `$TEAMWIRE_HOME/teams/<team>/briefs/<role>.md`, and the team's archive keeps the \
+         copy after a close.",
+        "run `diff` on their two brief files",
+        "Launch pairs each reader of the spec file with every other reader of the set, \
+         earlier readers included.",
         "two launches at the same time can miss two readers of one family (`set_same_family`)",
     ] {
         assert!(section.contains(phrase), "the set section lacks: {phrase}");
     }
+    assert!(
+        !section.contains("only between readers of the spec file"),
+        "the set section still says the family check sees only the spec file"
+    );
     let row = |text: &str, code: &str| -> String {
         text.lines()
             .find(|l| l.starts_with(&format!("| `{code}` |")))
@@ -378,11 +391,25 @@ fn the_two_limits_of_the_set_warnings_are_written_beside_them() {
     let cli = repo_doc("docs/api/cli.md");
     for (place, text) in [("reference.md", &reference), ("cli.md", &cli)] {
         let briefs = row(text, "set_briefs_differ");
-        assert!(briefs.contains("no brief text"), "{place}: {briefs}");
+        assert!(
+            briefs.contains("never reads the stored brief of an earlier reader"),
+            "{place}: {briefs}"
+        );
         let family = row(text, "set_same_family");
         assert!(
             family.contains("two launches at the same time can miss this warning"),
             "{place}: {family}"
+        );
+    }
+    let skill = example("skills/teamwire/SKILL.md");
+    for (place, text) in [
+        ("SKILL.md", &skill),
+        ("reference.md", &reference),
+        ("cli.md", &cli),
+    ] {
+        assert!(
+            !flat(text).contains("stores no brief text"),
+            "{place} still says that no brief text is stored"
         );
     }
 }

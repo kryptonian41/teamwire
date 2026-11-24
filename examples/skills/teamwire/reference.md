@@ -138,7 +138,7 @@ reader prints nothing.
 | `set_family_unknown` | A reader names no model, or launch cannot tell its model's family. | Fill in the model, or check its family by eye. |
 | `set_mixed_kinds` | Two readers of one set differ in kind. | Give every reader of the set one kind. |
 | `set_reader_not_quiet` | A reader may send messages. | Give it `"quiet": true`, or use a kind that is quiet by nature. |
-| `set_briefs_differ` | Two readers in the spec file have different brief text. teamwire stores no brief text, so launch never compares a reader added later with `--add` with an earlier reader. | Give every reader the same `task` or the same `task_file`. Launch every reader of one set from one spec file. |
+| `set_briefs_differ` | Two readers in the spec file have different brief text. Launch compares planned readers only, and never reads the stored brief of an earlier reader, so it never compares a reader added later with `--add` with an earlier reader. Each brief is kept at `teams/<team>/briefs/<role>.md`, so `diff` on two of those files compares two readers by hand. | Give every reader the same `task` or the same `task_file`. Launch every reader of one set from one spec file. |
 | `set_reconciler_alone` | A `reconciler` has no set label, or no reader carries its label. | Fix the reconciler's `set` label. |
 | `set_reconciler_early` | A `reconciler` is in the same spec file as a reader of its set, or a reader has not reported. One line per such reader. | Leave the reconciler out, and add it with `--add` after every reader has reported. |
 
