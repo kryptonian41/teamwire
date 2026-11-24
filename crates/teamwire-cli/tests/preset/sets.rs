@@ -158,8 +158,8 @@ fn the_skill_describes_set_and_quiet() {
 }
 
 /// The closing section and the reference show the money line, with a
-/// made-up role and the model as `<vendor>/<model>`, since no file under
-/// `examples/` names a real model.
+/// made-up role and an OpenRouter model as `<vendor>/<model>`, and say what
+/// the `model` label holds for each kind of provider.
 #[test]
 fn the_skill_and_the_reference_show_the_money_line() {
     let line = "teamwire.member.cost{team=myteam,role=revb,kind=reviewer,\
@@ -197,13 +197,38 @@ fn the_skill_and_the_reference_show_the_money_line() {
         "A pi id is the whole id that `teamwire models --harness pi` prints, with its provider \
          first, such as `openrouter/<vendor>/<model>`."
     ));
-    for text in [&skill, &reference] {
+    // The old placeholder `<provider>` meant two strings. The ban covers
+    // the places that used it: the set example with the sentence before
+    // it, and the money line with its sentence in each file. A later,
+    // unrelated `<provider>` elsewhere in the two files is allowed.
+    let set_example = between(
+        &skill,
+        "This spec adds a reviewer set to the team `myteam`.",
+        "\n```\n",
+    );
+    let skill_money = between(closing, "Read each member's token use", "never as zero.");
+    let reference_money = between(&reference, "| `teamwire metrics [<team>]", "\n");
+    for (place, text) in [
+        ("the set example", set_example),
+        ("the skill's money line", skill_money),
+        ("the reference's money line", reference_money),
+    ] {
         assert!(
             !text.contains("<provider>"),
-            "a placeholder still reads <provider>"
+            "a placeholder in {place} still reads <provider>"
         );
     }
     assert!(reference.contains("The counter `teamwire.member.cost`, unit `usd`"));
+}
+
+/// The text of `text` from `start` up to the first `end` after it, with
+/// both ends. It fails the test when either end is missing.
+fn between<'a>(text: &'a str, start: &str, end: &str) -> &'a str {
+    let from = text.find(start).unwrap_or_else(|| panic!("no {start}"));
+    let len = text[from..]
+        .find(end)
+        .unwrap_or_else(|| panic!("no {end} after {start}"));
+    &text[from..from + len + end.len()]
 }
 
 /// The reference lists every set warning launch prints, as the interface
