@@ -181,7 +181,10 @@ fn the_skill_and_the_reference_show_the_money_line() {
         "An OpenRouter alias can start with `~`.",
         "Find a member's money by its `role` label, not by a `model` label you guessed.",
     ] {
-        assert!(flat(closing).contains(phrase), "the closing section lacks: {phrase}");
+        assert!(
+            flat(closing).contains(phrase),
+            "the closing section lacks: {phrase}"
+        );
     }
     let reference_flat = flat(&reference);
     for phrase in [
@@ -191,7 +194,10 @@ fn the_skill_and_the_reference_show_the_money_line() {
         "can start with `~` for an OpenRouter alias",
         "Find a member's money by its `role` label, not by a guessed `model` label.",
     ] {
-        assert!(reference_flat.contains(phrase), "the reference lacks: {phrase}");
+        assert!(
+            reference_flat.contains(phrase),
+            "the reference lacks: {phrase}"
+        );
     }
     assert!(flat(&skill).contains(
         "A pi id is the whole id that `teamwire models --harness pi` prints, with its provider \
