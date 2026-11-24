@@ -1302,10 +1302,13 @@ model, in dollars to 4 places:
 teamwire.member.cost{team=myteam,role=revb,kind=reviewer,model=<vendor>/<model>,effort=high,task_class=judgement} 1.5878 usd
 ```
 
-The `model` label is the model as pi's session file records it,
-`<vendor>/<model>`, without the `openrouter/` that the spec's id starts
-with. A Claude Code member gets no money line, so read a missing line as not
-recorded, never as zero.
+The `model` label is the model string as pi's session file records it,
+unchanged. For an OpenRouter model that string is `<vendor>/<model>`,
+without the `openrouter/` that the spec's id starts with. A direct provider
+records a bare name, such as `gpt-5`. An OpenRouter alias can start with
+`~`. Find a member's money by its `role` label, not by a `model` label you
+guessed. A Claude Code member gets no money line, so read a missing line as
+not recorded, never as zero.
 
 ```bash
 teamwire close <team> --dry-run    # print the plan

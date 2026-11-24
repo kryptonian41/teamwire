@@ -171,11 +171,28 @@ fn the_skill_and_the_reference_show_the_money_line() {
     assert!(flat(closing).contains("read a missing line as not recorded, never as zero"));
     assert!(reference.contains(line));
     // The two placeholders stand for two different strings, and each one
-    // says which.
-    assert!(flat(closing).contains(
-        "The `model` label is the model as pi's session file records it, `<vendor>/<model>`, \
-         without the `openrouter/` that the spec's id starts with."
-    ));
+    // says which. The `model` label is pi's string unchanged, whose shape
+    // depends on the provider, so the lead finds money by the role.
+    for phrase in [
+        "The `model` label is the model string as pi's session file records it, unchanged.",
+        "For an OpenRouter model that string is `<vendor>/<model>`, without the `openrouter/` \
+         that the spec's id starts with.",
+        "A direct provider records a bare name, such as `gpt-5`.",
+        "An OpenRouter alias can start with `~`.",
+        "Find a member's money by its `role` label, not by a `model` label you guessed.",
+    ] {
+        assert!(flat(closing).contains(phrase), "the closing section lacks: {phrase}");
+    }
+    let reference_flat = flat(&reference);
+    for phrase in [
+        "its `model` is the model string as pi's session file records it, unchanged:",
+        "`<vendor>/<model>` for an OpenRouter model",
+        "a bare name such as `gpt-5` for a direct provider",
+        "can start with `~` for an OpenRouter alias",
+        "Find a member's money by its `role` label, not by a guessed `model` label.",
+    ] {
+        assert!(reference_flat.contains(phrase), "the reference lacks: {phrase}");
+    }
     assert!(flat(&skill).contains(
         "A pi id is the whole id that `teamwire models --harness pi` prints, with its provider \
          first, such as `openrouter/<vendor>/<model>`."
