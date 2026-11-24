@@ -225,7 +225,11 @@ fn the_skill_and_the_reference_show_the_money_line() {
         "\n```\n",
     );
     let skill_money = between(closing, "Read each member's token use", "never as zero.");
-    let reference_money = between(&reference, "| `teamwire metrics [<team>]", "\n");
+    let reference_money = between(
+        &reference,
+        "The counter `teamwire.member.cost`",
+        "not by a guessed `model` label.",
+    );
     for (place, text) in [
         ("the set example", set_example),
         ("the skill's money line", skill_money),
