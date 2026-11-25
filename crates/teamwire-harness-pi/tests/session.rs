@@ -194,21 +194,23 @@ fn the_fill_is_the_newest_reading() {
 }
 
 /// A pi session file in the shape pi 1.4 writes, its message text cut out.
-/// Two lines are made up for the test, both of type `"usage"`, and no real
-/// pi file has a line of that type. The first holds its model, usage and
-/// `cost` at the top level with no `message` object, so it proves that such
-/// a line adds no tokens and no money. The second holds a nested assistant
-/// `message` with a model, a usage and a cost, so it proves that the reader
-/// checks the line's type: a line of any type other than `message` adds
-/// nothing even when it carries a whole assistant message.
+/// Some lines are made up for the test, in the shapes pi 1.6.0's
+/// `session-format.md` documents, and each proves one rule of the reader:
+/// - `u1` is a `"type":"usage"` line, as pi writes one when it warms a
+///   prompt cache. Its model, usage and `cost` sit at the top level, and it
+///   counts under that model.
+/// - `x1` is a line of type `"custom"` that carries a top-level model and
+///   usage and a whole nested assistant `message`. It proves that the
+///   reader checks the line's type: a line of a type pi does not count adds
+///   nothing, whatever it carries.
 const USAGE_FIXTURE: &str = include_str!("fixtures/session-usage.jsonl");
 
-/// Every assistant message counts once, by its model. pi splits a response
-/// into input, output, cache reads and cache writes, as Claude Code does.
-/// Its money is `usage.cost.total`, rounded per reply to whole millionths
-/// of a dollar: 25424 + 9515 (from 9515.3) + 23481 (from 23480.5) for
-/// the Gemini model. A model a subscription pays for records 0. The two
-/// made-up `"type":"usage"` lines count for nothing.
+/// Every line pi counts toward its totals counts once, by its model. pi
+/// splits a response into input, output, cache reads and cache writes, as
+/// Claude Code does. Its money is `usage.cost.total`, rounded per line to
+/// whole millionths of a dollar: 25424 + 1000 (the cache warming of `u1`) +
+/// 9515 (from 9515.3) + 23481 (from 23480.5) for the Gemini model. A model a
+/// subscription pays for records 0.
 #[test]
 fn the_usage_sums_every_assistant_message_by_model() {
     let rig = Rig::new();
@@ -241,9 +243,9 @@ fn the_usage_sums_every_assistant_message_by_model() {
         TokenCounts {
             input: 23_755,
             output: 856,
-            cache_read: 23_498,
+            cache_read: 33_498,
             cache_creation: 0,
-            cost_micro_usd: 58_420,
+            cost_micro_usd: 59_420,
         },
     );
     assert_eq!(
@@ -255,6 +257,33 @@ fn the_usage_sums_every_assistant_message_by_model() {
         rig.pi().session_usage(&other, Some(&path)).unwrap(),
         Some(want)
     );
+}
+
+/// pi writes a `"type":"usage"` line each time it warms a prompt cache, and
+/// its `cacheWarming` setting is on by default. pi counts that line toward
+/// the session's totals, under the line's own top-level `model`. The line
+/// is the example in pi 1.6.0's `docs/session-format.md`.
+#[test]
+fn a_usage_line_counts_under_its_own_model() {
+    let rig = Rig::new();
+    let warm = r#"{"type":"usage","id":"f6g7h8i9","parentId":"e5f6g7h8","timestamp":"2024-12-03T14:08:00.000Z","kind":"cache_warm","provider":"anthropic","model":"claude-sonnet-4-5","usage":{"input":0,"output":0,"cacheRead":50000,"cacheWrite":0,"totalTokens":50000,"cost":{"input":0,"output":0,"cacheRead":0.015,"cacheWrite":0,"total":0.015}}}"#;
+    rig.write(
+        "2026-11-10T07-27-55-158Z",
+        ID,
+        &[header(ID), warm.to_owned()],
+    );
+    let mut want = SessionUsage::new();
+    want.insert(
+        "claude-sonnet-4-5".to_owned(),
+        TokenCounts {
+            input: 0,
+            output: 0,
+            cache_read: 50_000,
+            cache_creation: 0,
+            cost_micro_usd: 15_000,
+        },
+    );
+    assert_eq!(rig.pi().session_usage(&id(), None).unwrap(), Some(want));
 }
 
 #[test]
