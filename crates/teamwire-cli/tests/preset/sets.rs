@@ -513,3 +513,49 @@ fn the_two_limits_of_the_set_warnings_are_written_beside_them() {
         );
     }
 }
+
+/// The metrics doc states the pi reader's rule: every line pi counts toward
+/// its own session totals counts once, and the work of tools and summaries
+/// sits under `model=summaries`. The old rule, assistant messages only, is
+/// gone from both rows.
+#[test]
+fn the_metrics_doc_states_which_pi_lines_count() {
+    let metrics = repo_doc("docs/metrics.md");
+    let row = |name: &str| {
+        flat(
+            metrics
+                .lines()
+                .find(|l| l.starts_with(&format!("| `{name}` |")))
+                .unwrap_or_default(),
+        )
+    };
+    let tokens = row("teamwire.member.tokens");
+    for phrase in [
+        "The reading counts each line that pi counts toward its own session totals, once.",
+        "An assistant message counts under its model.",
+        "A `usage` line, which pi writes for work such as cache warming, counts under its own \
+         model.",
+        "A tool result, a compaction or a branch summary that holds a `usage` counts under \
+         `model=summaries`, because pi records no model for that work.",
+    ] {
+        assert!(tokens.contains(phrase), "the tokens row lacks: {phrase}");
+    }
+    let cost = row("teamwire.member.cost");
+    for phrase in [
+        "A pi member's money is `usage.cost.total` of each line that its pi session file \
+         counts, the same lines as for tokens, rounded per line to the nearest millionth.",
+        "Money from a tool result or a summary appears under `model=summaries`.",
+        "The reader skips a line of any other type.",
+    ] {
+        assert!(cost.contains(phrase), "the cost row lacks: {phrase}");
+    }
+    for (place, text) in [("tokens row", &tokens), ("cost row", &cost)] {
+        for gone in [
+            "every assistant message once",
+            "of each assistant message in its pi session file",
+            "Only `message` lines hold a `cost` in real pi files",
+        ] {
+            assert!(!text.contains(gone), "the {place} still says: {gone}");
+        }
+    }
+}
