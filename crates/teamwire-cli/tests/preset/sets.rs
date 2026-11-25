@@ -173,7 +173,9 @@ fn the_skill_and_the_reference_show_the_money_line() {
     // The `model` label is pi's string unchanged. Its shape does not tell
     // the provider: the direct Groq provider records `openai/gpt-oss-120b`,
     // and OpenRouter's router records `auto`. So the docs give shapes as
-    // examples only, and the lead finds money by the role.
+    // examples only, and the lead finds money by the role. The pi reader
+    // counts every line pi counts toward its session totals, and puts the
+    // work of tools and summaries under the fixed key `summaries`.
     for phrase in [
         "The `model` label is the model string exactly as pi's session file records it, \
          unchanged.",
@@ -181,6 +183,12 @@ fn the_skill_and_the_reference_show_the_money_line() {
         "Other examples are `openai/gpt-oss-120b` from the direct Groq provider and `auto` \
          from OpenRouter.",
         "Find a member's money by its `role` label, not by a `model` label you guessed.",
+        "A pi member's money and tokens include every line that pi counts toward its own \
+         session totals.",
+        "Those lines are pi's replies, pi's `usage` lines such as cache warming, and the model \
+         work of tools and summaries.",
+        "Money and tokens from a tool result or a summary appear under `model=summaries`, \
+         because pi records no model for that work.",
     ] {
         assert!(
             flat(closing).contains(phrase),
@@ -192,6 +200,9 @@ fn the_skill_and_the_reference_show_the_money_line() {
         "its `model` is the model string exactly as pi's session file records it, unchanged, \
          such as `openai/gpt-oss-120b` from the direct Groq provider or `auto` from OpenRouter.",
         "Find a member's money by its `role` label, not by a guessed `model` label.",
+        "A pi member's money and tokens include pi's `usage` lines, such as cache warming.",
+        "Money and tokens from a tool result or a summary appear under `model=summaries`, \
+         because pi records no model for that work.",
     ] {
         assert!(
             reference_flat.contains(phrase),

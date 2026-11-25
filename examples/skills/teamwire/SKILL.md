@@ -1307,7 +1307,12 @@ The `model` label is the model string exactly as pi's session file records
 it, unchanged. The `<vendor>/<model>` in the line above is only an example
 of that string. Other examples are `openai/gpt-oss-120b` from the direct
 Groq provider and `auto` from OpenRouter. Find a member's money by its
-`role` label, not by a `model` label you guessed. A Claude Code member gets no money line, so read a missing line as
+`role` label, not by a `model` label you guessed. A pi member's money and
+tokens include every line that pi counts toward its own session totals.
+Those lines are pi's replies, pi's `usage` lines such as cache warming, and
+the model work of tools and summaries. Money and tokens from a tool result
+or a summary appear under `model=summaries`, because pi records no model for
+that work. A Claude Code member gets no money line, so read a missing line as
 not recorded, never as zero.
 
 ```bash
