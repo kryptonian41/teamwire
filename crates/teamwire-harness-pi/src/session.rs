@@ -37,6 +37,10 @@ const TAIL_BYTES: u64 = 4 << 20;
 /// has a time budget, and usage needs the whole file.
 const MAX_USAGE_BYTES: u64 = 64 << 20;
 
+/// The model key for usage pi counts apart from any model, which pi itself
+/// groups as `Tools/summaries`.
+const SUMMARIES: &str = "summaries";
+
 /// An id that is also a part of a file name must not leave its directory.
 fn is_plain(id: &SessionId) -> bool {
     let s = id.as_str();
@@ -238,7 +242,10 @@ pub(crate) fn context_fill(file: &Path) -> Option<Fill> {
 /// - a `message` line whose `message.role` is `assistant` counts under its
 ///   `message.model`;
 /// - a `usage` line, which pi writes for work outside the conversation such
-///   as warming a prompt cache, counts under its top-level `model`.
+///   as warming a prompt cache, counts under its top-level `model`;
+/// - a `message` line whose `message.role` is `toolResult` and that holds a
+///   `message.usage`, the work of a tool that ran a model, counts under the
+///   fixed key `summaries`.
 ///
 /// Every model string is kept as pi recorded it. A line of any other type
 /// adds nothing, even when it carries an assistant message. pi writes each
@@ -284,6 +291,7 @@ fn counted_usage(doc: &Value) -> Option<(&str, &Value)> {
             let message = doc.get("message")?;
             match message.get("role")?.as_str()? {
                 "assistant" => model_and_usage(message),
+                "toolResult" => Some((SUMMARIES, message.get("usage")?)),
                 _ => None,
             }
         }

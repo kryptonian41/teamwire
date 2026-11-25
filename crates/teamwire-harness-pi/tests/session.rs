@@ -199,6 +199,9 @@ fn the_fill_is_the_newest_reading() {
 /// - `u1` is a `"type":"usage"` line, as pi writes one when it warms a
 ///   prompt cache. Its model, usage and `cost` sit at the top level, and it
 ///   counts under that model.
+/// - `t1` is a tool result with a `usage`, as pi writes one for a tool that
+///   ran a model. It counts under the fixed key `summaries`. The real tool
+///   result before it has no `usage` and adds nothing.
 /// - `x1` is a line of type `"custom"` that carries a top-level model and
 ///   usage and a whole nested assistant `message`. It proves that the
 ///   reader checks the line's type: a line of a type pi does not count adds
@@ -210,7 +213,8 @@ const USAGE_FIXTURE: &str = include_str!("fixtures/session-usage.jsonl");
 /// Claude Code does. Its money is `usage.cost.total`, rounded per line to
 /// whole millionths of a dollar: 25424 + 1000 (the cache warming of `u1`) +
 /// 9515 (from 9515.3) + 23481 (from 23480.5) for the Gemini model. A model a
-/// subscription pays for records 0.
+/// subscription pays for records 0. The tool result `t1` makes the
+/// `summaries` entry.
 #[test]
 fn the_usage_sums_every_assistant_message_by_model() {
     let rig = Rig::new();
@@ -248,6 +252,16 @@ fn the_usage_sums_every_assistant_message_by_model() {
             cost_micro_usd: 59_420,
         },
     );
+    want.insert(
+        "summaries".to_owned(),
+        TokenCounts {
+            input: 700,
+            output: 40,
+            cache_read: 300,
+            cache_creation: 20,
+            cost_micro_usd: 950,
+        },
+    );
     assert_eq!(
         rig.pi().session_usage(&id(), None).unwrap(),
         Some(want.clone())
@@ -281,6 +295,34 @@ fn a_usage_line_counts_under_its_own_model() {
             cache_read: 50_000,
             cache_creation: 0,
             cost_micro_usd: 15_000,
+        },
+    );
+    assert_eq!(rig.pi().session_usage(&id(), None).unwrap(), Some(want));
+}
+
+/// A tool that runs a model of its own records that work as the `usage` of
+/// its tool result (pi 1.6.0's `message-types.md`). pi counts it toward the
+/// session's totals, apart from any model, so teamwire counts it under the
+/// fixed key `summaries`. A tool result without a `usage` adds nothing.
+#[test]
+fn a_tool_result_with_usage_counts_under_summaries() {
+    let rig = Rig::new();
+    let nested = r#"{"type":"message","id":"t1","parentId":"a1","timestamp":"2026-11-10T07:28:05.856Z","message":{"role":"toolResult","toolCallId":"call_1","toolName":"subagent","content":[],"usage":{"input":700,"output":40,"cacheRead":300,"cacheWrite":20,"totalTokens":1060,"cost":{"input":0.0007,"output":0.0002,"cacheRead":0.00003,"cacheWrite":0.00002,"total":0.00095}},"isError":false,"timestamp":1794295685856}}"#;
+    let plain = r#"{"type":"message","id":"t2","parentId":"t1","timestamp":"2026-11-10T07:28:06.856Z","message":{"role":"toolResult","toolCallId":"call_2","toolName":"read","content":[],"isError":false,"timestamp":1794295686856}}"#;
+    rig.write(
+        "2026-11-10T07-27-55-158Z",
+        ID,
+        &[header(ID), nested.to_owned(), plain.to_owned()],
+    );
+    let mut want = SessionUsage::new();
+    want.insert(
+        "summaries".to_owned(),
+        TokenCounts {
+            input: 700,
+            output: 40,
+            cache_read: 300,
+            cache_creation: 20,
+            cost_micro_usd: 950,
         },
     );
     assert_eq!(rig.pi().session_usage(&id(), None).unwrap(), Some(want));
