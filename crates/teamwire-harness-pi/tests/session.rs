@@ -202,6 +202,9 @@ fn the_fill_is_the_newest_reading() {
 /// - `t1` is a tool result with a `usage`, as pi writes one for a tool that
 ///   ran a model. It counts under the fixed key `summaries`. The real tool
 ///   result before it has no `usage` and adds nothing.
+/// - `c1` is a compaction and `b1` a branch summary, each with the `usage`
+///   of the model work that wrote its summary. Both count under
+///   `summaries`.
 /// - `x1` is a line of type `"custom"` that carries a top-level model and
 ///   usage and a whole nested assistant `message`. It proves that the
 ///   reader checks the line's type: a line of a type pi does not count adds
@@ -213,8 +216,9 @@ const USAGE_FIXTURE: &str = include_str!("fixtures/session-usage.jsonl");
 /// Claude Code does. Its money is `usage.cost.total`, rounded per line to
 /// whole millionths of a dollar: 25424 + 1000 (the cache warming of `u1`) +
 /// 9515 (from 9515.3) + 23481 (from 23480.5) for the Gemini model. A model a
-/// subscription pays for records 0. The tool result `t1` makes the
-/// `summaries` entry.
+/// subscription pays for records 0. The `summaries` entry is the tool
+/// result `t1` plus the compaction `c1` plus the branch summary `b1`:
+/// 950 + 2000 + 1300 millionths of a dollar.
 #[test]
 fn the_usage_sums_every_assistant_message_by_model() {
     let rig = Rig::new();
@@ -255,11 +259,11 @@ fn the_usage_sums_every_assistant_message_by_model() {
     want.insert(
         "summaries".to_owned(),
         TokenCounts {
-            input: 700,
-            output: 40,
-            cache_read: 300,
+            input: 8_700,
+            output: 640,
+            cache_read: 1_300,
             cache_creation: 20,
-            cost_micro_usd: 950,
+            cost_micro_usd: 4_250,
         },
     );
     assert_eq!(
@@ -323,6 +327,35 @@ fn a_tool_result_with_usage_counts_under_summaries() {
             cache_read: 300,
             cache_creation: 20,
             cost_micro_usd: 950,
+        },
+    );
+    assert_eq!(rig.pi().session_usage(&id(), None).unwrap(), Some(want));
+}
+
+/// pi records the model work that writes a compaction summary or a branch
+/// summary as the top-level `usage` of that line (pi 1.6.0's
+/// `session-format.md`). pi counts both toward the session's totals, apart
+/// from any model, so teamwire adds both under the fixed key `summaries`.
+/// The two lines carry different numbers, so the sum needs each of them.
+#[test]
+fn a_compaction_and_a_branch_summary_count_under_summaries() {
+    let rig = Rig::new();
+    let compaction = r#"{"type":"compaction","id":"c1","parentId":"a1","timestamp":"2026-11-10T07:40:00.000Z","summary":"cut","firstKeptEntryId":"a1","tokensBefore":50000,"usage":{"input":5000,"output":400,"cacheRead":0,"cacheWrite":0,"totalTokens":5400,"cost":{"input":0.0015,"output":0.0005,"cacheRead":0,"cacheWrite":0,"total":0.002}}}"#;
+    let branch = r#"{"type":"branch_summary","id":"b1","parentId":"a1","timestamp":"2026-11-10T07:41:00.000Z","fromId":"c1","summary":"cut","usage":{"input":3000,"output":200,"cacheRead":1000,"cacheWrite":0,"totalTokens":4200,"cost":{"input":0.0009,"output":0.0003,"cacheRead":0.0001,"cacheWrite":0,"total":0.0013}}}"#;
+    rig.write(
+        "2026-11-10T07-27-55-158Z",
+        ID,
+        &[header(ID), compaction.to_owned(), branch.to_owned()],
+    );
+    let mut want = SessionUsage::new();
+    want.insert(
+        "summaries".to_owned(),
+        TokenCounts {
+            input: 8_000,
+            output: 600,
+            cache_read: 1_000,
+            cache_creation: 0,
+            cost_micro_usd: 3_300,
         },
     );
     assert_eq!(rig.pi().session_usage(&id(), None).unwrap(), Some(want));

@@ -245,7 +245,10 @@ pub(crate) fn context_fill(file: &Path) -> Option<Fill> {
 ///   as warming a prompt cache, counts under its top-level `model`;
 /// - a `message` line whose `message.role` is `toolResult` and that holds a
 ///   `message.usage`, the work of a tool that ran a model, counts under the
-///   fixed key `summaries`.
+///   fixed key `summaries`;
+/// - a `compaction` or `branch_summary` line that holds a top-level
+///   `usage`, the work of writing that summary, counts under `summaries`
+///   too.
 ///
 /// Every model string is kept as pi recorded it. A line of any other type
 /// adds nothing, even when it carries an assistant message. pi writes each
@@ -296,6 +299,7 @@ fn counted_usage(doc: &Value) -> Option<(&str, &Value)> {
             }
         }
         "usage" => model_and_usage(doc),
+        "compaction" | "branch_summary" => Some((SUMMARIES, doc.get("usage")?)),
         _ => None,
     }
 }
