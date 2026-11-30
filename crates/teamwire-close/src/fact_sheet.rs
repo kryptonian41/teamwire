@@ -34,7 +34,7 @@ fn count(value: &Value) -> usize {
 }
 
 /// Writes every entry of `team`, of any scope, to `<team_dir>/facts.json`.
-/// No store gives `{"entries": []}`. Returns the step's detail.
+/// No store gives `{"entries": [], "errors": []}`. Returns the step's detail.
 pub(crate) fn export(ctx: &Ctx<'_>, team: &Ulid, team_dir: &Path) -> String {
     let value = match teamwire_facts::export_team(&env(ctx), team) {
         Ok(value) => value,

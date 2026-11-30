@@ -73,7 +73,9 @@ pub fn touches_any(entry: &Entry, touches: &dyn Fn(&str) -> bool) -> bool {
 }
 
 /// Every entry this team wrote or named, of any scope, with every revision
-/// and check: `{"entries": [...]}`. No store is `{"entries": []}`.
+/// and check, and the rows that did not parse:
+/// `{"entries": [...], "errors": [...]}`. No store is
+/// `{"entries": [], "errors": []}`.
 pub fn export_team(env: &FactsEnv<'_>, team: &Ulid) -> Result<Value, StoreError> {
     let sheet = Sheet::read(env)?;
     let entries: Vec<&Entry> = sheet
