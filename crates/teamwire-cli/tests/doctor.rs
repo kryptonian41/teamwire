@@ -516,6 +516,45 @@ fn a_database_of_another_schema_version_fails() {
     assert_eq!(exit_code(&checks), 2);
 }
 
+/// The fact store's line: "not created yet" when no entry was ever
+/// written, its schema version once one was, and a failure for a store of
+/// a newer version (ADR 0063).
+#[test]
+fn the_facts_store_line_reports_a_missing_a_current_and_a_newer_store() {
+    let bed = Bed::healthy();
+    let detail = |checks: &[Check]| {
+        checks
+            .iter()
+            .find(|c| c.name == "facts store")
+            .map(|c| (c.level, c.detail.clone()))
+            .unwrap()
+    };
+    let (level, text) = detail(&bed.checks());
+    assert_eq!(level, Level::Pass);
+    assert!(text.contains("not created yet"), "{text}");
+    assert!(!teamwire_store::facts_path(bed.home.path()).exists());
+
+    drop(teamwire_store::FactStore::open(bed.home.path()).unwrap());
+    let (level, text) = detail(&bed.checks());
+    assert_eq!(level, Level::Pass);
+    assert!(
+        text.contains(&format!(
+            "schema version {}",
+            teamwire_store::FACTS_SCHEMA_VERSION
+        )),
+        "{text}"
+    );
+
+    let path = teamwire_store::facts_path(bed.home.path());
+    // `PRAGMA user_version` is bytes 60..64 of the database header.
+    let mut bytes = std::fs::read(&path).unwrap();
+    bytes[60..64].copy_from_slice(&(teamwire_store::FACTS_SCHEMA_VERSION + 1).to_be_bytes());
+    std::fs::write(&path, bytes).unwrap();
+    let checks = bed.checks();
+    assert_eq!(detail(&checks).0, Level::Fail, "{checks:?}");
+    assert_eq!(exit_code(&checks), 2);
+}
+
 /// A team no read-write open has migrated since an upgrade is healthy: its
 /// rows read, and the next write migrates it.
 #[test]

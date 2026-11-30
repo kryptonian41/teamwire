@@ -1491,6 +1491,7 @@ dependencies = [
  "teamwire-close",
  "teamwire-core",
  "teamwire-deliver",
+ "teamwire-facts",
  "teamwire-fakes",
  "teamwire-harness-claude",
  "teamwire-harness-pi",

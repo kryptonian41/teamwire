@@ -7,6 +7,13 @@ use std::time::Duration;
 
 use clap::{ArgGroup, Args, Parser, Subcommand};
 
+mod facts;
+
+pub(crate) use facts::{
+    FactsAcceptArgs, FactsAddArgs, FactsArgs, FactsCheckArgs, FactsCommand, FactsListArgs,
+    FactsReasonArgs, FactsRetireArgs, FactsShowArgs, FactsUpdateArgs, RevisionFlags, WriteFlags,
+};
+
 #[derive(Parser)]
 #[command(
     name = "teamwire",
@@ -65,6 +72,8 @@ pub(crate) enum Command {
     Log(LogArgs),
     /// The "Decisions I made" blocks of members' reports. Reads only.
     Decisions(DecisionsArgs),
+    /// The fact sheet: graded facts and dated decisions, kept across teams.
+    Facts(FactsArgs),
     /// Record this session as the team's lead, or hand this lead's teams to
     /// a fresh lead session.
     Lead(LeadArgs),

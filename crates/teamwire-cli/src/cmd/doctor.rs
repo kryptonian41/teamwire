@@ -17,7 +17,7 @@ use teamwire_core::{
 
 use crate::Global;
 use crate::cmd::doctor_speckit::speckit_checks;
-use crate::cmd::doctor_teams::database_checks;
+use crate::cmd::doctor_teams::{database_checks, fact_store_check};
 pub(crate) use crate::cmd::host_pick::{Host, HostPick, pick_host};
 use crate::cmd::install::wanted_command;
 use crate::cmd::lead_setup_check::{self, HarnessInputs, on_path, version_check};
@@ -367,6 +367,7 @@ fn lead_handoff_check(setting: &LeadHandoffSetting) -> Option<Check> {
 pub(crate) fn diagnose(inputs: &Inputs<'_>) -> Vec<Check> {
     let mut checks = disk_checks(inputs);
     checks.extend(database_checks(inputs));
+    checks.push(fact_store_check(inputs));
     if inputs.host == Host::Herdr {
         checks.push(herdr_hook_check(inputs));
         checks.extend(herdr_pi_check(inputs));

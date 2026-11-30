@@ -4,7 +4,7 @@
 
 use teamwire_core::platform::ProcessRef;
 use teamwire_core::{Config, ReportState, TeamName, TeamState};
-use teamwire_store::{Ctx, SCHEMA_VERSION, Store};
+use teamwire_store::{Ctx, FactStore, SCHEMA_VERSION, Store};
 
 use crate::cmd::doctor::{Check, Inputs};
 
@@ -185,4 +185,26 @@ pub(crate) fn database_checks(inputs: &Inputs<'_>) -> Vec<Check> {
         )];
     }
     teams.iter().flat_map(|t| team_checks(inputs, t)).collect()
+}
+
+/// The fact store's line (ADR 0063): its schema version, "not created yet"
+/// when no entry was ever written, or `FAIL` when it cannot be opened, its
+/// version is newer than this binary, or `quick_check` finds damage. Opens
+/// read-only and creates nothing.
+pub(crate) fn fact_store_check(inputs: &Inputs<'_>) -> Check {
+    const NAME: &str = "facts store";
+    let store = match FactStore::open_read_only(&inputs.home) {
+        Ok(None) => return Check::pass(NAME, "ok (not created yet)"),
+        Ok(Some(store)) => store,
+        Err(e) => return Check::fail(NAME, e.to_string()),
+    };
+    let version = match store.schema_version() {
+        Ok(version) => version,
+        Err(e) => return Check::fail(NAME, e.to_string()),
+    };
+    match store.quick_check() {
+        Ok(text) if text == "ok" => Check::pass(NAME, format!("ok, schema version {version}")),
+        Ok(text) => Check::fail(NAME, format!("the database has problems: {text}")),
+        Err(e) => Check::fail(NAME, e.to_string()),
+    }
 }

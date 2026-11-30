@@ -17,6 +17,7 @@ serde_json = { workspace = true }
 teamwire-close = { workspace = true }
 teamwire-core = { workspace = true }
 teamwire-deliver = { workspace = true }
+teamwire-facts = { workspace = true }
 teamwire-harness-claude = { workspace = true }
 teamwire-harness-pi = { workspace = true }
 teamwire-host-herdr = { workspace = true }
