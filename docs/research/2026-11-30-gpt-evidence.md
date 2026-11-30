@@ -42,7 +42,7 @@ read on 2026-11-30.
 Four findings matter for picking a seat:
 
 - **For review, the newest measured GPT is still GPT-6.1 Sol.** It ranks 2nd
-  of 13 on CodeReviewBench. No board has a GPT-6.2 review row.
+  of 13 on CodeReviewBench, and is the top GPT row there. No board has a GPT-6.2 review row.
 - **6.2 Sol is close to 6.2 Astra on building code, for a quarter of the
   price.** 61.5% against 62.1% on Terminal-Bench 4.1, inside both
   intervals. 41.5% against 41.7% on FrontierCode-AA 2.0 at `max`.
@@ -229,9 +229,10 @@ three boards the file already uses for `judgement` had these GPT rows:
 | Qodo, <https://www.qodo.ai/blog/which-llm-should-review-your-code/> (2026-10-12) | GPT-6 Sol, GPT-6 Astra, GPT-6 Luna | No |
 
 Every GPT row on these boards is already in the file. So the measured
-evidence for GPT on review is still GPT-6.1 Sol and older. GPT-6.1 Sol is the
-strongest GPT reviewer the boards show: 2nd on CodeReviewBench, behind only
-Kimi K3.1 Pro and ahead of Opus 5.5 (43.9). GPT-6 Luna at its default effort
+evidence for GPT on review is still GPT-6.1 Sol and older. On
+CodeReviewBench, GPT-6.1 Sol is 2nd, behind only Kimi K3.1 Pro and ahead of
+Opus 5.5 (43.9). On IronBee, GPT-5.6 Terra at `xhigh` (F2 48.9) is the top
+GPT row, just above GPT-6.1 Sol at `xhigh` (47.5). GPT-6 Luna at its default effort
 reasons very little on review (about 25 reasoning tokens a pull request, per
 CodeReviewBench's footnote) and found 6.6% of the bugs. IronBee measured Luna
 at `xhigh` at F2 44.2, level with GPT-6.1 Sol at its default. So Luna as a
@@ -403,5 +404,4 @@ What the table shows:
 - **No `-pro` result on any board.**
 - **Only one GPT row run in pi**, GPT-6 Luna on the Artificial Analysis
   index. No board ran GPT-6.2 in pi.
-- **GPT-6.1 Terra below `max`, and GPT-6 Luna below `max`,** appear on no
-  board read here.
+- **GPT-6.1 Terra below `max`** appears on no board read here.
