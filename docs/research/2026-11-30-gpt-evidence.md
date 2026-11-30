@@ -249,3 +249,72 @@ at `max`, and the only measured result for reading code is SWE-Atlas-QnA-AA
 (already in the file from 2026-11-20). On SWE-Atlas-QnA-AA, GPT-6.2 Astra and
 Sol both rank below GPT-6.1 Sol and GPT-6 Astra at `max` (ranks 17 to 25
 against 12 and 13).
+
+### Artificial Analysis Coding Agent Index: two more parts, and a run in pi
+
+<https://artificialanalysis.ai/agents/coding-agents>. The charts draw from
+data embedded in the page. That data says it was materialized
+2026-11-29T13:06 UTC, so every new entry carries 2026-11-29. The text a
+fetch tool returns holds no chart values. The numbers below were read from
+the embedded data in the page's HTML.
+
+The index has three parts. The file already held one,
+SWE-Atlas-QnA-AA, in `read_only_survey`. The 2026-11-24 note said a later
+refresh could add the other two to `contained_feature`. This note adds them
+for GPT rows only, as two new sources:
+
+- "Artificial Analysis Coding Agent Index: FrontierCode-AA 2.0". The page
+  says "an attempt that fails any blocking check scores 0, and one that
+  passes them all scores between 70% and 100%". 396 attempts a row.
+- "Artificial Analysis Coding Agent Index: Terminal-Bench (AA)". Each
+  attempt passes or fails. 198 attempts a row. The data names the part
+  `terminal-bench-v4`, while the page's change notice says "Terminal-Bench
+  4.1 replaces Terminal-Bench 4.0" in the index. The note cannot tell which
+  version these rows ran, so the source name carries no version.
+
+Rows kept: every GPT row run in Codex (6.2 Astra and 6.2 Sol at all five
+levels, 6.1 Sol, 6.1 Terra, 6 Astra and 6 Luna at `max`), and 6 Luna at
+`max` in pi. 15 rows a part. The ranks compare only these GPT rows, and each
+claim says so. Other vendors' rows on the same parts are not in the file.
+A rank 1 here means best of the kept GPT rows, not best on the board.
+
+| Model | Level | FrontierCode-AA 2.0 | Terminal-Bench (AA) | SWE-Atlas-QnA-AA (already in the file) |
+| --- | --- | --- | --- | --- |
+| 6.2 Astra | `max` | 41.7% | 63.6% | 55.1% |
+| 6.2 Astra | `xhigh` | 43.5% | 62.1% | 53.8% |
+| 6.2 Astra | `high` | 42.2% | 60.1% | 54.6% |
+| 6.2 Astra | `medium` | 39.9% | 53.5% | 53.8% |
+| 6.2 Astra | `low` | 26.5% | 43.9% | 36.3% |
+| 6.2 Sol | `max` | 41.5% | 58.1% | 46.2% |
+| 6.2 Sol | `xhigh` | 40.4% | 57.6% | 51.3% |
+| 6.2 Sol | `high` | 38.3% | 53.5% | 50.5% |
+| 6.2 Sol | `medium` | 36.3% | 49.5% | 50.3% |
+| 6.2 Sol | `low` | 28.1% | 40.9% | 42.5% |
+| 6.1 Sol | `max` | 42.5% | 54.0% | 59.9% |
+| 6.1 Terra | `max` | 41.4% | 50.5% | 54.0% |
+| 6 Astra | `max` | 42.6% | 57.6% | 59.1% |
+| 6 Luna | `max`, Codex | 24.1% | 15.2% | 38.4% |
+| 6 Luna | `max`, pi | 19.2% | 8.1% | 36.3% |
+
+What the table shows:
+
+- **On FrontierCode-AA 2.0, 6.2 is no better than 6.1 Sol or 6 Astra.** 6.2
+  Astra at `xhigh` (43.5%) leads, but 6 Astra (42.6%), 6.1 Sol (42.5%), 6.2
+  Astra `high` (42.2%), 6.2 Sol `max` (41.5%) and 6.1 Terra (41.4%) are within
+  about two points. The page gives no interval.
+- **On Terminal-Bench (AA), 6.2 leads.** 6.2 Astra `max` 63.6% and `xhigh`
+  62.1%, against 57.6% for 6 Astra and 54.0% for 6.1 Sol at `max`.
+- **`low` costs a lot on every part.** 6.2 Astra drops from 39.9% at
+  `medium` to 26.5% at `low` on FrontierCode-AA, and 6.2 Sol from 36.3% to
+  28.1%.
+- **`max` is not always best.** 6.2 Astra scored higher at `xhigh` than at
+  `max` on FrontierCode-AA, and 6.2 Sol scored higher at `xhigh` than at
+  `max` on SWE-Atlas-QnA-AA (51.3% against 46.2%). 25 of 6.2 Sol's 372
+  attempts at `max` on SWE-Atlas-QnA-AA ended in a refusal, the most of
+  any 6.2 row.
+- **GPT-6 Luna in pi scored below Luna in Codex on all three parts.** The
+  board ran Luna at `max` in thirteen harnesses with the same settings. In
+  pi it scored 19.2%, 8.1% and 36.3%. In Codex it scored 24.1%, 15.2% and
+  38.4%. This is the only measured GPT row in pi on any board read. The
+  file adds the pi row to `read_only_survey` as well, at rank 27, level
+  with 6.2 Astra at `low` (36.3%), so no existing rank moved.
