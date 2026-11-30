@@ -81,6 +81,21 @@ fn exit_zero_and_clean_only_when_every_member_passes() {
 }
 
 #[test]
+fn a_missing_fact_store_prints_one_note_line_and_stays_clean() {
+    let (fx, _repo) = team("exit 0", &[("src/lib.rs", "fn a() {}\n")]);
+    let run = teamwire(&fx, &["verify", "alpha"]);
+    assert_eq!(run.code, 0, "{}{}", run.out, run.err);
+    let note = "fact-stale: not checked, the fact store does not exist yet";
+    assert_eq!(
+        run.out.lines().filter(|l| *l == note).count(),
+        1,
+        "{}",
+        run.out
+    );
+    assert!(run.out.trim_end().ends_with("clean"), "{}", run.out);
+}
+
+#[test]
 fn a_failing_check_exits_two_and_names_the_log() {
     let (fx, _repo) = team("echo boom >&2; exit 3", &[("src/lib.rs", "")]);
     let run = teamwire(&fx, &["verify", "alpha", "--role", "api"]);

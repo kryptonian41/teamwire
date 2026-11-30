@@ -4,7 +4,7 @@
 //!
 //! Never: change a member's worktree; count a waiver at another HEAD except
 //! a file flag's whose file is unchanged there; run a check except through
-//! `Platform::run` with the member's timeout.
+//! `Platform::run` with the member's timeout; write the fact store.
 //!
 //! Three ways to switch a test off stay unflagged, because no line-by-line
 //! rule sees them: `#[cfg(not(test))]` (the rules have no path filter, so
@@ -24,6 +24,7 @@ use teamwire_store::{Ctx, NewVerifyRecord, StoreError, Waiver};
 use thiserror::Error;
 
 mod check;
+mod fact_stale;
 mod files;
 mod git;
 mod inspect;
@@ -39,6 +40,7 @@ pub use owns::Owns;
 pub use pin::{Pin, pin};
 pub use report::{report_check, report_path};
 
+use fact_stale::FactSheet;
 use git::Git;
 use inspect::{RawFlag, inspect_diff};
 use rules::Ruleset;
@@ -167,6 +169,10 @@ pub struct VerifyReport {
     pub repaired: Vec<PathBuf>,
     /// The `--deep` result, when it was asked for.
     pub deep: Option<DeepReport>,
+    /// Why no `fact-stale` flag was checked: the fact store is missing or
+    /// cannot be read. `None` when it was read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub facts_note: Option<String>,
 }
 
 impl VerifyReport {
@@ -202,10 +208,11 @@ pub fn run(
         None => members,
     };
     let rules = Ruleset::load()?;
+    let sheet = FactSheet::load(ctx)?;
     let team_dir = report::team_dir(ctx)?;
     let mut records = Vec::new();
     for member in &chosen {
-        records.push(verify_member(ctx, &rules, &team_dir, member)?);
+        records.push(verify_member(ctx, &rules, &sheet, &team_dir, member)?);
     }
     let repaired = if opts.repair_files {
         repair_copies(ctx)?
@@ -223,6 +230,7 @@ pub fn run(
         copies,
         repaired,
         deep,
+        facts_note: sheet.note(),
     })
 }
 
@@ -242,7 +250,8 @@ pub fn waive(
     let git = Git::new(ctx.platform, &member.cwd);
     let head = git.head()?;
     let rules = Ruleset::load()?;
-    let raised = member_flags(ctx, &rules, &member, &git);
+    let sheet = FactSheet::load(ctx)?;
+    let raised = member_flags(ctx, &rules, &sheet, &member, &git);
     if !raised.iter().any(|f| f.id == flag.as_str()) {
         return Err(VerifyError::UnknownFlag(flag.clone()));
     }
@@ -274,6 +283,7 @@ fn skipped(member: &Member, note: impl Into<String>) -> VerifyRecord {
 fn verify_member(
     ctx: &mut Ctx<'_>,
     rules: &Ruleset,
+    sheet: &FactSheet,
     team_dir: &Path,
     member: &Member,
 ) -> Result<VerifyRecord, VerifyError> {
@@ -308,7 +318,7 @@ fn verify_member(
         Err(_) => None,
     };
     let raised = if worktree {
-        member_flags(ctx, rules, member, &git)
+        member_flags(ctx, rules, sheet, member, &git)
     } else {
         Vec::new()
     };
@@ -412,19 +422,29 @@ fn no_commits_flag(ctx: &Ctx<'_>, member: &Member, git: &Git<'_>) -> Option<RawF
     })
 }
 
-/// The flags a worktree member raises now: its diff, its report, and any
-/// uncommitted path. Each flag id appears once.
-fn member_flags(ctx: &Ctx<'_>, rules: &Ruleset, member: &Member, git: &Git<'_>) -> Vec<RawFlag> {
+/// The flags a worktree member raises now: its diff, the facts its diff
+/// made stale, its report, and any uncommitted path. Each flag id appears
+/// once.
+fn member_flags(
+    ctx: &Ctx<'_>,
+    rules: &Ruleset,
+    sheet: &FactSheet,
+    member: &Member,
+    git: &Git<'_>,
+) -> Vec<RawFlag> {
     let mut flags = Vec::new();
     let start = match (member.base_sha.as_deref(), member.base.as_deref()) {
         (Some(sha), base) => Some(git.diff_base(sha, base)),
         (None, base) => base.map(str::to_owned),
     };
     match start {
-        Some(start) => match inspect_diff(git, &start, &member.owns, rules) {
-            Ok(found) => flags.extend(found),
-            Err(e) => flags.push(RawFlag::new("diff-failed", e.to_string())),
-        },
+        Some(start) => {
+            match inspect_diff(git, &start, &member.owns, rules) {
+                Ok(found) => flags.extend(found),
+                Err(e) => flags.push(RawFlag::new("diff-failed", e.to_string())),
+            }
+            flags.extend(sheet.stale_flags(git, member, &start));
+        }
         None => flags.push(RawFlag::new(
             "no-base",
             "no base recorded; the diff was not checked",
