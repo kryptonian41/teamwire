@@ -139,7 +139,7 @@ fn read(
         .map(|s| Status::parse(s).map_err(|e| ToolFailure::invalid(format!("status: {e}"))))
         .collect::<Result<Vec<_>, _>>()?;
     let view = if let Some(id) = &input.id {
-        let view = teamwire_facts::show(env, who, id, input.history);
+        let view = teamwire_facts::show(env, who, id, input.history, input.at.as_deref());
         if view.entries.is_empty() && view.unreadable.is_none() {
             return Err(ToolFailure::new(
                 "not_found.fact",

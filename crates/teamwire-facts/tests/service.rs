@@ -58,7 +58,7 @@ fn anchored(text: &str, recheck: Option<&str>) -> AddRequest {
 }
 
 fn status_of(bed: &Bed, id: &str) -> Status {
-    let view = show(&bed.env(), &bed.shell(), id, false);
+    let view = show(&bed.env(), &bed.shell(), id, false, None);
     view.entries.first().unwrap().status
 }
 
@@ -189,7 +189,7 @@ fn a_changed_anchor_is_suspect_and_names_the_path() {
     assert_eq!(status_of(&bed, &f.display_id), Status::Current);
     bed.repo
         .commit(&[("src/lib.rs", "changed\n")], "change lib");
-    let view = show(&bed.env(), &bed.shell(), &f.display_id, false);
+    let view = show(&bed.env(), &bed.shell(), &f.display_id, false, None);
     let seen = view.entries.first().unwrap();
     assert_eq!(seen.status, Status::Suspect);
     assert_eq!(seen.changed, ["src/lib.rs"]);
@@ -199,11 +199,14 @@ fn a_changed_anchor_is_suspect_and_names_the_path() {
         &bed.env(),
         &bed.shell(),
         &ListQuery {
-            at: Some(first),
+            at: Some(first.clone()),
             ..ListQuery::default()
         },
     );
     assert_eq!(at_first.entries.len(), 1, "{:?}", at_first.errors);
+    let one_at_first = show(&bed.env(), &bed.shell(), &f.display_id, false, Some(&first));
+    let seen = one_at_first.entries.first().unwrap();
+    assert_eq!(seen.status, Status::Current, "{:?}", one_at_first.errors);
 }
 
 #[test]
@@ -234,7 +237,7 @@ fn a_passing_check_moves_the_anchors_so_the_fact_is_current_again() {
     .unwrap();
     assert_eq!(report.exit_code(), 0);
     assert_eq!(status_of(&bed, &f.display_id), Status::Current);
-    let shown = show(&env, &shell, &f.display_id, false);
+    let shown = show(&env, &shell, &f.display_id, false, None);
     assert_eq!(shown.entries.first().unwrap().grade, Some(Grade::Checked));
 }
 
@@ -427,7 +430,7 @@ fn a_path_with_a_control_character_is_refused_as_an_anchor_or_a_cite() {
 fn a_read_fact_needs_cites_of_existing_lines_at_a_commit_and_no_machine_scope() {
     let bed = Bed::new(FILES);
     let ok = add(&bed.env(), &bed.shell(), &read_fact(&bed, "src/lib.rs:3")).unwrap();
-    let shown = show(&bed.env(), &bed.shell(), &ok.display_id, false);
+    let shown = show(&bed.env(), &bed.shell(), &ok.display_id, false, None);
     let anchors = &shown
         .entries
         .first()
@@ -644,7 +647,7 @@ fn a_check_that_ends_after_a_purge_stores_no_output() {
         },
     )
     .unwrap();
-    let view = show(&env, &shell, &f.display_id, true);
+    let view = show(&env, &shell, &f.display_id, true, None);
     let entry = &view.entries.first().unwrap().entry;
     assert_eq!(entry.state, State::Purged);
     let outputs: Vec<&str> = entry.checks.iter().map(|c| c.output.as_str()).collect();

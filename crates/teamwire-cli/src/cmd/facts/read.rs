@@ -57,7 +57,7 @@ pub(super) fn show(at: &At<'_>, a: &FactsShowArgs) -> ExitCode {
         Ok(caller) => caller,
         Err(code) => return code,
     };
-    let view = teamwire_facts::show(&at.env, &caller, &a.id, a.history);
+    let view = teamwire_facts::show(&at.env, &caller, &a.id, a.history, None);
     if view.entries.is_empty() && view.unreadable.is_none() {
         for error in &view.errors {
             warn(&format!("warning: {error}"));

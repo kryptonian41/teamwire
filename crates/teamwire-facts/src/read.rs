@@ -245,14 +245,21 @@ pub fn list(env: &FactsEnv<'_>, caller: &Caller, query: &ListQuery) -> ListView 
 }
 
 /// One entry by id, whatever its status, or `None` when the caller may not
-/// see it.
-pub fn show(env: &FactsEnv<'_>, caller: &Caller, id: &str, history: bool) -> ListView {
+/// see it. `at` names the commit its anchors are compared at, as in `list`.
+pub fn show(
+    env: &FactsEnv<'_>,
+    caller: &Caller,
+    id: &str,
+    history: bool,
+    at: Option<&str>,
+) -> ListView {
     list(
         env,
         caller,
         &ListQuery {
             id: Some(id.to_owned()),
             history,
+            at: at.map(str::to_owned),
             all: true,
             ..ListQuery::default()
         },

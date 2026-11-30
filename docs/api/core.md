@@ -948,7 +948,8 @@ pub fn actor_of(kind: AuthorKind, role: Option<&Role>) -> Option<Actor>;
 ```
 
 "At or after" is the one time rule for checks: a check whose `at` equals the
-revision's `written_at` counts as after it.
+revision's `written_at` counts as after it. A check counts only for the
+revision it checked (its `n`).
 
 The write rule and the read rule are two functions, and the CLI, the tools,
 launch and the service all ask them:
@@ -1317,7 +1318,7 @@ pub fn reject(env: &FactsEnv, caller: &Caller, id: &str, reason: &str) -> Result
 pub fn purge(env: &FactsEnv, caller: &Caller, id: &str, reason: &str) -> Result<WriteReport, FactError>;
 pub fn check(env: &FactsEnv, caller: &Caller, req: &CheckRequest) -> Result<CheckReport, FactError>;
 pub fn list(env: &FactsEnv, caller: &Caller, query: &ListQuery) -> ListView;   // {"entries", "errors"}
-pub fn show(env: &FactsEnv, caller: &Caller, id: &str, history: bool) -> ListView;
+pub fn show(env: &FactsEnv, caller: &Caller, id: &str, history: bool, at: Option<&str>) -> ListView;
 pub fn status_with(entry: &Entry, now: Timestamp,
     blob_at: &mut dyn FnMut(&str) -> Result<Option<String>, String>) -> StatusOf;  // the rule of ADR 0063 decision 4
 pub fn pointer_counts(env: &FactsEnv, seat: &Seat, team: Option<&Ulid>, dir: Option<&Path>,

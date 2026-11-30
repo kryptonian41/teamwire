@@ -182,3 +182,17 @@ async fn a_member_may_not_propose_or_decide() {
     let repo = call(&api, "team_facts", json!({"repo": "relative/path"})).await;
     assert_eq!(refused(&repo), "invalid.argument");
 }
+
+#[tokio::test]
+async fn team_facts_reads_one_id_at_the_commit_it_names() {
+    let (_rig, api, _rev, _lead) = team().await;
+    let added = call(&api, "team_fact", reported("team", "x")).await;
+    assert_eq!(ok(&added)["display_id"], "f001");
+    // The rig's checkout is no git repository, so a read at a commit
+    // reports that it cannot resolve the commit.
+    let listed = call(&api, "team_facts", json!({"at": "abc123"})).await;
+    let shown = call(&api, "team_facts", json!({"id": "f001", "at": "abc123"})).await;
+    let errors = ok(&shown)["errors"].to_string();
+    assert!(errors.contains("--at abc123"), "{errors}");
+    assert_eq!(ok(&shown)["errors"], ok(&listed)["errors"]);
+}

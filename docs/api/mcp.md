@@ -372,7 +372,7 @@ a quiet member included. It opens every store read-only and creates nothing
   "grep": "pragma",          // the text holds this, ignoring case
   "id": "f014",              // one entry by display id or ULID, whatever its status
   "history": true,           // with id: every revision and check
-  "at": "HEAD~3",            // work out status at this commit
+  "at": "HEAD~3",            // work out status at this commit, also with id
   "limit": 30                // default 30
 }
 ```
