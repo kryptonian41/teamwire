@@ -21,7 +21,8 @@ use crate::who::Actor;
 
 pub use rules::{FactRefusal, Seat, WriteOp, add_state, may_change};
 pub use text::{
-    KEY_MAX, OUTPUT_MAX, TEXT_MAX, check_key, clean_field, clean_output, clean_text, parse_cite,
+    KEY_MAX, OUTPUT_MAX, TEXT_MAX, check_key, clean_field, clean_output, clean_reason, clean_text,
+    parse_cite,
 };
 pub use view::view;
 

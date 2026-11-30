@@ -1584,6 +1584,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "teamwire-facts"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "teamwire-core",
+ "teamwire-fakes",
+ "teamwire-store",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "teamwire-fakes"
 version = "0.0.0"
 dependencies = [

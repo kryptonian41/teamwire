@@ -97,6 +97,12 @@ impl FactStore {
         self.db.read(|tx| f(&FactReadTx::new(tx.connection())))
     }
 
+    /// Every entry, whole, in one read transaction.
+    pub fn entries(&self) -> Result<crate::Listing<teamwire_core::fact::Entry>, StoreError> {
+        self.db
+            .read(|tx| FactReadTx::new(tx.connection()).entries())
+    }
+
     /// `PRAGMA user_version`.
     pub fn schema_version(&self) -> Result<u32, StoreError> {
         self.db.schema_version()

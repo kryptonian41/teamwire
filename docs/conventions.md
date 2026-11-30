@@ -49,6 +49,7 @@ teamwire/
 │   ├── teamwire-report/
 │   ├── teamwire-launch/       contracts/*.md: contract text as data
 │   ├── teamwire-verify/       rules/*.toml: per-language verify rules
+│   ├── teamwire-facts/        the fact sheet: writes, status, re-checks (ADR 0063)
 │   ├── teamwire-close/
 │   ├── teamwire-watch/
 │   ├── teamwire-otel/
@@ -322,7 +323,7 @@ A crate may depend only on crates in lower layers. `cargo xtask tidy` reads
 | 0 | `teamwire-core` | external crates only |
 | 1 | `teamwire-store`, `teamwire-platform` | 0 |
 | 2 | `teamwire-host-herdr`, `teamwire-host-tmux`, `teamwire-harness-claude`, `teamwire-harness-pi` | 0, `teamwire-platform` |
-| 3 | `teamwire-deliver`, `teamwire-verify` | 0, 1 |
+| 3 | `teamwire-deliver`, `teamwire-verify`, `teamwire-facts` | 0, 1 |
 | 4 | `teamwire-msg`, `teamwire-report`, `teamwire-launch`, `teamwire-watch`, `teamwire-otel`, `teamwire-close` | 0, 1, 3. No layer-4 crate depends on another; `teamwire-close` reads what launch recorded from the store |
 | 5 | `teamwire-mcp` | 0, 1, 3, 4 |
 | 6 | `teamwire-cli` | everything above, and the layer-2 adapters (only in `wiring.rs`) |

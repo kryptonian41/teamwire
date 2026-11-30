@@ -42,6 +42,11 @@ pub fn clean_text(text: &str) -> Result<String, FactRefusal> {
     capped(text, FactRefusal::Text, "the text")
 }
 
+/// A retire, reject or purge reason, or `invalid.fact_text`.
+pub fn clean_reason(text: &str) -> Result<String, FactRefusal> {
+    capped(text, FactRefusal::Text, "the reason")
+}
+
 /// `command`, `source` or `recheck`, or `invalid.fact_evidence`.
 pub fn clean_field(name: &str, text: &str) -> Result<String, FactRefusal> {
     capped(text, FactRefusal::Evidence, name)

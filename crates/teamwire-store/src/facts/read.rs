@@ -156,7 +156,8 @@ impl<'a> FactReadTx<'a> {
         params: P,
     ) -> Result<Listing<Entry>, StoreError> {
         let mut stmt = self.conn.prepare(&format!(
-            "SELECT {ENTRY_COLUMNS} FROM entries WHERE {filter} ORDER BY created_at, ulid"
+            "SELECT {ENTRY_COLUMNS} FROM entries WHERE {filter}
+             ORDER BY created_at, length(display_id), display_id"
         ))?;
         let mut out = listing("entries", &mut stmt, params.clone(), entry_row)?;
         let wanted = |table: &str| {
