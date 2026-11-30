@@ -8,35 +8,41 @@ note changes, this note is the current account.
 
 ## What changed
 
-`examples/models/evidence.json` now holds 444 entries. On 2026-11-24 it held
+`examples/models/evidence.json` now holds 439 entries. On 2026-11-24 it held
 401. No entry was removed, and no existing claim was reworded. 32 existing
 Terminal-Bench 4.1 rows changed only their `rank`, as the Terminal-Bench
 section below explains.
 
 | Change | Class | Entries |
 | --- | --- | --- |
-| "OpenAI API: Models", a new source | `judgement` | 3 added |
-| "OpenAI API: Using GPT-6.2", a new source | `judgement` | 2 added |
-| "OpenAI Codex models guide" | `root_cause` 1, `cross_cutting` 2, `mechanical_edit` 1 | 4 added |
-| "OpenAI reasoning models guide" | `root_cause` | 1 added |
+| "OpenAI API: Models", a new source | `contained_feature` 2, `mechanical_edit` 1 | 3 added |
+| "OpenAI Codex models guide" | `root_cause` 1, `mechanical_edit` 1 | 2 added |
 | "Terminal-Bench 4.1 leaderboard": 6.2 Astra and 6.2 Sol at `max` | `contained_feature` | 2 added |
 | "Artificial Analysis Coding Agent Index: FrontierCode-AA 2.0", a new source | `contained_feature` | 15 added |
-| "Artificial Analysis Coding Agent Index: Terminal-Bench (AA)", a new source | `contained_feature` | 15 added |
+| "Artificial Analysis Coding Agent Index: Terminal-Bench 4.1 (AA)", a new source | `contained_feature` | 15 added |
 | "Artificial Analysis Coding Agent Index: SWE-Atlas-QnA-AA": 6 Luna in pi | `read_only_survey` | 1 added |
 
-So 401 + 43 = 444. By class: `contained_feature` 32, `judgement` 5,
-`root_cause` 2, `cross_cutting` 2, `mechanical_edit` 1, `read_only_survey`
-1. The file's `as_of` moved to 2026-11-30. Only the entries named here were
-read on 2026-11-30.
+So 401 + 38 = 439. By class: `contained_feature` 34, `mechanical_edit` 2,
+`root_cause` 1, `read_only_survey` 1. No new entry is in `judgement` or
+`cross_cutting`. The file's `as_of` moved to 2026-11-30. Only the entries
+named here were read on 2026-11-30.
+
+The 2026-11-03 note says a `judgement` source must "measure or advise on
+judging other work: review findings and verdicts on answers". OpenAI's
+pages read here give general advice on which model to start with. None of
+them mentions review or judging, so none of their entries is in
+`judgement`. The section "Pages and quotes that fit no class" lists the
+advice the file leaves out for that reason.
 
 ## What a lead sees now
 
 | Class | GPT-6.2 Astra | GPT-6.2 Sol |
 | --- | --- | --- |
-| `judgement` | Guidance only. OpenAI calls it the flagship for complex reasoning. No review board has measured it. | Guidance only: "to balance intelligence and cost". No review board has measured it. |
-| `contained_feature` | Terminal-Bench 4.1 `max` 62.1%, rank 4. AA Terminal-Bench 63.6% at `max`, 1st of the GPT rows. FrontierCode-AA 2.0 43.5% at `xhigh`, 1st of the GPT rows | Terminal-Bench 4.1 `max` 61.5%, rank 5, at about a fifth of Astra's cost. AA Terminal-Bench 58.1% at `max`. FrontierCode-AA 2.0 41.5% at `max` |
-| `cross_cutting` | Codex guide: "demanding work across code, apps, or research" | Codex guide: "everyday coding, writing, and work across several sources" |
-| `root_cause` | Codex guide: "diagnosing a bug across services". Reasoning guide: start here for reasoning work | none |
+| `judgement` | Only the reasoning guide's `xhigh` for code review (entry from 2026-11-20). No review board has measured it. | Nothing new. No review board has measured it. |
+| `contained_feature` | Terminal-Bench 4.1 `max` 62.1%, rank 4. AA Terminal-Bench 4.1 63.6% at `max`, 1st of the GPT rows. FrontierCode-AA 2.0 43.5% at `xhigh`, 1st of the GPT rows. OpenAI's models page: "flagship model for complex reasoning and coding" | Terminal-Bench 4.1 `max` 61.5%, rank 5, at about a fifth of Astra's cost. AA Terminal-Bench 4.1 58.1% at `max`. FrontierCode-AA 2.0 41.5% at `max`. OpenAI's models page: "go-to model for everyday work, from coding to powering agents at scale" |
+| `cross_cutting` | none | none |
+| `mechanical_edit` | none | Codex guide: "everyday tasks like editing code" |
+| `root_cause` | Codex guide: "diagnosing a bug across services" | none |
 | `read_only_survey` | SWE-Atlas-QnA-AA 55.1% at `max` (from 2026-11-20), below 6.1 Sol and 6 Astra | SWE-Atlas-QnA-AA 51.3% at `xhigh` (from 2026-11-20) |
 
 Four findings matter for picking a seat:
@@ -58,6 +64,7 @@ Four findings matter for picking a seat:
   behind a `~openai/...-latest` alias. The targets in the alias table come
   from matching prices and dates.
 - **Sol above Terra in the tier order.** No OpenAI page says it in words.
+  OpenRouter's model data does, but OpenRouter is not OpenAI.
 - **What `-pro` does for GPT-6.2.** OpenRouter says a `-pro` id sets
   `reasoning.mode` to `pro`. OpenAI's reasoning guide describes pro mode for
   "GPT-5.6 and GPT-6 models" and does not name GPT-6.2. No source measured a
@@ -70,8 +77,6 @@ Four findings matter for picking a seat:
   <https://openai.com/index/introducing-gpt-6-1/>) returned 404. This note
   found no OpenAI benchmark table for GPT-6.2, so the file has no vendor
   benchmark numbers for it.
-- **Which Terminal-Bench version the Artificial Analysis part ran.** The
-  data says v4, and the page's notice says 4.1 replaced 4.0.
 - **GPT-6 Astra's OpenAI price.** See the price section.
 
 ## The tier order: Astra, then Sol, then Terra, then Luna
@@ -100,8 +105,13 @@ The same page describes each tier on its card:
 How sure the order is:
 
 - **Astra first and Luna last: stated.** The quote above says so in words.
-- **Sol above Terra: inferred, fairly sure.** No OpenAI page ranks Sol
-  against Terra in words. Three facts point the same way. Sol costs twice
+- **Sol above Terra: stated by OpenRouter, not by OpenAI.** OpenRouter's
+  model data (<https://openrouter.ai/api/v1/models>) describes
+  `openai/gpt-6.1-terra` as "the mid-tier model in OpenAI's GPT-6.1 series,
+  priced below GPT-6.1 Sol". It describes `openai/gpt-6-luna` as
+  "positioned below GPT-6 Sol", and `openai/gpt-6.2-sol` as "positioned
+  below the flagship GPT-6.2 Astra". No OpenAI page ranks Sol against Terra
+  in words. Three facts from OpenAI's side point the same way. Sol costs twice
   Terra's price. OpenAI's reasoning guide offers Terra as the "lower cost"
   choice after Astra ("For lower cost, consider `gpt-6.1-terra`, or
   `gpt-6-luna` for the lowest cost and latency"). On the Terminal-Bench 4.1
@@ -238,34 +248,50 @@ CodeReviewBench's footnote) and found 6.6% of the bugs. IronBee measured Luna
 at `xhigh` at F2 44.2, level with GPT-6.1 Sol at its default. So Luna as a
 reviewer depends on its effort being raised.
 
-The new `judgement` entries are OpenAI's guidance only:
-
-| Source | Entries | What it says |
-| --- | --- | --- |
-| "OpenAI API: Models", a new source | 6.2 Astra rank 1, 6.2 Sol rank 2, 6 Luna rank 3 | The tier order quoted above. The ranks follow the page's own order. `effort` is empty, because the page ties no level to the choice. |
-| "OpenAI API: Using GPT-6.2", a new source, <https://developers.openai.com/api/docs/guides/latest-model> | 6.2 Astra `medium` rank 1, 6.2 Sol `medium` rank 2 | "Use GPT-6.2 Astra for the most demanding tasks or GPT-6.2 Sol for complex work at lower cost." "Start with `medium` for a new integration." "Higher reasoning effort can help it persist through the final checks on complex or long-running tasks." |
-
-The file already holds the reasoning guide's advice to use `xhigh` for
-security and code review (entry for 6.2 Astra from 2026-11-20). The guide
+This note adds no `judgement` entry. The file already holds the reasoning
+guide's advice to use `xhigh` for security and code review (entry for 6.2 Astra from 2026-11-20). The guide
 still says so on 2026-11-30, and still adds "Only use when your evals show a
 clear benefit that justifies the extra latency and cost."
 
-Both new pages are undated, so their entries carry 2026-11-30, the day they
-were read. Neither page gives a benchmark number.
+One `root_cause` entry was added. "OpenAI Codex models guide"
+(<https://learn.chatgpt.com/docs/models>) says "Choose GPT-6.2 Astra for
+demanding projects, such as diagnosing a bug across services". Diagnosing a
+bug is finding its cause, so the entry is in `root_cause`, rank 1 of that
+source's group, which was empty. The guide says "For GPT-6.2 Astra or
+GPT-6.2 Sol, start with the effort your client selects", so `effort` is
+`client default`.
 
-Two `root_cause` entries were added from the same reading:
+## Pages and quotes that fit no class
 
-- "OpenAI Codex models guide" (<https://learn.chatgpt.com/docs/models>): 6.2
-  Astra, rank 1 in that source's `root_cause` group, which was empty.
-  "Choose GPT-6.2 Astra for demanding projects, such as diagnosing a bug
-  across services". The guide says "For GPT-6.2 Astra or GPT-6.2 Sol, start
-  with the effort your client selects", so `effort` is `client default`.
-- "OpenAI reasoning models guide": 6.2 Astra, sharing rank 1 with the 6.1 Sol
-  entry from 2026-11-03, since each gives one model's advice. "Start with
-  `gpt-6.2-astra` for most reasoning workloads. For lower cost, consider
-  `gpt-6.1-terra`, or `gpt-6-luna` for the lowest cost and latency."
+These quotes are OpenAI's general advice on which model to start with. None
+names review, a kind of code change or a kind of investigation, so the file
+holds no entry for them.
 
-## Contained features, cross-cutting work and mechanical edits
+| Page | Quote | Why no class fits |
+| --- | --- | --- |
+| "Using GPT-6.2", <https://developers.openai.com/api/docs/guides/latest-model> | "Use GPT-6.2 Astra for the most demanding tasks or GPT-6.2 Sol for complex work at lower cost." "Start with `medium` for a new integration." | The page never mentions code, review or debugging. The `medium` advice is for moving an integration to 6.2. |
+| OpenAI reasoning guide | "Start with `gpt-6.2-astra` for most reasoning workloads." | General reasoning advice. The guide's older `root_cause` entry quotes "complex debugging"; this line does not. |
+| OpenAI Codex models guide | "For demanding work across code, apps, or research, choose GPT-6.2 Astra." | General demanding work, not changes across many files. |
+| OpenAI Codex models guide | "Choose GPT-6.2 Sol for everyday coding, writing, and work across several sources." | "Several sources" means gathering information, not changing call sites across files. The guide's "editing code" line for Sol is in `mechanical_edit`. |
+
+### OpenAI API: Models, a new source
+
+<https://developers.openai.com/api/docs/models>. Undated, so the entries
+carry 2026-11-30. The page ties no effort to its advice, so `effort` is
+empty.
+
+| Class | Model, rank | Quote |
+| --- | --- | --- |
+| `contained_feature` | 6.2 Astra, 1 | "our flagship model for complex reasoning and coding"; card: "Our most capable model for your hardest projects, from start to finish." |
+| `contained_feature` | 6.2 Sol, 2 | "Choose GPT-6.2 Sol to balance intelligence and cost"; card: "Our go-to model for everyday work, from coding to powering agents at scale." |
+| `mechanical_edit` | 6 Luna, 1 | "GPT-6 Luna for cost-sensitive, high-volume workloads"; card: "Our most efficient model for focused, high-volume tasks." |
+
+The 2026-11-03 note maps a guide that names a model for routine,
+high-volume work to `mechanical_edit`, as the Codex guide's Luna entry
+already is. The page's Astra and Sol lines name coding, so they go to
+`contained_feature`, ranked in the page's own order.
+
+## Contained features and mechanical edits
 
 ### Terminal-Bench 4.1 leaderboard
 
@@ -296,8 +322,6 @@ and adjust it based on the task", so `effort` is `client default`.
 
 | Class | Model, rank | Quote |
 | --- | --- | --- |
-| `cross_cutting` (group was empty) | 6.2 Astra, 1 | "For demanding work across code, apps, or research, choose GPT-6.2 Astra." |
-| `cross_cutting` | 6.2 Sol, 2 | "Choose GPT-6.2 Sol for everyday coding, writing, and work across several sources." |
 | `mechanical_edit` | 6.2 Sol, 2 (shared with 6.1 Sol) | "Use GPT-6.2 Sol for everyday tasks like editing code, drafting a report, or turning project notes into a plan." |
 
 6.2 Sol shares rank 2 in `mechanical_edit` with the 6.1 Sol entry from
@@ -335,11 +359,12 @@ for GPT rows only, as two new sources:
 - "Artificial Analysis Coding Agent Index: FrontierCode-AA 2.0". The page
   says "an attempt that fails any blocking check scores 0, and one that
   passes them all scores between 70% and 100%". 396 attempts a row.
-- "Artificial Analysis Coding Agent Index: Terminal-Bench (AA)". Each
-  attempt passes or fails. 198 attempts a row. The data names the part
-  `terminal-bench-v4`, while the page's change notice says "Terminal-Bench
-  4.1 replaces Terminal-Bench 4.0" in the index. The note cannot tell which
-  version these rows ran, so the source name carries no version.
+- "Artificial Analysis Coding Agent Index: Terminal-Bench 4.1 (AA)". Each
+  attempt passes or fails. 198 attempts a row. The page's tab and its index
+  description name the part "Terminal-Bench 4.1" ("Artificial Analysis
+  Coding Agent Index v2.1 incorporates 3 benchmarks: FrontierCode-AA 2.0,
+  Terminal-Bench 4.1, and SWE-Atlas-QnA-AA"). Only the internal key of the
+  embedded data reads `terminal-bench-v4`.
 
 Rows kept: every GPT row run in Codex (6.2 Astra and 6.2 Sol at all five
 levels, 6.1 Sol, 6.1 Terra, 6 Astra and 6 Luna at `max`), and 6 Luna at
@@ -347,7 +372,7 @@ levels, 6.1 Sol, 6.1 Terra, 6 Astra and 6 Luna at `max`), and 6 Luna at
 claim says so. Other vendors' rows on the same parts are not in the file.
 A rank 1 here means best of the kept GPT rows, not best on the board.
 
-| Model | Level | FrontierCode-AA 2.0 | Terminal-Bench (AA) | SWE-Atlas-QnA-AA (already in the file) |
+| Model | Level | FrontierCode-AA 2.0 | Terminal-Bench 4.1 (AA) | SWE-Atlas-QnA-AA (already in the file) |
 | --- | --- | --- | --- | --- |
 | 6.2 Astra | `max` | 41.7% | 63.6% | 55.1% |
 | 6.2 Astra | `xhigh` | 43.5% | 62.1% | 53.8% |
@@ -371,7 +396,7 @@ What the table shows:
   Astra at `xhigh` (43.5%) leads, but 6 Astra (42.6%), 6.1 Sol (42.5%), 6.2
   Astra `high` (42.2%), 6.2 Sol `max` (41.5%) and 6.1 Terra (41.4%) are within
   about two points. The page gives no interval.
-- **On Terminal-Bench (AA), 6.2 leads.** 6.2 Astra `max` 63.6% and `xhigh`
+- **On Terminal-Bench 4.1 (AA), 6.2 leads.** 6.2 Astra `max` 63.6% and `xhigh`
   62.1%, against 57.6% for 6 Astra and 54.0% for 6.1 Sol at `max`.
 - **`low` costs a lot on every part.** 6.2 Astra drops from 39.9% at
   `medium` to 26.5% at `low` on FrontierCode-AA, and 6.2 Sol from 36.3% to
@@ -399,8 +424,8 @@ What the table shows:
 
 ## Gaps
 
-- **No GPT-6.2 code-review result.** The `judgement` entries for 6.2 are
-  OpenAI's guidance only.
+- **No GPT-6.2 code-review result.** The only `judgement` entry for 6.2 is
+  the reasoning guide's `xhigh` advice from 2026-11-20.
 - **No `-pro` result on any board.**
 - **Only one GPT row run in pi**, GPT-6 Luna on the Artificial Analysis
   index. No board ran GPT-6.2 in pi.
