@@ -369,8 +369,16 @@ pub trait Harness: Send + Sync {
     /// the harness's own session file. `transcript` as for `context_fill`.
     /// `Ok(None)` means no reading. Default `Ok(None)`: the turn-end then
     /// reads the hook's transcript with the Claude Code reader in
-    /// teamwire-report. pi sums every assistant message's `input`, `output`,
-    /// `cacheRead` and `cacheWrite`.
+    /// teamwire-report. The pi reader counts each line that pi counts toward
+    /// its own session totals, once, with its `input`, `output`, `cacheRead`
+    /// and `cacheWrite`. An assistant message counts under its
+    /// `responseModel` when that is a string, and under its `model`
+    /// otherwise. The `responseModel` is the model that answered, such as
+    /// `openai/gpt-6.2-astra` for a reply that asked for the alias
+    /// `~openai/gpt-astra-latest`. A `usage` line, which pi writes for work
+    /// such as cache warming, counts under its own model. A tool result, a
+    /// compaction or a branch summary that holds a `usage` counts under the
+    /// key `summaries`, because pi records no model for that work.
     fn session_usage(&self, s: &SessionId, transcript: Option<&Path>) -> Result<Option<SessionUsage>, HarnessError>;
     fn processes_for_session(&self, s: &SessionId, timeout: Duration) -> Result<Vec<Pid>, HarnessError>;
     fn is_alive(&self, s: &SessionId, timeout: Duration) -> Result<Liveness, HarnessError>;
