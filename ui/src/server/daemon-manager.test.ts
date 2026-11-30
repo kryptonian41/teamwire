@@ -88,3 +88,23 @@ test("restart replaces a dashboard that is waiting on a slow teamwire call", asy
     rmSync(home, { recursive: true, force: true });
   }
 }, 30000);
+
+test("a restart that stopped the old dashboard and could not start a new one exits 2", async () => {
+  const home = mkdtempSync(join(tmpdir(), "dashboard-test-"));
+  const busy = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response("other server") });
+  try {
+    const first = await run(home, "start", freePort());
+    expect(first.code, first.err).toBe(0);
+    const next = await run(home, "restart", String(busy.port));
+    expect(next.code, next.err).toBe(2);
+    expect(next.err).toContain("old dashboard was stopped");
+    await expect(fetch(first.out)).rejects.toThrow();
+    // With nothing running, the same failure changes nothing: exit 1.
+    const again = await run(home, "restart", String(busy.port));
+    expect(again.code, again.err).toBe(1);
+  } finally {
+    await busy.stop(true);
+    await run(home, "stop");
+    rmSync(home, { recursive: true, force: true });
+  }
+}, 30000);

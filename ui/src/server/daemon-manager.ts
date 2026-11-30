@@ -25,6 +25,9 @@ function request(op: "?" | "!"): Promise<string | null> {
   });
 }
 
+let stopRequested = false;
+let stopped = false;
+
 async function manage([action, home, ui, bin, port]: string[]) {
   if (!home || !ui || !bin || !["start", "stop", "restart"].includes(action ?? "")) throw new Error("invalid dashboard command");
   const dir = join(home, "ui-daemon");
@@ -38,7 +41,12 @@ async function manage([action, home, ui, bin, port]: string[]) {
   const current = await request("?");
   if (action === "start" && current) return current;
   if (action !== "stop" && !existsSync(entry)) throw new Error(`dashboard missing at ${entry}; set TEAMWIRE_UI_DIR to the checkout's ui directory`);
-  if (current) await request("!");
+  if (current) {
+    // From here on the old dashboard may be gone, so a failure is partial.
+    stopRequested = true;
+    await request("!");
+    stopped = true;
+  }
   if (action === "stop") return current ? "Dashboard stopped." : "Dashboard is not running.";
 
   // A killed server can leave a socket inode, but never unlink another kind of file.
@@ -77,5 +85,12 @@ async function manage([action, home, ui, bin, port]: string[]) {
   }
 }
 
+// Exit 1 means nothing changed: no stop was sent, and any server this run
+// launched was killed and reaped. Exit 2 means the old dashboard may be gone.
 try { console.log(await manage(Bun.argv.slice(1))); }
-catch (err) { console.error(err instanceof Error ? err.message : String(err)); process.exitCode = 1; }
+catch (err) {
+  const message = err instanceof Error ? err.message : String(err);
+  const after = stopped ? "; the old dashboard was stopped" : stopRequested ? "; the old dashboard may have stopped" : "";
+  console.error(message + after);
+  process.exitCode = stopRequested ? 2 : 1;
+}

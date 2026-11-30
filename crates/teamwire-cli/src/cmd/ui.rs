@@ -72,9 +72,13 @@ pub(crate) fn run(action: &UiCommand, global: &Global, wiring: &Wiring) -> ExitC
             "dashboard controller timed out; a dashboard may still be starting or stopping",
             PARTIAL,
         ),
-        // The controller exits 1 only when nothing changed.
+        // The controller exits 1 only when nothing changed, and 2 when the
+        // old dashboard may be gone. It says which in its message.
         Ok(out) if out.exit_code == 1 => {
             fail("ui", String::from_utf8_lossy(&out.stderr).trim(), REFUSED)
+        }
+        Ok(out) if out.exit_code == 2 => {
+            fail("ui", String::from_utf8_lossy(&out.stderr).trim(), PARTIAL)
         }
         Ok(out) => fail(
             "ui",
