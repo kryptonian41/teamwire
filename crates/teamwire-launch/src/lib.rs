@@ -15,6 +15,7 @@
 mod afk;
 mod contract;
 mod env;
+mod facts;
 mod git;
 mod handoff;
 mod handoff_order;
@@ -50,6 +51,7 @@ use teamwire_store::Ctx;
 
 pub use contract::{ContractParts, render_contract, rewrite_contract};
 pub use env::ValidateEnv;
+pub use facts::fact_warnings;
 pub use handoff::{Handoff, HandoffError, HandoffPlan, open_handoff, plan_handoff};
 pub use handoff_order::{PlaceCloser, Said, hand_off};
 pub use hold::{ensure_hold, lead_process};

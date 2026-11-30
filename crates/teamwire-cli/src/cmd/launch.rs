@@ -6,7 +6,8 @@ use std::process::ExitCode;
 
 use teamwire_core::{Clock, Config};
 use teamwire_launch::{
-    LaunchOutcome, ValidPlan, ValidateEnv, launch, parse_spec, unknown_key_warnings, validate,
+    LaunchOutcome, ValidPlan, ValidateEnv, fact_warnings, launch, parse_spec, unknown_key_warnings,
+    validate,
 };
 use teamwire_store::{Ctx, Store};
 
@@ -101,7 +102,13 @@ pub(crate) fn run(args: &LaunchArgs, global: &Global, wiring: &Wiring) -> ExitCo
         return ExitCode::from(REFUSED);
     }
     // Unknown keys are warned about, never refused: the spec still launches.
-    for warning in unknown_key_warnings(&text).iter().chain(&plan.warnings) {
+    // So are the fact sheet's stale facts and waiting proposals (ADR 0063).
+    let fact_lines = fact_warnings(&env, &plan.members, &plan.spec.team);
+    for warning in unknown_key_warnings(&text)
+        .iter()
+        .chain(&plan.warnings)
+        .chain(&fact_lines)
+    {
         eprintln!("warning: {warning}");
     }
     if args.dry_run {

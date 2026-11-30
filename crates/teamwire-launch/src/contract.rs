@@ -34,6 +34,9 @@ const TOGETHER: &str = include_str!("../contracts/together.md");
 const TOGETHER_ASK_MESSAGE: &str = include_str!("../contracts/together_ask_message.md");
 const TOGETHER_ASK_REPORT: &str = include_str!("../contracts/together_ask_report.md");
 const HOW_TO_WORK: &str = include_str!("../contracts/how_to_work.md");
+const FACTS_MEMBER: &str = include_str!("../contracts/facts_member.md");
+const FACTS_QUIET: &str = include_str!("../contracts/facts_quiet.md");
+const FACTS_CLOSER: &str = include_str!("../contracts/facts_closer.md");
 const FINISH: &str = include_str!("../contracts/finish.md");
 
 /// What one contract is written for.
@@ -121,6 +124,19 @@ fn ask_the_parent(kind: MemberKind, quiet: bool) -> String {
     [TOGETHER, ask].concat()
 }
 
+/// What the member does with the fact sheet (ADR 0063): a member that may
+/// write records what it verified, the closer re-checks its team's facts,
+/// and every other quiet member only reads.
+fn fact_sheet(kind: MemberKind, quiet: bool) -> &'static str {
+    if kind == MemberKind::Closer {
+        FACTS_CLOSER
+    } else if quiet_parts(kind, quiet) {
+        FACTS_QUIET
+    } else {
+        FACTS_MEMBER
+    }
+}
+
 /// The whole contract for one member. The task is not here: it is the
 /// member's first message (LCH-19).
 pub fn render_contract(p: &ContractParts<'_>) -> String {
@@ -147,6 +163,9 @@ pub fn render_contract(p: &ContractParts<'_>) -> String {
             .replace("{team}", p.team.as_str()),
         ask_the_parent(p.kind, p.quiet),
         HOW_TO_WORK.to_owned(),
+        fact_sheet(p.kind, p.quiet)
+            .replace("{teamwire}", &bin)
+            .replace("{team}", p.team.as_str()),
         finish,
     ]
     .concat()

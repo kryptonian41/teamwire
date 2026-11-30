@@ -2,6 +2,8 @@
 //! team's entries for the archive, retiring the team's working memory, and
 //! the team's undecided proposals.
 
+use std::path::Path;
+
 use serde::Serialize;
 use serde_json::{Value, json};
 use teamwire_core::fact::{Entry, Kind, Scope, Seat, State, Status};
@@ -19,22 +21,32 @@ pub struct PointerCounts {
     pub decisions: usize,
 }
 
-/// The entries a member may see that are `current` at `reader` (its base
-/// commit), in its repository, its team or machine scope. With `touches`,
-/// a fact counts only when one of its anchors touches the member's files.
+/// The entries a member may see that are `current` at its base commit, in
+/// its repository, its team or machine scope. `dir` is the member's
+/// repository and `at` its base commit; with no visible entry no git runs,
+/// so a launch with an empty sheet asks git nothing. With `touches`, a fact
+/// counts only when one of its anchors touches the member's files.
 pub fn pointer_counts(
     env: &FactsEnv<'_>,
     seat: &Seat<'_>,
     team: Option<&Ulid>,
-    reader: &ReadAt,
+    dir: Option<&Path>,
+    at: Option<&str>,
     touches: Option<&dyn Fn(&str) -> bool>,
 ) -> Result<PointerCounts, StoreError> {
     let sheet = Sheet::read(env)?;
-    let now = env.clock.now();
-    let mut status = StatusReader::new(env.platform, reader);
+    let visible = sheet.visible(seat);
     let mut counts = PointerCounts::default();
-    for entry in sheet.visible(seat) {
-        if !in_default_set(&entry, reader, team) {
+    if visible.is_empty() {
+        return Ok(counts);
+    }
+    // A base that does not resolve reads as no repository: the member's
+    // repository entries then do not count, and launch goes on.
+    let reader = ReadAt::resolve(env.platform, dir, at).unwrap_or_default();
+    let now = env.clock.now();
+    let mut status = StatusReader::new(env.platform, &reader);
+    for entry in visible {
+        if !in_default_set(&entry, &reader, team) {
             continue;
         }
         if status.status(&entry, now).status != Status::Current {

@@ -108,9 +108,11 @@ fn task_md_written_and_excluded_from_git() {
         LaunchOutcome::Started
     );
     let path = repo.join(".worktrees").join("api");
+    // The brief, then launch's fact pointer line (ADR 0063 decision 9).
     assert_eq!(
         std::fs::read_to_string(path.join("TASK.md")).unwrap(),
-        "build it"
+        "build it\n\nFacts: none recorded yet for your files. Record what you verify with the \
+         team_fact tool.\n"
     );
     // The member runs `git add -A`: the brief must not be staged.
     common::write(&path.join("work.rs"), "fn main() {}\n");
@@ -120,7 +122,11 @@ fn task_md_written_and_excluded_from_git() {
     assert_eq!(git(&path, &["status", "--porcelain"]), "A  work.rs");
     // A copy is kept with the team, outside the worktree.
     let kept = rig.home.path().join("teams/demo/briefs/api.md");
-    assert_eq!(std::fs::read_to_string(kept).unwrap(), "build it");
+    assert_eq!(
+        std::fs::read_to_string(kept).unwrap(),
+        "build it\n\nFacts: none recorded yet for your files. Record what you verify with the \
+         team_fact tool.\n"
+    );
     let exclude = std::fs::read_to_string(repo.join(".git/info/exclude")).unwrap();
     assert_eq!(exclude.lines().filter(|l| *l == "/TASK.md").count(), 1);
 }

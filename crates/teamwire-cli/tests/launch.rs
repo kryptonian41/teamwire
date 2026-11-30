@@ -214,6 +214,55 @@ fn dry_run_prints_the_plan_and_touches_nothing() {
     assert!(!repo.join(".worktrees").exists(), "and no worktree");
 }
 
+/// The fact sheet's planning warnings come before a launch, in a dry run
+/// too (ADR 0063 decision 9).
+#[test]
+fn dry_run_warns_about_a_fact_proposal_in_the_members_repository() {
+    let rig = Rig::new();
+    let repo = rig.repo();
+    let added = command(env!("CARGO_BIN_EXE_teamwire"))
+        .args([
+            "facts",
+            "add",
+            "--kind",
+            "fact",
+            "--scope",
+            "repository",
+            "--text",
+            "maybe so",
+            "--grade",
+            "reported",
+            "--source",
+            "the user",
+            "--propose",
+        ])
+        .current_dir(&repo)
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .env("TEAMWIRE_HOME", rig.home.path())
+        .output()
+        .unwrap();
+    assert!(added.status.success(), "{}", text(&added.stderr));
+    let spec = json!({"team": "demo", "title": "Demo team", "children": [
+        {"role": "api", "title": "API work", "mode": "worktree", "repo": repo,
+         "task": "build", "check": "true", "owns": ["src/"]}]});
+    let file = rig.spec_file(&spec);
+    let out = rig.launch(
+        &["--dry-run", "--spec", file.to_str().unwrap()],
+        None,
+        false,
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
+    assert!(
+        text(&out.stderr).contains(
+            "warning: 1 proposed facts wait for a lead to accept or reject: teamwire facts \
+             list --status proposed"
+        ),
+        "{}",
+        text(&out.stderr)
+    );
+}
+
 #[test]
 fn dry_run_shows_each_members_harness_model_effort_and_task_class() {
     let rig = Rig::new();

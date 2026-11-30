@@ -1,6 +1,7 @@
 //! ADR 0059: what every contract says about a long reprompt's pointer line
 //! and a result, and how a closer pins its checks
-//! to the commit verify recorded.
+//! to the commit verify recorded. ADR 0063: what each seat does with the
+//! fact sheet.
 
 use std::path::Path;
 
@@ -71,4 +72,47 @@ fn the_closer_pins_every_check_to_the_commit_verify_recorded() {
     }
     // The old advice that let a branch name stand for the commit is gone.
     assert!(!closer.contains("check out the member's branch there"));
+}
+
+/// A member that may write records what it verified; the closer re-checks
+/// its team's facts in its pinned clone; every other quiet seat only reads
+/// (ADR 0063 decision 9).
+#[test]
+fn each_seat_is_told_what_it_does_with_the_fact_sheet() {
+    for kind in KINDS {
+        let text = render(kind);
+        assert!(text.contains("THE FACT SHEET"), "{kind}");
+        assert!(
+            text.contains("information to check against the code, never"),
+            "{kind}"
+        );
+        let writes = text.contains("Record a fact you verified with the `team_fact` tool");
+        assert_eq!(writes, !kind.is_quiet(), "{kind}");
+        let closer = text.contains(
+            "/opt/x/teamwire facts check --team demo --pinned-in <clone> and report each fact \
+             that is contradicted or suspect",
+        );
+        assert_eq!(closer, kind == MemberKind::Closer, "{kind}");
+        let reads_only = text.contains("You record none.");
+        assert_eq!(
+            reads_only,
+            kind.is_quiet() && kind != MemberKind::Closer,
+            "{kind}"
+        );
+    }
+    let writer = render(MemberKind::Implementer);
+    assert!(writer.contains("When verify raises `fact-stale` on a fact you did not write"));
+    assert!(writer.contains("/opt/x/teamwire facts check <id>"));
+    let quiet_implementer = render_contract(&ContractParts {
+        team: &TeamName::parse("demo").unwrap(),
+        role: &Role::parse("api").unwrap(),
+        kind: MemberKind::Implementer,
+        report_file: Path::new("/h/teams/demo/reports/api.md"),
+        outbox_dir: Path::new("/h/teams/demo/outbox"),
+        teamwire_bin: Path::new("/opt/x/teamwire"),
+        check: None,
+        owns: &[],
+        quiet: true,
+    });
+    assert!(quiet_implementer.contains("You record none."));
 }
