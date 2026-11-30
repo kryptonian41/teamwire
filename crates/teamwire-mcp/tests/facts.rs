@@ -225,3 +225,34 @@ async fn a_malformed_write_by_a_proven_member_is_recorded_as_refused() {
     assert_eq!(codes, [("entry.refused", "invalid.argument"); 3]);
     assert!(events.iter().all(|e| e.data["role"] == "api"), "{events:?}");
 }
+
+/// Event data carries names and codes only, and purge never reaches an
+/// event, so a malformed call's `op` is stored only when it is a known op.
+#[tokio::test]
+async fn a_malformed_writes_unknown_op_is_stored_as_team_fact_and_never_verbatim() {
+    let (rig, api, _rev, _lead) = team().await;
+    let marker = "SECRET-hunter2-OPMARKER";
+    let long_op = format!("{marker}\nwarning: forged {}", "x".repeat(2000));
+    let unknown = json!({"op": long_op, "text": "y"});
+    let not_a_string = json!({"op": 7, "text": "y"});
+    let known = json!({"op": "add", "kind": "fact", "scope": "team"});
+    for args in [unknown, not_a_string, known] {
+        let result = call(&api, "team_fact", args).await;
+        assert_eq!(refused(&result), "invalid.argument");
+    }
+    let events = teamwire_store::FactStore::open_read_only(rig.home.path())
+        .unwrap()
+        .map(|store| store.read(|tx| tx.events()).unwrap())
+        .unwrap_or_default();
+    let ops: Vec<&str> = events
+        .iter()
+        .map(|e| e.data["op"].as_str().unwrap_or_default())
+        .collect();
+    assert_eq!(ops, ["team_fact", "team_fact", "add"]);
+    let db = teamwire_store::facts_path(rig.home.path());
+    for file in [db.clone(), db.with_file_name("facts.db-wal")] {
+        let bytes = std::fs::read(&file).unwrap_or_default();
+        let found = bytes.windows(marker.len()).any(|w| w == marker.as_bytes());
+        assert!(!found, "{} holds the op text", file.display());
+    }
+}
