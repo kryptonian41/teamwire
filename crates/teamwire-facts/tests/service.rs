@@ -347,6 +347,34 @@ fn read_fact(bed: &Bed, cite: &str) -> AddRequest {
 }
 
 #[test]
+fn a_machine_fact_with_a_commit_can_be_updated() {
+    let bed = Bed::new(FILES);
+    let (env, shell) = (bed.env(), bed.shell());
+    let f = add(
+        &env,
+        &shell,
+        &AddRequest {
+            scope: Scope::Machine,
+            ..observed(&bed)
+        },
+    )
+    .unwrap();
+    let updated = update(
+        &env,
+        &shell,
+        &f.display_id,
+        &EntryChange {
+            text: Some("the observation, reworded".to_owned()),
+            ..EntryChange::default()
+        },
+    );
+    assert!(
+        matches!(&updated, Ok(r) if r.revision == Some(2)),
+        "{updated:?}"
+    );
+}
+
+#[test]
 fn an_observed_fact_needs_its_command_exit_code_output_and_a_commit_that_resolves() {
     let bed = Bed::new(FILES);
     assert!(add(&bed.env(), &bed.shell(), &observed(&bed)).is_ok());

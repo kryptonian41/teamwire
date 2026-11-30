@@ -288,7 +288,10 @@ pub fn update(
         });
         let recheck = req.recheck.clone().or_else(|| newest.recheck.clone());
         let dir = caller.dir();
-        let repo = if entry.repo_key.is_some() {
+        // A machine fact's commit resolves in the writer's repository, as
+        // at add. A team entry written with no repository stays without
+        // one, so an update cannot give it anchors no read can compare.
+        let repo = if entry.repo_key.is_some() || entry.scope == Scope::Machine {
             repo_of(env, dir)
         } else {
             None
