@@ -129,7 +129,10 @@ database, so a person can read them.
 - herdr or tmux. The lead session must run in a herdr pane or a tmux window
   of its own. With herdr, its session hook must be in your Claude Code
   settings.
-- [Bun](https://bun.sh), only for the dashboard
+- [Bun](https://bun.sh), for the dashboard. Contributors also need it for
+  the tests: `cargo test` and `scripts/gate.sh` start the real dashboard in
+  the `teamwire ui` tests. Run `(cd ui && bun install --frozen-lockfile)`
+  once per checkout before you run them.
 
 ## Install
 
