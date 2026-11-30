@@ -6,6 +6,74 @@ follows the rules of `docs/research/2026-11-03-model-evidence.md` for `rank`,
 `published`, `effort` and `kind`. Where an older note describes an entry this
 note changes, this note is the current account.
 
+## What changed
+
+`examples/models/evidence.json` now holds 444 entries. On 2026-11-24 it held
+401. No entry was removed, and no existing claim was reworded. 32 existing
+Terminal-Bench 4.1 rows changed only their `rank`, as the Terminal-Bench
+section below explains.
+
+| Change | Class | Entries |
+| --- | --- | --- |
+| "OpenAI API: Models", a new source | `judgement` | 3 added |
+| "OpenAI API: Using GPT-6.2", a new source | `judgement` | 2 added |
+| "OpenAI Codex models guide" | `root_cause` 1, `cross_cutting` 2, `mechanical_edit` 1 | 4 added |
+| "OpenAI reasoning models guide" | `root_cause` | 1 added |
+| "Terminal-Bench 4.1 leaderboard": 6.2 Astra and 6.2 Sol at `max` | `contained_feature` | 2 added |
+| "Artificial Analysis Coding Agent Index: FrontierCode-AA 2.0", a new source | `contained_feature` | 15 added |
+| "Artificial Analysis Coding Agent Index: Terminal-Bench (AA)", a new source | `contained_feature` | 15 added |
+| "Artificial Analysis Coding Agent Index: SWE-Atlas-QnA-AA": 6 Luna in pi | `read_only_survey` | 1 added |
+
+So 401 + 43 = 444. By class: `contained_feature` 32, `judgement` 5,
+`root_cause` 2, `cross_cutting` 2, `mechanical_edit` 1, `read_only_survey`
+1. The file's `as_of` moved to 2026-11-30. Only the entries named here were
+read on 2026-11-30.
+
+## What a lead sees now
+
+| Class | GPT-6.2 Astra | GPT-6.2 Sol |
+| --- | --- | --- |
+| `judgement` | Guidance only. OpenAI calls it the flagship for complex reasoning. No review board has measured it. | Guidance only: "to balance intelligence and cost". No review board has measured it. |
+| `contained_feature` | Terminal-Bench 4.1 `max` 62.1%, rank 4. AA Terminal-Bench 63.6% at `max`, 1st of the GPT rows. FrontierCode-AA 2.0 43.5% at `xhigh`, 1st of the GPT rows | Terminal-Bench 4.1 `max` 61.5%, rank 5, at about a fifth of Astra's cost. AA Terminal-Bench 58.1% at `max`. FrontierCode-AA 2.0 41.5% at `max` |
+| `cross_cutting` | Codex guide: "demanding work across code, apps, or research" | Codex guide: "everyday coding, writing, and work across several sources" |
+| `root_cause` | Codex guide: "diagnosing a bug across services". Reasoning guide: start here for reasoning work | none |
+| `read_only_survey` | SWE-Atlas-QnA-AA 55.1% at `max` (from 2026-11-20), below 6.1 Sol and 6 Astra | SWE-Atlas-QnA-AA 51.3% at `xhigh` (from 2026-11-20) |
+
+Four findings matter for picking a seat:
+
+- **For review, the newest measured GPT is still GPT-6.1 Sol.** It ranks 2nd
+  of 13 on CodeReviewBench. No board has a GPT-6.2 review row.
+- **6.2 Sol is close to 6.2 Astra on building code, for a quarter of the
+  price.** 61.5% against 62.1% on Terminal-Bench 4.1, inside both
+  intervals. 41.5% against 41.7% on FrontierCode-AA 2.0 at `max`.
+- **6.2 does not beat 6.1 Sol or 6 Astra on reading code.** On
+  SWE-Atlas-QnA-AA, 6.1 Sol at `max` (59.9%) and 6 Astra at `max` (59.1%)
+  lead every 6.2 row.
+- **GPT-6 Luna scored lower in pi than in Codex on all three parts of the
+  Artificial Analysis index.** This is the one measured GPT result in pi.
+
+## Claims this note could not verify
+
+- **The alias targets.** No OpenRouter page or API field names the model
+  behind a `~openai/...-latest` alias. The targets in the alias table come
+  from matching prices and dates.
+- **Sol above Terra in the tier order.** No OpenAI page says it in words.
+- **What `-pro` does for GPT-6.2.** OpenRouter says a `-pro` id sets
+  `reasoning.mode` to `pro`. OpenAI's reasoning guide describes pro mode for
+  "GPT-5.6 and GPT-6 models" and does not name GPT-6.2. No source measured a
+  `-pro` id.
+- **OpenAI's default effort for GPT-6.2 Astra and Sol.** OpenAI's pages do
+  not state one. OpenRouter lists `medium`.
+- **OpenAI's launch posts for GPT-6.2 and GPT-6.1.** The guessed addresses
+  (<https://openai.com/index/introducing-gpt-6-2/>,
+  <https://openai.com/index/gpt-6-2/>,
+  <https://openai.com/index/introducing-gpt-6-1/>) returned 404. This note
+  found no OpenAI benchmark table for GPT-6.2, so the file has no vendor
+  benchmark numbers for it.
+- **Which Terminal-Bench version the Artificial Analysis part ran.** The
+  data says v4, and the page's notice says 4.1 replaced 4.0.
+- **GPT-6 Astra's OpenAI price.** See the price section.
+
 ## The tier order: Astra, then Sol, then Terra, then Luna
 
 OpenAI sells four tiers of GPT model. Each tier name is a family that gets a
@@ -242,12 +310,12 @@ high-volume tasks".
 | CursorBench 4.1, <https://cursor.com/cursorbench> | GPT-5.6 Sol only, already in the file |
 | SWE-Bench Pro V2, <https://labs.scale.com/leaderboard/swe_bench_pro_public_v2> | GPT-6 Astra, GPT-5.6 Terra and Sol, already in the file |
 | SWE Atlas Refactoring, <https://labs.scale.com/leaderboard/sweatlas-refactoring> | GPT-6 Astra and older, already in the file |
-| Artificial Analysis coding agents, <https://artificialanalysis.ai/agents/coding-agents> | The page text read on 2026-11-30 held no chart values. The file's GPT-6.2 rows from 2026-11-19 stay as they were. |
 
-So the only measured GPT-6.2 result for building code is Terminal-Bench 4.1
-at `max`, and the only measured result for reading code is SWE-Atlas-QnA-AA
-(already in the file from 2026-11-20). On SWE-Atlas-QnA-AA, GPT-6.2 Astra and
-Sol both rank below GPT-6.1 Sol and GPT-6 Astra at `max` (ranks 17 to 25
+So the measured GPT-6.2 results for building code are Terminal-Bench 4.1
+at `max` and the two Artificial Analysis parts below. The only measured
+result for reading code is SWE-Atlas-QnA-AA (already in the file from
+2026-11-20). On SWE-Atlas-QnA-AA, GPT-6.2 Astra and
+Sol both rank below GPT-6.1 Sol and GPT-6 Astra at `max` (ranks 17 to 27
 against 12 and 13).
 
 ### Artificial Analysis Coding Agent Index: two more parts, and a run in pi
@@ -311,10 +379,29 @@ What the table shows:
   `max` on FrontierCode-AA, and 6.2 Sol scored higher at `xhigh` than at
   `max` on SWE-Atlas-QnA-AA (51.3% against 46.2%). 25 of 6.2 Sol's 372
   attempts at `max` on SWE-Atlas-QnA-AA ended in a refusal, the most of
-  any 6.2 row.
+  any 6.2 Sol row in the file.
 - **GPT-6 Luna in pi scored below Luna in Codex on all three parts.** The
   board ran Luna at `max` in thirteen harnesses with the same settings. In
   pi it scored 19.2%, 8.1% and 36.3%. In Codex it scored 24.1%, 15.2% and
   38.4%. This is the only measured GPT row in pi on any board read. The
   file adds the pi row to `read_only_survey` as well, at rank 27, level
   with 6.2 Astra at `low` (36.3%), so no existing rank moved.
+
+## Pages opened and not used
+
+| Page | Why not used |
+| --- | --- |
+| OpenRouter's HTML pages for each GPT id and alias | They show a price range with no labels and no alias target. The API data at <https://openrouter.ai/api/v1/models> gave the same facts in labelled fields. |
+| <https://developers.openai.com/api/docs/models/gpt-6.2-astra> and `/gpt-6.2-sol` | Read for prices, context and the long-prompt surcharge, which the price section uses. They give no advice by task, so no entry. |
+| OpenAI `-pro` model pages and the three guessed launch-post addresses | 404 |
+| CursorBench 4.1, SWE-Bench Pro V2, SWE Atlas Refactoring, CodeReviewBench, IronBee, Qodo | No GPT-6.2 row on 2026-11-30 |
+
+## Gaps
+
+- **No GPT-6.2 code-review result.** The `judgement` entries for 6.2 are
+  OpenAI's guidance only.
+- **No `-pro` result on any board.**
+- **Only one GPT row run in pi**, GPT-6 Luna on the Artificial Analysis
+  index. No board ran GPT-6.2 in pi.
+- **GPT-6.1 Terra below `max`, and GPT-6 Luna below `max`,** appear on no
+  board read here.
