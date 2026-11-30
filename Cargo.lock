@@ -1696,6 +1696,7 @@ dependencies = [
  "serde",
  "serde_json",
  "teamwire-core",
+ "teamwire-facts",
  "teamwire-fakes",
  "teamwire-msg",
  "teamwire-report",

@@ -11,13 +11,13 @@ mod check;
 mod read;
 mod write;
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::ExitCode;
 
 use teamwire_core::{Actor, Role, TeamName};
 use teamwire_facts::{Caller, FactError, FactsEnv, TeamInfo};
 use teamwire_msg::CallerEnv;
-use teamwire_store::{Ctx, Store, StoreError, newest_archive};
+use teamwire_store::Ctx;
 
 use crate::cmd::shared::{
     Opening, REFUSED, STORE, caller_env, fail, home_or_refuse, with_ctx_using, with_read_ctx,
@@ -153,38 +153,15 @@ fn member(at: &At<'_>, identity: &CallerEnv, access: Access) -> Result<Caller, E
     opened.and_then(|r| r)
 }
 
-/// The team `name` from its running store, else from its newest archive,
-/// read in its own read transaction.
+/// The team `name` from its running store, else from its newest archive.
 pub(super) fn team_info(home: &Path, name: &str) -> Result<TeamInfo, ExitCode> {
     let team = TeamName::parse(name)
         .map_err(|e| refuse(&format!("invalid.argument: --team {name}: {e}")))?;
-    let path: PathBuf = match Store::open_read_only(home, &team) {
-        Ok(store) => return row_of(&store, &team),
-        Err(StoreError::NoDatabase { .. }) => {
-            let mut errors = Vec::new();
-            match newest_archive(home, &team, &mut errors) {
-                Some(db) => db.path,
-                None => {
-                    return Err(refuse(&format!(
-                        "invalid.argument: no team {team} under {}",
-                        home.display()
-                    )));
-                }
-            }
-        }
-        Err(e) => return Err(fail(COMMAND, &e.to_string(), STORE)),
-    };
-    match Store::open_read_only_at(&path) {
-        Ok(store) => row_of(&store, &team),
-        Err(e) => Err(fail(COMMAND, &e.to_string(), STORE)),
-    }
-}
-
-fn row_of(store: &Store, team: &TeamName) -> Result<TeamInfo, ExitCode> {
-    match store.read(|tx| Ok(tx.team()?.map(|row| TeamInfo::from(&row)))) {
+    match TeamInfo::find(home, &team) {
         Ok(Some(info)) => Ok(info),
         Ok(None) => Err(refuse(&format!(
-            "invalid.argument: team {team} has no team row"
+            "invalid.argument: no team {team} under {}",
+            home.display()
         ))),
         Err(e) => Err(fail(COMMAND, &e.to_string(), STORE)),
     }

@@ -27,7 +27,7 @@ use teamwire_core::fact::{FactRefusal, Seat};
 use teamwire_core::{
     Actor, Clock, Member, Platform, TeamName, TeamState, TicketRef, Timestamp, Ulid,
 };
-use teamwire_store::{StoreError, TeamRow};
+use teamwire_store::{Store, StoreError, TeamRow, newest_archive};
 use thiserror::Error;
 
 pub use check::{CheckLine, CheckOutcome, CheckReport, CheckRequest, Select, check};
@@ -66,6 +66,26 @@ pub struct TeamInfo {
     pub state: TeamState,
     pub created_at: Timestamp,
     pub refs: Vec<TicketRef>,
+}
+
+impl TeamInfo {
+    /// Team `name` from its running store, else from its newest archive,
+    /// each opened read-only in its own read transaction. `Ok(None)` when
+    /// neither exists or neither holds a team row.
+    pub fn find(home: &Path, name: &TeamName) -> Result<Option<Self>, StoreError> {
+        let store = match Store::open_read_only(home, name) {
+            Ok(store) => store,
+            Err(StoreError::NoDatabase { .. }) => {
+                let mut errors = Vec::new();
+                let Some(db) = newest_archive(home, name, &mut errors) else {
+                    return Ok(None);
+                };
+                Store::open_read_only_at(&db.path)?
+            }
+            Err(e) => return Err(e),
+        };
+        store.read(|tx| Ok(tx.team()?.map(|row| Self::from(&row))))
+    }
 }
 
 impl From<&TeamRow> for TeamInfo {

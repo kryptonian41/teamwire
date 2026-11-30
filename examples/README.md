@@ -14,6 +14,7 @@ and its MCP entry in `~/.claude.json`.
 | `skills/afk/SKILL.md` | The procedure for an unattended AFK run. | `teamwire install` puts it in the Claude Code plugin. Claude Code names it `teamwire:afk`. |
 | `skills/pi-lead.md` | The changes a pi lead makes when it reads `SKILL.md`. | `teamwire install --harness pi` puts it into the pi package's `SKILL.md`. |
 | `mcp/lead.json` | Registers `teamwire mcp --lead`, the MCP server the lead uses. | `teamwire install` carries this server in the teamwire plugin. Claude Code names its tools `mcp__plugin_teamwire_teamwire__<tool>`. A `teamwire` entry in a project's `.mcp.json` starts a second server beside the plugin's, so do not merge this file into one; `teamwire doctor` warns when it finds such an entry. |
+| `mcp/facts.json` | Registers `teamwire mcp --facts`, a server with only the `team_facts` and `team_fact` tools, for the user or an outside tool with no team (ADR 0063). | The server is named `teamwire-facts`, so it never replaces a `teamwire` entry. Its caller is the user; a session that carries a member's variables is refused. A call names its repository with `repo`, else the server's working directory is used. |
 
 The setup steps, and how to undo them, are in `docs/ARCHITECTURE.md`, section
 "Installing teamwire".

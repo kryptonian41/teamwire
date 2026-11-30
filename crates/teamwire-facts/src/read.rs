@@ -97,10 +97,10 @@ pub struct Listed {
 pub struct ListView {
     pub entries: Vec<Listed>,
     pub errors: Vec<String>,
-    /// True when `facts.db` exists and could not be read at all, so the
+    /// Set when `facts.db` exists and could not be read at all, so the
     /// empty list means nothing. The JSON leaves it out; `errors` says why.
     #[serde(skip)]
-    pub unreadable: bool,
+    pub unreadable: Option<StoreError>,
 }
 
 /// The directory a read covers: the named repository, else the caller's.
@@ -183,7 +183,7 @@ pub fn list(env: &FactsEnv<'_>, caller: &Caller, query: &ListQuery) -> ListView 
         Err(e) => {
             view.errors
                 .push(format!("the fact store could not be read: {e}"));
-            view.unreadable = true;
+            view.unreadable = Some(e);
             return view;
         }
     };

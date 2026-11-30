@@ -1,14 +1,16 @@
-//! The stdio MCP server (`rmcp`): the ten tools of `docs/api/mcp.md`, a
-//! thin front for `teamwire-msg`, `teamwire-report` and `teamwire-watch`,
-//! so every rule and refusal is the CLI's.
+//! The stdio MCP server (`rmcp`): the twelve tools of `docs/api/mcp.md`, a
+//! thin front for `teamwire-msg`, `teamwire-report`, `teamwire-watch` and
+//! `teamwire-facts`, so every rule and refusal is the CLI's.
 //!
 //! Never: offer launch, watch, verify, close or removal; hold state between
 //! calls; accept a member call without its token, or a lead call without the
-//! recorded lead session or from a process that carries a member's variables.
+//! recorded lead session or from a process that carries a member's variables;
+//! hold a team's store open while the fact store is written (ADR 0016).
 //!
 //! Invariants: the store is opened for each call and closed after it; a
 //! refused call stores nothing.
 
+mod facts;
 mod failure;
 mod inputs;
 mod reads;
@@ -27,7 +29,9 @@ use thiserror::Error;
 pub use server::McpServer;
 
 /// Who the server speaks for: one member, proven by its token on every
-/// call, or the lead, proven by its harness session.
+/// call, the lead, proven by its harness session, or the user through the
+/// facts-only server (`teamwire mcp --facts`), which serves only the two
+/// fact tools and has no team.
 #[derive(Clone, PartialEq, Eq)]
 pub enum McpCaller {
     Member {
@@ -36,6 +40,11 @@ pub enum McpCaller {
         token: String,
     },
     Lead,
+    /// The facts-only server. `dir` is its working directory, the
+    /// repository a call reads and writes unless it names `repo`.
+    Facts {
+        dir: PathBuf,
+    },
 }
 
 impl fmt::Debug for McpCaller {
@@ -48,6 +57,7 @@ impl fmt::Debug for McpCaller {
                 .field("token", &"<redacted>")
                 .finish(),
             Self::Lead => f.write_str("Lead"),
+            Self::Facts { dir } => f.debug_struct("Facts").field("dir", dir).finish(),
         }
     }
 }

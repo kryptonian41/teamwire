@@ -58,7 +58,7 @@ pub(super) fn show(at: &At<'_>, a: &FactsShowArgs) -> ExitCode {
         Err(code) => return code,
     };
     let view = teamwire_facts::show(&at.env, &caller, &a.id, a.history);
-    if view.entries.is_empty() && !view.unreadable {
+    if view.entries.is_empty() && view.unreadable.is_none() {
         for error in &view.errors {
             warn(&format!("warning: {error}"));
         }
@@ -76,7 +76,7 @@ fn print(view: &ListView, json: bool, text: impl FnOnce() -> String) -> ExitCode
     for error in &view.errors {
         warn(&format!("warning: {error}"));
     }
-    if view.unreadable {
+    if view.unreadable.is_some() {
         return fail("facts", "the fact store could not be read", STORE);
     }
     if json {

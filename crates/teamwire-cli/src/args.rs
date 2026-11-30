@@ -674,7 +674,7 @@ pub(crate) struct HookTarget {
 }
 
 #[derive(Args)]
-#[command(group(ArgGroup::new("caller").required(true).args(["team", "lead"])))]
+#[command(group(ArgGroup::new("caller").required(true).args(["team", "lead", "facts"])))]
 pub(crate) struct McpArgs {
     #[arg(long, requires = "role")]
     pub(crate) team: Option<String>,
@@ -687,6 +687,10 @@ pub(crate) struct McpArgs {
     /// Serve the lead, proven by its harness session.
     #[arg(long, conflicts_with_all = ["team", "role", "token"])]
     pub(crate) lead: bool,
+    /// Serve only `team_facts` and `team_fact`, for the user, with no team.
+    /// The working directory is the repository a call names no `repo` for.
+    #[arg(long, conflicts_with_all = ["team", "role", "token", "lead"])]
+    pub(crate) facts: bool,
 }
 
 #[derive(Args)]

@@ -589,6 +589,21 @@ fn lead_json_registers_the_lead_mcp_server_with_arguments_the_binary_accepts() {
     assert!(help.out.contains("--lead"), "{}", help.out);
 }
 
+#[test]
+fn facts_json_registers_the_facts_only_server_beside_teamwire() {
+    let doc: Value = serde_json::from_str(&example("mcp/facts.json")).unwrap();
+    assert!(
+        doc["mcpServers"]["teamwire"].is_null(),
+        "the example never replaces a `teamwire` entry"
+    );
+    let server = &doc["mcpServers"]["teamwire-facts"];
+    assert_eq!(server["command"], "teamwire");
+    assert_eq!(server["args"], serde_json::json!(["mcp", "--facts"]));
+    let help = teamwire(&["mcp", "--help"]);
+    assert_eq!(help.code, 0, "{}", help.err);
+    assert!(help.out.contains("--facts"), "{}", help.out);
+}
+
 /// The word after `teamwire ` in every place the skill shows a command: text
 /// in backticks, and lines inside a fenced block.
 fn shown_commands(skill: &str) -> Vec<(String, String)> {

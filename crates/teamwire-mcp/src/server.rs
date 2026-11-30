@@ -1,4 +1,5 @@
-//! The `rmcp` handler: lists the ten tools and runs each call on a
+//! The `rmcp` handler: lists the twelve tools (two for the facts-only
+//! server) and runs each call on a
 //! blocking thread, because the service functions and the store are
 //! synchronous.
 
@@ -88,6 +89,7 @@ impl ServerHandler for McpServer {
     ) -> Result<ListToolsResult, ErrorData> {
         let listed = TOOLS
             .iter()
+            .filter(|(name, _)| tools::serves(&self.caller, name))
             .filter_map(|(name, description)| {
                 let schema = crate::inputs::input_schema(name)?;
                 Some(Tool::new(*name, *description, Arc::new(schema)))
