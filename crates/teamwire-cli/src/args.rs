@@ -118,8 +118,28 @@ pub(crate) enum Command {
     /// proves `teamwire send --from user` (ADR 0040).
     #[command(name = "user-key")]
     UserKey,
+    /// Manage the background dashboard for this state directory.
+    #[command(subcommand)]
+    Ui(UiCommand),
     /// The binary's version and the schema version it writes.
     Version,
+}
+
+#[derive(Subcommand)]
+pub(crate) enum UiCommand {
+    /// Start the dashboard, or print the running dashboard URL.
+    Start(UiOptions),
+    /// Stop the managed dashboard if it is running.
+    Stop,
+    /// Stop the managed dashboard and start a fresh one.
+    Restart(UiOptions),
+}
+
+#[derive(Args)]
+pub(crate) struct UiOptions {
+    /// Loopback port for a new server (default 7878).
+    #[arg(long)]
+    pub(crate) port: Option<std::num::NonZeroU16>,
 }
 
 #[derive(Args)]

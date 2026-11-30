@@ -5,7 +5,7 @@ import { parseFlags, type Options } from "./flags.ts";
 import { createPoller } from "./poller.ts";
 import { createSecurity, makeToken } from "./security.ts";
 
-if (import.meta.main) {
+export async function startDashboard() {
   let opts: Options;
   try {
     opts = parseFlags(Bun.argv.slice(2), process.env);
@@ -27,7 +27,7 @@ if (import.meta.main) {
   const app = createApp({ security: createSecurity({ token, port: opts.port }), poller, run, home: opts.home, actions });
   const handle = (req: Request) => app.handle(req);
 
-  Bun.serve({
+  const server = Bun.serve({
     hostname: "127.0.0.1",
     port: opts.port,
     // The event stream is quiet between polls. Keepalives come every 15 s.
@@ -36,6 +36,11 @@ if (import.meta.main) {
     fetch: () => new Response("not found", { status: 404 }),
   });
   poller.start();
+  return { server, actions, url: `http://127.0.0.1:${opts.port}/auth?token=${token}` };
+}
+
+if (import.meta.main) {
+  const { url, actions } = await startDashboard();
   if (actions) console.log("actions are on: this dashboard can message members and close members and teams");
-  console.log(`http://127.0.0.1:${opts.port}/auth?token=${token}`);
+  console.log(url);
 }

@@ -30,7 +30,7 @@ without `--add`; only `--dry-run` is allowed, because it creates nothing),
 `reopen`, `handoff` (except `--guide`), `afk start`, `received`, `watch` (with or without `--once`,
 because a single poll takes the lease and uses up announcement keys the lead's
 watch would then never print), `close` (except `--dry-run`),
-`amend`, `dialog show`, `dialog answer` and `verify --waive`. `dialog answer`
+`amend`, `ui`, `dialog show`, `dialog answer` and `verify --waive`. `dialog answer`
 then also proves the lead session. Plain `verify` stays open, because the closer runs it. A
 member must never be able to remove a peer, take the watch lease, start a
 team of its own, add members by mistake, amend its own check, or waive its
@@ -954,6 +954,20 @@ command exits 1 with `refused.not_resendable: <id> -> <role>: the recipient
 is quiet and hears only its own lead`. A resend of any other row to such a
 recipient types nothing and records the row `undelivered` with
 `recipient_not_allowed`.
+
+### `teamwire ui start [--port N] | stop | restart [--port N]`
+
+Manage one optional background dashboard per `--home`. `start` prints the private
+loopback login URL once the server is ready; if already running, it prints the
+same URL without changing ports. `restart` prints a fresh URL and keeps the
+running port unless overridden. With no running server it acts like `start`
+(default port 7878). `stop` succeeds even if already stopped. None of these
+commands manages a foreground `bun run start` or another home’s server.
+
+Requires Bun on `PATH`. Starting a new server also requires the build checkout’s
+`ui/` directory (or set `TEAMWIRE_UI_DIR`) with `bun install --frozen-lockfile`
+already run there. Startup errors go to `<home>/ui-daemon/server.log`.
+This is not a login service: start it again after reboot.
 
 ### `teamwire user-key`
 

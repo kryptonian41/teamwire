@@ -51,6 +51,7 @@ mod cmd {
     pub(crate) mod speckit;
     pub(crate) mod status;
     pub(crate) mod teams;
+    pub(crate) mod ui;
     pub(crate) mod user_key;
     pub(crate) mod verify;
     pub(crate) mod version;
@@ -122,6 +123,7 @@ fn main() -> ExitCode {
         Command::Export(a) => cmd::export::run(a, global, &wiring),
         Command::Events(a) => cmd::events::run(a, global, &wiring),
         Command::Metrics(a) => cmd::metrics::run(a, global, &wiring),
+        Command::Ui(action) => cmd::ui::run(action, global, &wiring),
         Command::UserKey => cmd::user_key::run(global, &wiring),
         Command::Version => cmd::version::run(global, &wiring),
     }
@@ -248,6 +250,9 @@ mod tests {
             "export tw --out e.jsonl",
             "metrics tw --since 2h --json",
             "metrics export --once",
+            "ui start",
+            "ui stop",
+            "ui restart --port 8181",
             "version",
             "--home /tmp/h status",
         ] {

@@ -304,15 +304,20 @@ design.
   <img src="docs/assets/screenshots/overview-light.png" alt="The dashboard's overview: teams that need a look listed first, with each member's state">
 </picture>
 
-The dashboard in [`ui/`](ui/) is a Bun and React app that only reads. It
-runs `teamwire ... --json` on a timer and serves the page on `127.0.0.1`. It
-never runs `watch`, `send` or any command that changes a team.
+The dashboard in [`ui/`](ui/) runs `teamwire ... --json` on a timer and
+serves the page on `127.0.0.1`. It is read-only by default.
 
 ```bash
-cd ui
-bun install --frozen-lockfile
-bun run start      # prints a link that carries the access token; open it
+(cd ui && bun install --frozen-lockfile)  # once per checkout
+teamwire ui start      # prints a private sign-in URL; open it in your browser
+teamwire ui restart    # starts a fresh server and prints its new URL
+teamwire ui stop
 ```
+
+The server stays up after the terminal closes. Use `teamwire ui start --port 8080`
+if the default port (7878) is busy. If the CLI was built elsewhere, set
+`TEAMWIRE_UI_DIR` to the absolute path of this checkout’s `ui/` directory.
+For foreground development, `cd ui && bun run start` still works.
 
 Add `?mock=1` to the page's URL to see invented sample teams instead of your
 own. [ui/AGENTS.md](ui/AGENTS.md) has the dashboard's rules and commands.
