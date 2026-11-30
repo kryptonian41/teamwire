@@ -13,7 +13,7 @@ keeps the commit it was first built at. `--json` prints machine-readable output 
 | --- | --- |
 | 0 | Success |
 | 1 | Refused by a rule; nothing changed |
-| 2 | Partial: launch started some members; reopen refused or failed on a session; verify found a member not clean; close stopped at a step; handoff failed after it began to close the old place; lead handoff failed at or after opening the new pane; install or uninstall made some changes and then failed; amend saved the change but could not rewrite the seat rules file; `facts check` ran a recheck that failed; `facts add` or `update --check-now` stored the write and its check was refused |
+| 2 | Partial: launch started some members; reopen refused or failed on a session; verify found a member not clean; close stopped at a step; handoff failed after it began to close the old place; lead handoff failed at or after opening the new pane; install or uninstall made some changes and then failed; amend saved the change but could not rewrite the seat rules file; `facts check` ran a recheck that failed; `facts add` or `update --check-now` stored the write and its check was refused; `ui` may have stopped the old dashboard, or timed out, without a new one ready |
 | 3 | Usage error |
 | 4 | Not delivered: at least one recipient is `undelivered` |
 | 5 | Unconfirmed: at least one recipient is `unconfirmed`, none `undelivered`; or a resume by `--key` skipped a recipient that another command may still be delivering |
@@ -966,8 +966,23 @@ commands manages a foreground `bun run start` or another home’s server.
 
 Requires Bun on `PATH`. Starting a new server also requires the build checkout’s
 `ui/` directory (or set `TEAMWIRE_UI_DIR`) with `bun install --frozen-lockfile`
-already run there. Startup errors go to `<home>/ui-daemon/server.log`.
+already run there. `stop` never reads `TEAMWIRE_UI_DIR`, so it works after the
+checkout has moved. Startup errors go to `<home>/ui-daemon/server.log`.
 This is not a login service: start it again after reboot.
+
+The three commands take one lock per home, `<home>/ui.lock`, and wait up to
+30 s for it. A server that `start` or `restart` launches holds the lock until
+it is ready or has exited. That holds even when the CLI is interrupted or the
+controller is killed, so a later `stop` waits for that server and stops it.
+`stop` and `restart` do not wait for requests in flight: those requests end
+with the old server.
+
+Exit 1 means nothing changed: the command sent no stop request, and any
+server it launched was killed. Exit 2 means the command may have changed
+something before it failed. One case is a `restart` that stopped the old
+server and could not start the new one. The others are a controller that
+timed out after 30 s or was killed, which can leave a server starting or
+stopping. Run `teamwire ui start` to see what is running.
 
 ### `teamwire user-key`
 
