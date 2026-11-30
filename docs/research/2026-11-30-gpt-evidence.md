@@ -148,3 +148,50 @@ GPT-6 Astra is the one unclear price. OpenRouter's page for it shows levels
 from $5 / $25 up to $60 / $300, and OpenRouter's data gives $10 / $50 as the
 main price. This note did not read OpenAI's own page for GPT-6 Astra, so it
 cannot say which level is OpenAI's standard price.
+
+## Judgement and code review
+
+No public code-review board has measured a GPT-6.2 model. On 2026-11-30 the
+three boards the file already uses for `judgement` had these GPT rows:
+
+| Board | Newest GPT rows | GPT-6.2 row? |
+| --- | --- | --- |
+| CodeReviewBench (Kodus), <https://www.codereviewbench.com/leaderboard> | GPT-6.1 Sol 2nd of 13 (F2 45.9), GPT-6 Luna 13th of 13 (F2 8.1) | No |
+| IronBee raw review benchmark, <https://ironbee.ai/blog/the-honest-raw-llm-code-review-benchmark> (2026-10-19) | GPT-5.6 Terra, GPT-6.1 Sol, GPT-6 Luna at low, default and xhigh | No |
+| Qodo, <https://www.qodo.ai/blog/which-llm-should-review-your-code/> (2026-10-12) | GPT-6 Sol, GPT-6 Astra, GPT-6 Luna | No |
+
+Every GPT row on these boards is already in the file. So the measured
+evidence for GPT on review is still GPT-6.1 Sol and older. GPT-6.1 Sol is the
+strongest GPT reviewer the boards show: 2nd on CodeReviewBench, behind only
+Kimi K3.1 Pro and ahead of Opus 5.5 (43.9). GPT-6 Luna at its default effort
+reasons very little on review (about 25 reasoning tokens a pull request, per
+CodeReviewBench's footnote) and found 6.6% of the bugs. IronBee measured Luna
+at `xhigh` at F2 44.2, level with GPT-6.1 Sol at its default. So Luna as a
+reviewer depends on its effort being raised.
+
+The new `judgement` entries are OpenAI's guidance only:
+
+| Source | Entries | What it says |
+| --- | --- | --- |
+| "OpenAI API: Models", a new source | 6.2 Astra rank 1, 6.2 Sol rank 2, 6 Luna rank 3 | The tier order quoted above. The ranks follow the page's own order. `effort` is empty, because the page ties no level to the choice. |
+| "OpenAI API: Using GPT-6.2", a new source, <https://developers.openai.com/api/docs/guides/latest-model> | 6.2 Astra `medium` rank 1, 6.2 Sol `medium` rank 2 | "Use GPT-6.2 Astra for the most demanding tasks or GPT-6.2 Sol for complex work at lower cost." "Start with `medium` for a new integration." "Higher reasoning effort can help it persist through the final checks on complex or long-running tasks." |
+
+The file already holds the reasoning guide's advice to use `xhigh` for
+security and code review (entry for 6.2 Astra from 2026-11-20). The guide
+still says so on 2026-11-30, and still adds "Only use when your evals show a
+clear benefit that justifies the extra latency and cost."
+
+Both new pages are undated, so their entries carry 2026-11-30, the day they
+were read. Neither page gives a benchmark number.
+
+Two `root_cause` entries were added from the same reading:
+
+- "OpenAI Codex models guide" (<https://learn.chatgpt.com/docs/models>): 6.2
+  Astra, rank 1 in that source's `root_cause` group, which was empty.
+  "Choose GPT-6.2 Astra for demanding projects, such as diagnosing a bug
+  across services". The guide says "For GPT-6.2 Astra or GPT-6.2 Sol, start
+  with the effort your client selects", so `effort` is `client default`.
+- "OpenAI reasoning models guide": 6.2 Astra, sharing rank 1 with the 6.1 Sol
+  entry from 2026-11-03, since each gives one model's advice. "Start with
+  `gpt-6.2-astra` for most reasoning workloads. For lower cost, consider
+  `gpt-6.1-terra`, or `gpt-6-luna` for the lowest cost and latency."

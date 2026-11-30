@@ -1,5 +1,5 @@
 {
-  "as_of": "2026-11-24",
+  "as_of": "2026-11-30",
   "entries": [
     {
       "task_class": "mechanical_edit",
@@ -4410,6 +4410,83 @@
       "source": "Gemini API: Choosing a model",
       "url": "https://ai.google.dev/gemini-api/docs/choosing-a-model",
       "published": "2026-11-24",
+      "kind": "vendor"
+    },
+    {
+      "task_class": "judgement",
+      "model": "gpt-6.2-astra",
+      "effort": null,
+      "rank": 1,
+      "claim": "OpenAI's models page calls GPT-6.2 Astra 'our flagship model for complex reasoning and coding' and the model to start with when unsure; $8 / $40 per 1M tokens, four times Sol's price.",
+      "source": "OpenAI API: Models",
+      "url": "https://developers.openai.com/api/docs/models",
+      "published": "2026-11-30",
+      "kind": "vendor"
+    },
+    {
+      "task_class": "judgement",
+      "model": "gpt-6.2-sol",
+      "effort": null,
+      "rank": 2,
+      "claim": "OpenAI's models page says to choose GPT-6.2 Sol 'to balance intelligence and cost'; $2 / $10 per 1M tokens, a quarter of Astra's price.",
+      "source": "OpenAI API: Models",
+      "url": "https://developers.openai.com/api/docs/models",
+      "published": "2026-11-30",
+      "kind": "vendor"
+    },
+    {
+      "task_class": "judgement",
+      "model": "gpt-6-luna",
+      "effort": null,
+      "rank": 3,
+      "claim": "OpenAI's models page names GPT-6 Luna for 'cost-sensitive, high-volume workloads'; $0.10 / $0.50 per 1M tokens.",
+      "source": "OpenAI API: Models",
+      "url": "https://developers.openai.com/api/docs/models",
+      "published": "2026-11-30",
+      "kind": "vendor"
+    },
+    {
+      "task_class": "judgement",
+      "model": "gpt-6.2-astra",
+      "effort": "medium",
+      "rank": 1,
+      "claim": "OpenAI's GPT-6.2 guide says to use Astra 'for the most demanding tasks', to start a new integration at medium, and that higher effort 'can help it persist through the final checks on complex or long-running tasks'.",
+      "source": "OpenAI API: Using GPT-6.2",
+      "url": "https://developers.openai.com/api/docs/guides/latest-model",
+      "published": "2026-11-30",
+      "kind": "vendor"
+    },
+    {
+      "task_class": "judgement",
+      "model": "gpt-6.2-sol",
+      "effort": "medium",
+      "rank": 2,
+      "claim": "OpenAI's GPT-6.2 guide says to use Sol 'for complex work at lower cost', starting a new integration at medium.",
+      "source": "OpenAI API: Using GPT-6.2",
+      "url": "https://developers.openai.com/api/docs/guides/latest-model",
+      "published": "2026-11-30",
+      "kind": "vendor"
+    },
+    {
+      "task_class": "root_cause",
+      "model": "gpt-6.2-astra",
+      "effort": "client default",
+      "rank": 1,
+      "claim": "OpenAI's Codex guide says to choose GPT-6.2 Astra for demanding projects, 'such as diagnosing a bug across services', starting with the effort the client selects.",
+      "source": "OpenAI Codex models guide",
+      "url": "https://learn.chatgpt.com/docs/models",
+      "published": "2026-11-30",
+      "kind": "vendor"
+    },
+    {
+      "task_class": "root_cause",
+      "model": "gpt-6.2-astra",
+      "effort": null,
+      "rank": 1,
+      "claim": "OpenAI's reasoning guide says to start with gpt-6.2-astra for most reasoning workloads, and to consider gpt-6.1-terra for lower cost or gpt-6-luna for the lowest cost and latency.",
+      "source": "OpenAI reasoning models guide",
+      "url": "https://developers.openai.com/api/docs/guides/reasoning",
+      "published": "2026-11-30",
       "kind": "vendor"
     }
   ]
