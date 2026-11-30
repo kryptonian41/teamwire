@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use teamwire_core::Command;
 
-use super::shared::{REFUSED, fail, home_or_refuse, refuse_member, say};
+use super::shared::{PARTIAL, REFUSED, fail, home_or_refuse, refuse_member, say};
 use crate::Global;
 use crate::args::UiCommand;
 use crate::wiring::Wiring;
@@ -22,7 +22,7 @@ pub(crate) fn run(action: &UiCommand, global: &Global, wiring: &Wiring) -> ExitC
         Ok(home) => home,
         Err(code) => return code,
     };
-    let _lock = match wiring
+    let lock = match wiring
         .platform
         .lock_file(&home.join("ui.lock"), Duration::from_secs(30))
     {
@@ -56,13 +56,35 @@ pub(crate) fn run(action: &UiCommand, global: &Global, wiring: &Wiring) -> ExitC
     if let Some(port) = options.and_then(|opts| opts.port) {
         cmd = cmd.arg(port.to_string());
     }
-    match wiring.platform.run(&cmd, Duration::from_secs(30)) {
+    // The controller and the server it launches inherit the lock, so the
+    // lock stays held until a launched server is ready or gone, even if
+    // this process is interrupted or the controller is killed.
+    match wiring
+        .platform
+        .run_sharing_lock(&cmd, Duration::from_secs(30), &lock)
+    {
         Ok(out) if out.success() => {
             say(&String::from_utf8_lossy(&out.stdout));
             ExitCode::SUCCESS
         }
-        Ok(out) if out.timed_out => fail("ui", "dashboard controller timed out", REFUSED),
-        Ok(out) => fail("ui", String::from_utf8_lossy(&out.stderr).trim(), REFUSED),
+        Ok(out) if out.timed_out => fail(
+            "ui",
+            "dashboard controller timed out; a dashboard may still be starting or stopping",
+            PARTIAL,
+        ),
+        // The controller exits 1 only when nothing changed.
+        Ok(out) if out.exit_code == 1 => {
+            fail("ui", String::from_utf8_lossy(&out.stderr).trim(), REFUSED)
+        }
+        Ok(out) => fail(
+            "ui",
+            &format!(
+                "dashboard controller failed (exit {}); the dashboard may have changed: {}",
+                out.exit_code,
+                String::from_utf8_lossy(&out.stderr).trim()
+            ),
+            PARTIAL,
+        ),
         Err(e) => fail(
             "ui",
             &format!("cannot run the dashboard controller (Bun required): {e}"),

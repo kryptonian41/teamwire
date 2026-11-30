@@ -1,4 +1,5 @@
-// Embedded by the CLI. Its per-home flock covers this entire invocation.
+// Embedded by the CLI. Its per-home flock covers this entire invocation and,
+// through the inherited descriptor, a launched server's startup.
 import { closeSync, constants, existsSync, lstatSync, mkdirSync, openSync, unlinkSync } from "node:fs";
 import { connect } from "node:net";
 import { join, resolve } from "node:path";
@@ -47,11 +48,18 @@ async function manage([action, home, ui, bin, port]: string[]) {
   const nextPort = port ?? (current && new URL(current).port);
   const log = join(dir, "server.log");
   const fd = openSync(log, constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | constants.O_NOFOLLOW, 0o600);
+  // The CLI's per-home lock, inherited from it. The server holds it as fd 3
+  // until it is ready, so a stop that waits for the lock always finds a
+  // server this start launched, even if the CLI or this controller dies.
+  const lock = Number(process.env.TEAMWIRE_LOCK_FD);
+  const { TEAMWIRE_LOCK_FD: _, ...env } = process.env;
   let child;
   try {
     child = Bun.spawn([process.execPath, "--no-env-file", "--no-install", entry, "--teamwire", bin, "--home", home,
       ...(nextPort ? ["--port", nextPort] : [])],
-      { detached: true, stdin: "ignore", stdout: "ignore", stderr: fd });
+      Number.isInteger(lock) && lock > 2
+        ? { detached: true, stdio: ["ignore", "ignore", fd, lock], env: { ...env, TEAMWIRE_LOCK_FD: "3" } }
+        : { detached: true, stdin: "ignore", stdout: "ignore", stderr: fd, env });
   } finally { closeSync(fd); }
   try {
     const deadline = performance.now() + 20000;
