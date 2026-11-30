@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { existsSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { portOf } from "./daemon-manager.ts";
@@ -57,8 +57,8 @@ function freePort(): string {
   return port;
 }
 
-async function until(what: string, done: () => boolean) {
-  const deadline = performance.now() + 10000;
+async function until(what: string, done: () => boolean, ms = 10000) {
+  const deadline = performance.now() + ms;
   while (!done()) {
     if (performance.now() > deadline) throw new Error(`timed out waiting for ${what}`);
     await Bun.sleep(20);
@@ -114,3 +114,75 @@ test("restart keeps every port, including 80, which a URL leaves out", () => {
   expect(portOf("http://127.0.0.1:80/auth?token=abc")).toBe("80");
   expect(portOf("http://127.0.0.1:7878/auth?token=abc")).toBe("7878");
 });
+
+function alive(pidFile: string): boolean {
+  try {
+    process.kill(Number(readFileSync(pidFile, "utf8")), 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * A dashboard on a fake teamwire whose metrics call takes `seconds`, with one
+ * signed-in metrics request in flight. The call writes its own pid and the
+ * server's pid, and `finished` when it ends by itself.
+ */
+async function busyDashboard(home: string, seconds: number) {
+  const bin = join(home, "fake-teamwire");
+  writeFileSync(bin, [
+    "#!/bin/sh",
+    `case " $* " in *" metrics "*)`,
+    `  echo $PPID > '${join(home, "server.pid")}'; echo $$ > '${join(home, "call.pid")}'`,
+    `  sleep ${seconds} >/dev/null 2>&1; : > '${join(home, "finished")}';;`,
+    "esac",
+    "exit 1",
+    "",
+  ].join("\n"), { mode: 0o755 });
+  const first = await runWith(bin, home, "start", freePort());
+  expect(first.code, first.err).toBe(0);
+  const login = await fetch(first.out, { redirect: "manual" });
+  const cookie = login.headers.get("set-cookie")!.split(";")[0]!;
+  const request = fetch(new URL("/api/metrics", first.out), { headers: { cookie } }).catch(() => null);
+  await until("the metrics call to start", () => existsSync(join(home, "call.pid")));
+  return { bin, first, request };
+}
+
+test("a restart lets the old dashboard's teamwire call finish instead of killing it", async () => {
+  const home = mkdtempSync(join(tmpdir(), "dashboard-test-"));
+  try {
+    const { bin, first, request } = await busyDashboard(home, 2);
+    const next = await runWith(bin, home, "restart");
+    expect(next.code, next.err).toBe(0);
+    expect((await fetch(next.out, { redirect: "manual" })).status).toBe(303);
+    // The port now belongs to the new server, which refuses the old token.
+    expect((await fetch(first.out, { redirect: "manual" })).status).toBe(403);
+    // The old server stays up, with no listener, until its call is done.
+    expect(alive(join(home, "server.pid"))).toBe(true);
+    await until("the call to finish by itself", () => existsSync(join(home, "finished")));
+    await until("the old server to exit", () => !alive(join(home, "server.pid")));
+    await request;
+  } finally {
+    await run(home, "stop");
+    rmSync(home, { recursive: true, force: true });
+  }
+}, 30000);
+
+test("after a stop, a teamwire call is still killed at its 10 s limit", async () => {
+  const home = mkdtempSync(join(tmpdir(), "dashboard-test-"));
+  try {
+    const { request } = await busyDashboard(home, 25);
+    const called = performance.now();
+    const stop = await run(home, "stop");
+    expect(stop.out, stop.err).toBe("Dashboard stopped.");
+    await until("the call to be killed", () => !alive(join(home, "call.pid")), 12500);
+    expect(performance.now() - called).toBeGreaterThan(9000);
+    await until("the old server to exit", () => !alive(join(home, "server.pid")));
+    expect(existsSync(join(home, "finished"))).toBe(false);
+    await request;
+  } finally {
+    await run(home, "stop");
+    rmSync(home, { recursive: true, force: true });
+  }
+}, 30000);

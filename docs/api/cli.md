@@ -974,8 +974,10 @@ The three commands take one lock per home, `<home>/ui.lock`, and wait up to
 30 s for it. A server that `start` or `restart` launches holds the lock until
 it is ready or has exited. That holds even when the CLI is interrupted or the
 controller is killed, so a later `stop` waits for that server and stops it.
-`stop` and `restart` do not wait for requests in flight: those requests end
-with the old server.
+`stop` and `restart` do not wait for requests in flight. The old server closes
+its listener and stops polling at once, so a new server can take the port. It
+exits once the teamwire calls it already started have ended, each by itself or
+at its own time limit (10 s for most reads, 15 minutes for a close).
 
 Exit 1 means nothing changed: the command sent no stop request, and any
 server it launched was killed. Exit 2 means the command may have changed

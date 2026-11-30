@@ -8,7 +8,7 @@ if (cwd.uid !== process.getuid?.() || (cwd.mode & 0o077)) throw new Error("manag
 // the control socket listens makes a waiting stop find this server.
 const lock = process.env.TEAMWIRE_LOCK_FD === "3" && fstatSync(3).isFile() ? 3 : null;
 delete process.env.TEAMWIRE_LOCK_FD;
-const { server, url } = await startDashboard();
+const { shutdown, url } = await startDashboard();
 // Only the CLI creates this working directory, checks its permissions and
 // connects here. Never expose either the login URL or shutdown over TCP.
 const control = createServer(client => {
@@ -18,12 +18,13 @@ const control = createServer(client => {
     if (command.toString() === "?") client.end(url);
     else if (command.toString() === "!") {
       // Release both listeners before acknowledging, so restart can bind
-      // immediately. Never wait for requests in flight: a teamwire call can
-      // take far longer than the controller waits for this reply. Exiting
-      // drops those requests; a teamwire call they started runs to its end.
+      // immediately. A teamwire call can take far longer than the controller
+      // waits for this reply, so exit only after the reply, once the calls
+      // in flight have ended under their own time limits.
       control.close();
-      void server.stop(true);
-      client.end(url, () => process.exit(0));
+      const drained = shutdown();
+      client.once("close", () => void drained.then(() => process.exit(0)));
+      client.end(url);
     } else client.destroy();
   });
 });
