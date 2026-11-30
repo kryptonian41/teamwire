@@ -1529,8 +1529,9 @@ and dated decisions in one store for every team, `$TEAMWIRE_HOME/facts/facts.db`
 The first write creates it. A read never creates it, and opens every store
 read-only (WAT-11). Both the user and members run these commands. A process
 with no member identity is the user (`shell`). A process with any member
-variable set proves itself with its token as `teamwire send` does, and never
-falls back to the user. A wrong or missing token is `refused.identity`,
+variable set (`TEAMWIRE_TEAM`, `TEAMWIRE_ROLE`, `TEAMWIRE_TOKEN` or
+`TEAMWIRE_TOKEN_FILE`, even naming a file it cannot read) proves itself
+with its token as `teamwire send` does, and never falls back to the user. A wrong or missing token is `refused.identity`,
 exit 1. Rules, codes and statuses are those of `team_facts` and `team_fact`
 in `docs/api/mcp.md`. A refusal prints its code and exits 1. A store error
 exits 6.

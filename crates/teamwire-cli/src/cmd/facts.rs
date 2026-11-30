@@ -79,7 +79,13 @@ pub(super) fn caller(
     repo: Option<&Path>,
 ) -> Result<Caller, ExitCode> {
     let identity = caller_env(None);
-    if identity.is_member_session() {
+    // A set TEAMWIRE_TOKEN_FILE marks a member's session even when its file
+    // cannot be read, as the user's proof for `teamwire send` holds.
+    let token_file = identity
+        .token_file
+        .as_deref()
+        .is_some_and(|v| !v.is_empty());
+    if identity.is_member_session() || token_file {
         if access == Access::Write && repo.is_some() {
             return Err(refuse(
                 "invalid.argument: a member writes in its own cwd; leave out --repo",

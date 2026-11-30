@@ -512,6 +512,17 @@ fn a_member_writes_as_itself_and_a_wrong_token_is_refused() {
 }
 
 #[test]
+fn a_process_with_only_a_token_file_variable_is_not_the_user() {
+    let b = bed();
+    let missing = b.fx.home.path().join("no-such-token");
+    let token_file = [("TEAMWIRE_TOKEN_FILE", missing.to_str().unwrap())];
+    let run = b.run(&token_file, &reported("written as the user?"));
+    assert_eq!(run.code, 1, "{}", run.all());
+    assert!(run.err.contains("refused.identity"), "{}", run.err);
+    assert_eq!(b.ids(&[], &[]), Vec::<String>::new());
+}
+
+#[test]
 fn a_quiet_member_never_sees_a_teammates_entry_written_after_launch() {
     let b = bed();
     let teammate = b.api(&[
