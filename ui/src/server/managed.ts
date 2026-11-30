@@ -14,12 +14,15 @@ const { server, url } = await startDashboard();
 const control = createServer(client => {
   client.setTimeout(3000, () => client.destroy());
   client.on("error", () => client.destroy());
-  client.once("data", async command => {
+  client.once("data", command => {
     if (command.toString() === "?") client.end(url);
     else if (command.toString() === "!") {
-      // Release both listeners before acknowledging, so restart can bind immediately.
+      // Release both listeners before acknowledging, so restart can bind
+      // immediately. Never wait for requests in flight: a teamwire call can
+      // take far longer than the controller waits for this reply. Exiting
+      // drops those requests; a teamwire call they started runs to its end.
       control.close();
-      await server.stop(true);
+      void server.stop(true);
       client.end(url, () => process.exit(0));
     } else client.destroy();
   });
