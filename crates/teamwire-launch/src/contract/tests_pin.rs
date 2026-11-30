@@ -93,6 +93,11 @@ fn each_seat_is_told_what_it_does_with_the_fact_sheet() {
              that is contradicted or suspect",
         );
         assert_eq!(closer, kind == MemberKind::Closer, "{kind}");
+        // The tool lists only `current` entries by default.
+        let every_status = text.contains(
+            r#"`by_team: true` and `status: ["current", "suspect", "contradicted", "old", "proposed"]`"#,
+        );
+        assert_eq!(every_status, kind == MemberKind::Closer, "{kind}");
         let reads_only = text.contains("You record none.");
         assert_eq!(
             reads_only,

@@ -2030,6 +2030,26 @@ fn the_skill_reads_every_summary_prefix_and_agrees_with_itself() {
 
 /// Fix round 2. `teamwire close` archives the team in the same command, so
 /// an AFK lead has the reporter list a missing closer before it closes.
+/// `team_facts` lists only `current` entries by default, so the closer
+/// asks for every live status, or it never sees a suspect fact.
+#[test]
+fn the_closer_reads_its_teams_facts_of_every_live_status() {
+    let doc = preset_doc("closer");
+    let task = task_of(&doc, "closer");
+    let rules = doc["_rules"].as_array().unwrap();
+    let rule = rules
+        .iter()
+        .filter_map(Value::as_str)
+        .find(|r| r.starts_with("It reads every fact the team wrote"))
+        .unwrap();
+    let statuses = r#"`status: ["current", "suspect", "contradicted", "old", "proposed"]`"#;
+    for text in [task, rule] {
+        assert!(text.contains("`by_team: true`"), "{text}");
+        assert!(text.contains(statuses), "{text}");
+    }
+    assert!(task.contains("--status contradicted --status suspect"));
+}
+
 #[test]
 fn the_afk_skill_lists_a_missing_closer_before_the_close() {
     let afk = example("skills/afk/SKILL.md");

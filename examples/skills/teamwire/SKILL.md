@@ -1244,7 +1244,8 @@ members merge, build, test and push, and you judge what they report.
    clone's root, and takes evidence there only when that exits 0. A closer
    report that names a branch and no sha, or shows a placeholder where an
    exit code belongs, is no evidence. The closer also reads every fact the
-   team wrote, as claims to check, and re-checks them with
+   team wrote, of each live status (`team_facts` lists only `current` ones
+   by default), as claims to check, and re-checks them with
    `teamwire facts check --team <team> --pinned-in <clone path>`. It reports
    each fact that is contradicted or suspect, and records no entry. It names
    contradictions, writes one report, and cannot send work. Read its report,
