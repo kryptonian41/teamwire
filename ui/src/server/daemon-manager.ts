@@ -25,6 +25,12 @@ function request(op: "?" | "!"): Promise<string | null> {
   });
 }
 
+/** The port of a running dashboard's login URL, kept by restart. */
+export function portOf(url: string): string {
+  // `new URL(url).port` is "" for port 80, the scheme's default.
+  return /^http:\/\/127\.0\.0\.1:(\d+)\//.exec(url)?.[1] ?? "";
+}
+
 let stopRequested = false;
 let stopped = false;
 
@@ -53,7 +59,7 @@ async function manage([action, home, ui, bin, port]: string[]) {
   const stale = lstatSync(socketPath, { throwIfNoEntry: false });
   if (stale && !stale.isSocket()) throw new Error(`not a dashboard socket: ${join(dir, socketPath)}`);
   if (stale) unlinkSync(socketPath);
-  const nextPort = port ?? (current && new URL(current).port);
+  const nextPort = port ?? (current && portOf(current));
   const log = join(dir, "server.log");
   const fd = openSync(log, constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | constants.O_NOFOLLOW, 0o600);
   // The CLI's per-home lock, inherited from it. The server holds it as fd 3
@@ -87,10 +93,12 @@ async function manage([action, home, ui, bin, port]: string[]) {
 
 // Exit 1 means nothing changed: no stop was sent, and any server this run
 // launched was killed and reaped. Exit 2 means the old dashboard may be gone.
-try { console.log(await manage(Bun.argv.slice(1))); }
-catch (err) {
-  const message = err instanceof Error ? err.message : String(err);
-  const after = stopped ? "; the old dashboard was stopped" : stopRequested ? "; the old dashboard may have stopped" : "";
-  console.error(message + after);
-  process.exitCode = stopRequested ? 2 : 1;
+if (import.meta.main) {
+  try { console.log(await manage(Bun.argv.slice(1))); }
+  catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    const after = stopped ? "; the old dashboard was stopped" : stopRequested ? "; the old dashboard may have stopped" : "";
+    console.error(message + after);
+    process.exitCode = stopRequested ? 2 : 1;
+  }
 }

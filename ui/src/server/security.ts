@@ -56,8 +56,11 @@ export interface Security {
 
 export function createSecurity(opts: { token: string; port: number }): Security {
   const cookieName = tokenCookie(opts.port);
-  const hosts = new Set([`127.0.0.1:${opts.port}`, `localhost:${opts.port}`]);
-  const origins = new Set([`http://127.0.0.1:${opts.port}`, `http://localhost:${opts.port}`]);
+  const names = ["127.0.0.1", "localhost"];
+  // A browser leaves port 80, http's default, out of Host and Origin.
+  const authorities = names.flatMap((name) => (opts.port === 80 ? [`${name}:80`, name] : [`${name}:${opts.port}`]));
+  const hosts = new Set(authorities);
+  const origins = new Set(authorities.map((authority) => `http://${authority}`));
   const forbidden = (detail: string) => problem(403, { code: "forbidden", detail });
 
   function checkHostAndOrigin(req: Request): Response | null {

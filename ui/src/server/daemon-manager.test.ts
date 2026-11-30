@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { existsSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { portOf } from "./daemon-manager.ts";
 
 const manager = await Bun.file(join(import.meta.dir, "daemon-manager.ts")).text();
 const ui = resolve(import.meta.dir, "../..");
@@ -108,3 +109,8 @@ test("a restart that stopped the old dashboard and could not start a new one exi
     rmSync(home, { recursive: true, force: true });
   }
 }, 30000);
+
+test("restart keeps every port, including 80, which a URL leaves out", () => {
+  expect(portOf("http://127.0.0.1:80/auth?token=abc")).toBe("80");
+  expect(portOf("http://127.0.0.1:7878/auth?token=abc")).toBe("7878");
+});
