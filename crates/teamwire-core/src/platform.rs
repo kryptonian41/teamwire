@@ -1,6 +1,7 @@
 //! The `Platform`, `SleepHold` and `Clock` traits: the operating system and
 //! time, behind traits so that tests replace both.
 
+use std::any::Any;
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -97,6 +98,22 @@ pub trait Platform: Send + Sync {
     /// file anew, so two threads of one process wait for each other too.
     /// The default refuses, for a platform that writes no files.
     fn lock_file(&self, _path: &Path, _wait: Duration) -> Result<FileLock, PlatformError> {
+        Err(PlatformError::unsupported())
+    }
+    /// Runs `cmd` like `run`, and leaves the child an open copy of `lock`'s
+    /// file. The environment variable `TEAMWIRE_LOCK_FD` names its
+    /// descriptor number in the child. The kernel ties a `flock` to the
+    /// open file, not to a process, so the lock stays held while the child,
+    /// or any process the child passes the descriptor to, keeps it open.
+    /// That holds even after this process and its guard are gone. Other
+    /// children of this process never inherit the descriptor. The default
+    /// refuses, as above.
+    fn run_sharing_lock(
+        &self,
+        _cmd: &Command,
+        _timeout: Duration,
+        _lock: &FileLock,
+    ) -> Result<RunOutput, PlatformError> {
         Err(PlatformError::unsupported())
     }
     fn sleep_hold(&self) -> Option<&dyn SleepHold>;
@@ -252,15 +269,21 @@ impl RunOutput {
 /// the platform that took the lock: an open file, for the real one.
 #[must_use = "the lock is released as soon as the guard drops"]
 pub struct FileLock {
-    _held: Box<dyn Send>,
+    held: Box<dyn Any + Send>,
 }
 
 impl FileLock {
     /// A guard that releases the lock when `held` drops.
-    pub fn new(held: impl Send + 'static) -> Self {
+    pub fn new(held: impl Any + Send) -> Self {
         Self {
-            _held: Box::new(held),
+            held: Box::new(held),
         }
+    }
+
+    /// What the guard holds, when it is a `T`: the platform that made the
+    /// lock reads its own open file back to share it with a child.
+    pub fn held<T: Any>(&self) -> Option<&T> {
+        self.held.downcast_ref()
     }
 }
 
