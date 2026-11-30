@@ -120,7 +120,7 @@ fn assert_stopped_for_good(home: &Path, port: &str, stop: &Output) {
 }
 
 #[test]
-fn a_stop_after_an_interrupted_start_stops_the_dashboard_that_start_launched() {
+fn ui_a_stop_after_an_interrupted_start_stops_the_dashboard_that_start_launched() {
     let home = TestHome::new().unwrap();
     let home = home.path();
     let _cleanup = StopOnDrop(home);
@@ -136,7 +136,7 @@ fn a_stop_after_an_interrupted_start_stops_the_dashboard_that_start_launched() {
 }
 
 #[test]
-fn a_stop_after_the_controller_is_killed_stops_the_dashboard_it_launched() {
+fn ui_a_stop_after_the_controller_is_killed_stops_the_dashboard_it_launched() {
     let home = TestHome::new().unwrap();
     let home = home.path();
     let _cleanup = StopOnDrop(home);
@@ -259,7 +259,7 @@ fn a_member_is_refused_every_ui_action_before_anything_runs() {
 }
 
 #[test]
-fn the_controller_exit_decides_between_refused_and_partial() {
+fn ui_the_controller_exit_decides_between_refused_and_partial() {
     for (exit, expected) in [("0", 0), ("1", 1), ("2", 2), ("3", 2)] {
         let home = TestHome::new().unwrap();
         let out = with_fake_bun(home.path(), &["ui", "restart"], exit);
