@@ -75,6 +75,20 @@ fn refused(
     FactError::Refused(refusal)
 }
 
+/// Records a write whose arguments did not parse, or lacked a field its
+/// operation needs, as `entry.refused` with `invalid.argument`, as a
+/// malformed `team_send` is recorded (MCP-2). The caller answers with its
+/// own error, so nothing comes back.
+pub fn record_invalid(env: &FactsEnv<'_>, caller: &Caller, op: &str) {
+    let _refusal = refused(
+        env,
+        caller,
+        op,
+        FactRefusal::Invalid("malformed arguments".to_owned()),
+        None,
+    );
+}
+
 /// A write that names a team refuses once the team is closing or closed.
 pub(crate) fn team_open(caller: &Caller) -> Result<(), FactRefusal> {
     match caller.team() {

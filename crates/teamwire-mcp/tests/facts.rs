@@ -6,6 +6,10 @@
     clippy::indexing_slicing,
     reason = "a test indexes the JSON it checks; a failure there fails the test"
 )]
+#![expect(
+    clippy::redundant_closure_for_method_calls,
+    reason = "`FactReadTx::events` as a path does not infer the transaction's lifetime for `FactStore::read`"
+)]
 
 #[expect(dead_code, reason = "this file uses part of the shared rig")]
 #[path = "support/rig.rs"]
@@ -195,4 +199,29 @@ async fn team_facts_reads_one_id_at_the_commit_it_names() {
     let errors = ok(&shown)["errors"].to_string();
     assert!(errors.contains("--at abc123"), "{errors}");
     assert_eq!(ok(&shown)["errors"], ok(&listed)["errors"]);
+}
+
+/// A malformed write by a proven caller is recorded as refused, as a
+/// malformed `team_send` is, so the sheet's log shows every failed write.
+#[tokio::test]
+async fn a_malformed_write_by_a_proven_member_is_recorded_as_refused() {
+    let (rig, api, _rev, _lead) = team().await;
+    let unknown_field = json!({"op": "add", "kind": "fact", "scope": "team", "colour": "red"});
+    let missing_text = json!({"op": "add", "kind": "fact", "scope": "team"});
+    let bad_kind = json!({"op": "add", "kind": "rumour", "scope": "team", "text": "x"});
+    for args in [unknown_field, missing_text, bad_kind] {
+        let result = call(&api, "team_fact", args).await;
+        assert_eq!(refused(&result), "invalid.argument");
+    }
+    // No store means no event was recorded.
+    let events = teamwire_store::FactStore::open_read_only(rig.home.path())
+        .unwrap()
+        .map(|store| store.read(|tx| tx.events()).unwrap())
+        .unwrap_or_default();
+    let codes: Vec<(&str, &str)> = events
+        .iter()
+        .map(|e| (e.kind.as_str(), e.data["code"].as_str().unwrap_or_default()))
+        .collect();
+    assert_eq!(codes, [("entry.refused", "invalid.argument"); 3]);
+    assert!(events.iter().all(|e| e.data["role"] == "api"), "{events:?}");
 }

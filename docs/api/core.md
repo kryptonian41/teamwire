@@ -1312,6 +1312,7 @@ impl TeamInfo { pub fn find(home: &Path, name: &TeamName) -> Result<Option<Self>
 pub enum FactError { Refused(FactRefusal), Store(StoreError) }  // code(): the MCP error code
 pub fn add(env: &FactsEnv, caller: &Caller, req: &AddRequest) -> Result<WriteReport, FactError>;
 pub fn update(env: &FactsEnv, caller: &Caller, id: &str, change: &EntryChange) -> Result<WriteReport, FactError>;
+pub fn record_invalid(env: &FactsEnv, caller: &Caller, op: &str);   // entry.refused with invalid.argument, for a malformed tool call
 pub fn retire(env: &FactsEnv, caller: &Caller, id: &str, reason: &str, replaced_by: Option<&str>) -> Result<WriteReport, FactError>;
 pub fn accept(env: &FactsEnv, caller: &Caller, id: &str) -> Result<WriteReport, FactError>;
 pub fn reject(env: &FactsEnv, caller: &Caller, id: &str, reason: &str) -> Result<WriteReport, FactError>;

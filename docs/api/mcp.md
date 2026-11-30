@@ -480,8 +480,10 @@ A member writes in its own `cwd` and for its own team. `propose` on any
 server but the facts-only one is `invalid.argument`. A write that names a
 team that is `closing` or `closed` is `refused.team_closed`. A refused
 write stores only an `entry.refused` event in `facts.db`, with the code and
-the actor (MCP-2). The tool has no `purge` op: purge is the user's, from
-the CLI.
+the actor (MCP-2). A call from a proven caller whose arguments do not parse,
+or lack a field its `op` needs, is refused with `invalid.argument` and is
+recorded the same way, as a malformed `team_send` is. The tool has no
+`purge` op: purge is the user's, from the CLI.
 
 An update writes a new revision with every field. A field it leaves out is
 kept from the newest revision, and the anchors are read again at the

@@ -48,12 +48,18 @@ pub(crate) fn call(
         clock: env.clock.as_ref(),
     };
     if write {
-        write_op(
-            &facts,
-            &who,
-            parse(args)?,
-            matches!(caller, McpCaller::Facts { .. }),
-        )
+        let facts_only = matches!(caller, McpCaller::Facts { .. });
+        let op = args
+            .get("op")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("team_fact")
+            .to_owned();
+        // A malformed write by a proven caller is recorded as refused, as a
+        // malformed `team_send` is; the service records its own refusals.
+        let request = parse(args)
+            .and_then(|input| request(input, facts_only))
+            .inspect_err(|_| teamwire_facts::record_invalid(&facts, &who, &op))?;
+        perform(&facts, &who, request)
     } else {
         read(&facts, &who, parse(args)?, repo)
     }
@@ -209,14 +215,87 @@ fn needed<'a>(value: Option<&'a str>, field: &str, op: &str) -> Result<&'a str, 
     value.ok_or_else(|| ToolFailure::invalid(format!("{op} needs {field}")))
 }
 
-fn write_op(
-    env: &FactsEnv<'_>,
-    who: &Caller,
-    input: FactInput,
-    facts_only: bool,
-) -> Result<Reply, ToolFailure> {
+/// A `team_fact` call with every argument parsed: what the service is
+/// asked to do.
+enum Request {
+    Add(AddRequest),
+    Update {
+        id: String,
+        change: EntryChange,
+    },
+    Retire {
+        id: String,
+        reason: String,
+        replaced_by: Option<String>,
+    },
+    Accept {
+        id: String,
+    },
+    Reject {
+        id: String,
+        reason: String,
+    },
+}
+
+/// Parses a `team_fact` call. Every failure here is the caller's
+/// malformed argument, `invalid.argument`.
+fn request(input: FactInput, facts_only: bool) -> Result<Request, ToolFailure> {
     let op = input.op.as_str();
-    let id = input.id.as_deref();
+    let id = || needed(input.id.as_deref(), "id", op).map(str::to_owned);
+    let reason = || needed(input.reason.as_deref(), "reason", op).map(str::to_owned);
+    match op {
+        "add" => {
+            if input.propose && !facts_only {
+                return Err(ToolFailure::invalid(
+                    "propose is the user's, on the facts-only server",
+                ));
+            }
+            Ok(Request::Add(AddRequest {
+                kind: Kind::parse(needed(input.kind.as_deref(), "kind", op)?)
+                    .map_err(|e| ToolFailure::invalid(format!("kind: {e}")))?,
+                scope: Scope::parse(needed(input.scope.as_deref(), "scope", op)?)
+                    .map_err(|e| ToolFailure::invalid(format!("scope: {e}")))?,
+                text: needed(input.text.as_deref(), "text", op)?.to_owned(),
+                grade: parse_opt("grade", input.grade.as_deref(), Grade::parse)?,
+                evidence: evidence(input.evidence)?.unwrap_or_default(),
+                anchors: input.anchors.unwrap_or_default(),
+                recheck: input.recheck,
+                propose: input.propose,
+                key: input.key,
+            }))
+        }
+        "update" => {
+            let change = EntryChange {
+                text: input.text,
+                grade: parse_opt("grade", input.grade.as_deref(), Grade::parse)?,
+                evidence: evidence(input.evidence)?,
+                anchors: input.anchors,
+                recheck: input.recheck,
+            };
+            Ok(Request::Update { id: id()?, change })
+        }
+        "retire" => {
+            let reason = reason()?;
+            Ok(Request::Retire {
+                id: id()?,
+                reason,
+                replaced_by: input.replaced_by,
+            })
+        }
+        "accept" => Ok(Request::Accept { id: id()? }),
+        "reject" => {
+            let reason = reason()?;
+            Ok(Request::Reject { id: id()?, reason })
+        }
+        other => Err(ToolFailure::invalid(format!(
+            "op {other}: use add, update, retire, accept or reject; purge is the CLI's"
+        ))),
+    }
+}
+
+/// Runs a parsed `team_fact` call through the service, which records its
+/// own refusals.
+fn perform(env: &FactsEnv<'_>, who: &Caller, request: Request) -> Result<Reply, ToolFailure> {
     let done = |r: Result<WriteReport, FactError>, verb: &str| -> Result<Reply, ToolFailure> {
         let report = r?;
         let what = if report.duplicate_of_key {
@@ -232,61 +311,22 @@ fn write_op(
             value: to_value(&report)?,
         })
     };
-    match op {
-        "add" => {
-            if input.propose && !facts_only {
-                return Err(ToolFailure::invalid(
-                    "propose is the user's, on the facts-only server",
-                ));
-            }
-            let req = AddRequest {
-                kind: Kind::parse(needed(input.kind.as_deref(), "kind", op)?)
-                    .map_err(|e| ToolFailure::invalid(format!("kind: {e}")))?,
-                scope: Scope::parse(needed(input.scope.as_deref(), "scope", op)?)
-                    .map_err(|e| ToolFailure::invalid(format!("scope: {e}")))?,
-                text: needed(input.text.as_deref(), "text", op)?.to_owned(),
-                grade: parse_opt("grade", input.grade.as_deref(), Grade::parse)?,
-                evidence: evidence(input.evidence)?.unwrap_or_default(),
-                anchors: input.anchors.unwrap_or_default(),
-                recheck: input.recheck,
-                propose: input.propose,
-                key: input.key,
-            };
-            done(teamwire_facts::add(env, who, &req), "added")
+    match request {
+        Request::Add(req) => done(teamwire_facts::add(env, who, &req), "added"),
+        Request::Update { id, change } => {
+            done(teamwire_facts::update(env, who, &id, &change), "revised")
         }
-        "update" => {
-            let change = EntryChange {
-                text: input.text,
-                grade: parse_opt("grade", input.grade.as_deref(), Grade::parse)?,
-                evidence: evidence(input.evidence)?,
-                anchors: input.anchors,
-                recheck: input.recheck,
-            };
-            let id = needed(id, "id", op)?;
-            done(teamwire_facts::update(env, who, id, &change), "revised")
-        }
-        "retire" => {
-            let reason = needed(input.reason.as_deref(), "reason", op)?;
-            let id = needed(id, "id", op)?;
-            let replaced = input.replaced_by.as_deref();
-            done(
-                teamwire_facts::retire(env, who, id, reason, replaced),
-                "retired",
-            )
-        }
-        "accept" => done(
-            teamwire_facts::accept(env, who, needed(id, "id", op)?),
-            "accepted",
+        Request::Retire {
+            id,
+            reason,
+            replaced_by,
+        } => done(
+            teamwire_facts::retire(env, who, &id, &reason, replaced_by.as_deref()),
+            "retired",
         ),
-        "reject" => {
-            let reason = needed(input.reason.as_deref(), "reason", op)?;
-            done(
-                teamwire_facts::reject(env, who, needed(id, "id", op)?, reason),
-                "rejected",
-            )
+        Request::Accept { id } => done(teamwire_facts::accept(env, who, &id), "accepted"),
+        Request::Reject { id, reason } => {
+            done(teamwire_facts::reject(env, who, &id, &reason), "rejected")
         }
-        other => Err(ToolFailure::invalid(format!(
-            "op {other}: use add, update, retire, accept or reject; purge is the CLI's"
-        ))),
     }
 }

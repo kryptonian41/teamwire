@@ -39,7 +39,7 @@ pub use team::{
     PointerCounts, export_team, pointer_counts, proposals_of_team, retire_team_entries,
     team_entries_to_retire, touches_any,
 };
-pub use write::{AddRequest, EntryChange, WriteReport, add, update};
+pub use write::{AddRequest, EntryChange, WriteReport, add, record_invalid, update};
 
 /// What every service call takes: where the state lives, how to run git,
 /// and the time.
