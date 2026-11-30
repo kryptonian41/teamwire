@@ -236,11 +236,15 @@ pub(crate) fn context_fill(file: &Path) -> Option<Fill> {
 }
 
 /// The token usage of every line pi counts toward a session's totals, by
-/// model. The rule is pi 1.6.0's `getUsageCostBreakdown`
+/// model. The rule is pi 1.7.0's `getUsageCostBreakdown`
 /// (`dist/core/usage-totals.js`), and the line shapes are in pi's
 /// `session-format.md`:
 /// - a `message` line whose `message.role` is `assistant` counts under its
-///   `message.model`;
+///   `message.responseModel` when that is a string, and under its
+///   `message.model` otherwise. `responseModel` is the model that answered,
+///   such as `openai/gpt-6.2-astra` for a reply that asked for the alias
+///   `~openai/gpt-astra-latest`. pi's cache warmer names the same model on
+///   the `usage` line it writes for that reply;
 /// - a `usage` line, which pi writes for work outside the conversation such
 ///   as warming a prompt cache, counts under its top-level `model`;
 /// - a `message` line whose `message.role` is `toolResult` and that holds a
@@ -293,7 +297,13 @@ fn counted_usage(doc: &Value) -> Option<(&str, &Value)> {
         "message" => {
             let message = doc.get("message")?;
             match message.get("role")?.as_str()? {
-                "assistant" => model_and_usage(message),
+                "assistant" => {
+                    let model = message
+                        .get("responseModel")
+                        .and_then(Value::as_str)
+                        .or_else(|| message.get("model")?.as_str())?;
+                    Some((model, message.get("usage")?))
+                }
                 "toolResult" => Some((SUMMARIES, message.get("usage")?)),
                 _ => None,
             }

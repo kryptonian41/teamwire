@@ -361,6 +361,84 @@ fn a_compaction_and_a_branch_summary_count_under_summaries() {
     assert_eq!(rig.pi().session_usage(&id(), None).unwrap(), Some(want));
 }
 
+/// Two real replies from a pi 1.7.0 session with the `openrouter` provider,
+/// their message text cut out, with a cache-warming `usage` line between
+/// them. Each reply asked for the alias `~openai/gpt-astra-latest` as its
+/// `model`, and the provider answered with `openai/gpt-6.2-astra`, which pi
+/// recorded as its `responseModel`. The `usage` line `w1` is made up in the
+/// shape pi 1.7.0's cache warmer writes: its `model` is the reply's
+/// `responseModel ?? model`.
+const RESPONSE_MODEL_FIXTURE: &str = include_str!("fixtures/session-usage-response-model.jsonl");
+
+/// pi keys an assistant reply by its `responseModel` when that is a string,
+/// and by its `model` otherwise (pi 1.7.0's `usage-totals.js`). So both
+/// replies and the cache warming of their prompt count under one key, the
+/// model that answered. The money is 220514 + 8789 (from 8788.8) + 13166
+/// (from 13166.4) millionths of a dollar.
+#[test]
+fn an_aliased_reply_counts_under_the_model_that_answered() {
+    let rig = Rig::new();
+    let lines: Vec<String> = RESPONSE_MODEL_FIXTURE.lines().map(str::to_owned).collect();
+    rig.write("2026-11-28T16-11-03-973Z", ID, &lines);
+    let mut want = SessionUsage::new();
+    want.insert(
+        "openai/gpt-6.2-astra".to_owned(),
+        TokenCounts {
+            input: 6,
+            output: 129,
+            cache_read: 43_853,
+            cache_creation: 21_972,
+            cost_micro_usd: 242_469,
+        },
+    );
+    assert_eq!(rig.pi().session_usage(&id(), None).unwrap(), Some(want));
+}
+
+/// A reply whose `responseModel` is missing or JSON `null` counts under its
+/// `model`, as recorded, while a reply of the same `model` that holds a
+/// `responseModel` counts under that. The aborted reply is real, from a pi
+/// session with the `openrouter` provider, with made-up token counts so
+/// that it adds to the sum. pi wrote no `responseModel` for it.
+#[test]
+fn a_reply_without_a_response_model_counts_under_its_model() {
+    let rig = Rig::new();
+    let answered = r#"{"type":"message","id":"r1","parentId":"a1","timestamp":"2026-11-20T17:05:20.000Z","message":{"role":"assistant","content":[],"api":"openai-completions","provider":"openrouter","model":"~openai/gpt-astra-latest","usage":{"input":100,"output":10,"cacheRead":0,"cacheWrite":0,"totalTokens":110,"cost":{"input":0.0008,"output":0.0004,"cacheRead":0,"cacheWrite":0,"total":0.0012}},"stopReason":"stop","timestamp":1795194320000,"responseModel":"openai/gpt-6.2-astra"}}"#;
+    let missing = r#"{"type":"message","id":"9adfa564","parentId":"1ad62ce8","timestamp":"2026-11-20T17:05:29.360Z","message":{"role":"assistant","content":[],"api":"openai-completions","provider":"openrouter","model":"~openai/gpt-astra-latest","usage":{"input":40,"output":3,"cacheRead":0,"cacheWrite":0,"totalTokens":43,"cost":{"input":0.0003,"output":0.0001,"cacheRead":0,"cacheWrite":0,"total":0.0004}},"stopReason":"aborted","timestamp":1795194325242,"errorMessage":"Operation aborted","durationMs":4118,"thinkingLevel":"medium"}}"#;
+    let null = r#"{"type":"message","id":"r3","parentId":"9adfa564","timestamp":"2026-11-20T17:05:40.000Z","message":{"role":"assistant","content":[],"api":"openai-completions","provider":"openrouter","model":"~openai/gpt-astra-latest","usage":{"input":7,"output":2,"cacheRead":50,"cacheWrite":5,"totalTokens":64,"cost":{"input":0.00005,"output":0.00002,"cacheRead":0.00002,"cacheWrite":0.00001,"total":0.0001}},"stopReason":"stop","timestamp":1795194340000,"responseModel":null}}"#;
+    rig.write(
+        "2026-11-20T16-53-40-834Z",
+        ID,
+        &[
+            header(ID),
+            answered.to_owned(),
+            missing.to_owned(),
+            null.to_owned(),
+        ],
+    );
+    let mut want = SessionUsage::new();
+    want.insert(
+        "openai/gpt-6.2-astra".to_owned(),
+        TokenCounts {
+            input: 100,
+            output: 10,
+            cache_read: 0,
+            cache_creation: 0,
+            cost_micro_usd: 1_200,
+        },
+    );
+    want.insert(
+        "~openai/gpt-astra-latest".to_owned(),
+        TokenCounts {
+            input: 47,
+            output: 5,
+            cache_read: 50,
+            cache_creation: 5,
+            cost_micro_usd: 500,
+        },
+    );
+    assert_eq!(rig.pi().session_usage(&id(), None).unwrap(), Some(want));
+}
+
 #[test]
 fn a_session_with_no_assistant_message_has_no_usage() {
     let rig = Rig::new();
