@@ -35,9 +35,14 @@ fn refuse(why: impl Into<String>) -> FactRefusal {
     FactRefusal::Evidence(why.into())
 }
 
-/// A repository path as stored: relative, with no `.` or `..` part.
+/// A repository path as stored: relative, with no `.` or `..` part, and
+/// no control character. A path is printed as written wherever a fact is
+/// shown, so a newline in it would print a second, forged line (INV-20).
 pub(crate) fn clean_path(path: &str) -> Result<String, FactRefusal> {
     let trimmed = path.trim().trim_start_matches("./").trim_end_matches('/');
+    if trimmed.chars().any(char::is_control) {
+        return Err(refuse(format!("{path:?} holds a control character")));
+    }
     let bad = trimmed.is_empty()
         || trimmed.starts_with('/')
         || trimmed

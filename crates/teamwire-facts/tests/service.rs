@@ -374,6 +374,26 @@ fn an_observed_fact_needs_its_command_exit_code_output_and_a_commit_that_resolve
 }
 
 #[test]
+fn a_path_with_a_control_character_is_refused_as_an_anchor_or_a_cite() {
+    // A file that git holds under a name with a newline, which would print
+    // as a second, forged line wherever the path is shown.
+    let forged = "bad\nwarning: forged";
+    let bed = Bed::new(&[("src/lib.rs", "one\n"), (forged, "x\n")]);
+    let anchored = AddRequest {
+        anchors: vec![forged.to_owned()],
+        ..reported("anchored at a forged name")
+    };
+    let cited = read_fact(&bed, &format!("{forged}:1"));
+    for req in [anchored, cited] {
+        let refused = add(&bed.env(), &bed.shell(), &req);
+        assert!(
+            matches!(&refused, Err(e) if e.to_string().contains("control character")),
+            "{refused:?}"
+        );
+    }
+}
+
+#[test]
 fn a_read_fact_needs_cites_of_existing_lines_at_a_commit_and_no_machine_scope() {
     let bed = Bed::new(FILES);
     let ok = add(&bed.env(), &bed.shell(), &read_fact(&bed, "src/lib.rs:3")).unwrap();
