@@ -393,14 +393,16 @@ Status is worked out at every read and never stored. The rules, in order:
 | --- | --- |
 | `purged`, `retired`, `rejected`, `proposed` | The entry's stored state |
 | `current` | An active decision |
-| `contradicted` | An active fact whose newest check ran at or after its newest revision and exited non-zero |
+| `contradicted` | An active fact whose newest check of its newest revision exited non-zero |
 | `suspect` | An active fact with an anchor whose blob at the reader's commit differs from the stored blob. A git error on either side is also `suspect`, with the reason. The entry names each changed path |
 | `old` | An active fact with no anchors, whose newest revision and newest passing check are both over 30 days old |
 | `current` | Any other active fact |
 
-The stored blob is the one the newest passing check saw, when that check
-ran at or after the newest revision, else the newest revision's. An entry
-of another repository is compared at the HEAD of its `repo_root`.
+A check counts for a revision only when it checked that revision and ran
+at or after it was written. The stored blob is the one the newest passing
+check of the newest revision saw, else the newest revision's. A file that
+check found missing matches a file still missing. An entry of another
+repository is compared at the HEAD of its `repo_root`.
 
 What a caller sees is one rule, `teamwire_core::fact::view`. The user and
 the lead see every entry. A member that is not quiet, and a closer, see
@@ -414,7 +416,7 @@ lead revises it.
 Output: `{"entries": [...], "errors": [...]}`, the JSON of `teamwire facts
 list --json`. Each entry holds `display_id`, `kind`, `scope`, `status`,
 `grade`, `text`, `changed`, `reason` and the whole `entry`. `grade` is
-`checked` when the newest check passed at or after the newest revision, and
+`checked` when the newest check of the newest revision passed, and
 `null` for a decision. `changed` lists a `suspect` fact's changed anchor
 paths and is left out when empty. `reason` is left out when there is none.
 `entry` holds the newest revision and check, or every one with `history`.

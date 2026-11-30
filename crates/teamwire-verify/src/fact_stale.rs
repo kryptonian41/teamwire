@@ -99,6 +99,9 @@ impl FactSheet {
                 }
                 let what = match git.blob("HEAD", &path) {
                     Ok(Some(now)) if now == anchored => continue,
+                    // A check stores a file missing at its commit as "", so a
+                    // passing check after the deletion clears the flag.
+                    Ok(None) if anchored.is_empty() => continue,
                     Ok(Some(_)) => "which this branch changed".to_owned(),
                     Ok(None) => "which this branch deleted".to_owned(),
                     Err(e) => format!("whose blob at HEAD cannot be read ({e})"),

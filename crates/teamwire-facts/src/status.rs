@@ -62,6 +62,9 @@ pub fn status_with(
         for (path, blob) in &anchors {
             match blob_at(path) {
                 Ok(Some(now_blob)) if now_blob == *blob => {}
+                // A check stores a file missing at its commit as "", so a
+                // passing check after a deletion clears it.
+                Ok(None) if blob.is_empty() => {}
                 Ok(_) => changed.push(path.clone()),
                 Err(why) => {
                     changed.push(path.clone());

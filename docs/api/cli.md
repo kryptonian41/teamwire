@@ -508,10 +508,11 @@ member's diff changed. Verify opens `facts.db` read-only once per run. For
 each worktree member it takes each `active` or `proposed` fact of the
 member's repository, or of its team in that repository, with an anchor
 path the diff changed, and compares the file's blob at HEAD with the
-anchored blob. The anchored blob is the one the newest passing check saw,
-when that check ran at or after the newest revision, else the newest
-revision's. A different blob, a deleted file or a git error raises the flag,
-whoever wrote the fact. The flag's line ends with who clears it:
+anchored blob. The anchored blob is the one the newest passing check of
+the newest revision saw, else the newest revision's. A different blob, a
+deleted file or a git error raises the flag, whoever wrote the fact. A
+passing check after the deletion stores the file as missing, and then a
+missing file raises none. The flag's line ends with who clears it:
 `re-check with teamwire facts check <id>` when the fact has a `recheck`
 command, `update or retire <id>` when this member wrote the fact's first
 revision and it has no `recheck`, else `the lead updates, retires or waives
@@ -1637,8 +1638,8 @@ refused for a single id and skipped for `--team` or `--repo`. It does not compar
 verify records, because one run covers many members. A member may leave out
 `--in` and runs in its own `cwd`; it may not name another directory. A
 closer re-checks with `--pinned-in` only. The user names `--in` or
-`--pinned-in`. An entry whose newest check passed at or after its newest
-revision shows the grade `checked`. A passing check in a member's checkout
+`--pinned-in`. An entry whose newest check of its newest revision passed
+shows the grade `checked`. A passing check in a member's checkout
 at its HEAD clears that member's `fact-stale` flag for the fact.
 
 ## Harness and server entry points

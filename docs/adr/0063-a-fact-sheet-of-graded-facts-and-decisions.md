@@ -53,13 +53,15 @@ and that every step of a run reads or writes.
 4. **Status at read time.** `status_at(entry, reader_commit, now)` is
    worked out at every read and never stored: the state (`purged`,
    `retired`, `rejected`, `proposed`) first; then `current` for an active
-   decision; `contradicted` when the newest check ran at or after the newest
-   revision and failed; `suspect` when an anchor's blob at the reader's
+   decision; `contradicted` when the newest check of the newest revision
+   failed; `suspect` when an anchor's blob at the reader's
    commit differs from the stored one (a git error is `suspect` with the
    reason, as in ADR 0045); `old` for an unanchored fact whose newest
    revision and newest passing check are both more than 30 days old; else
-   `current`. A passing check that ran at or after the newest revision
-   moves the anchors to the blobs it saw.
+   `current`. A check counts for a revision only when it checked that
+   revision and ran at or after it was written. A passing check of the
+   newest revision moves the anchors to the blobs it saw. It stores a file
+   missing at its commit as an empty blob, which a missing file matches.
 5. **Who writes.** The actor is `teamwire_core::Actor`. The CLI or the
    facts-only server with no member identity is the user (`shell`), the
    lead's tool is the lead, a member is proven by its token. A revision

@@ -935,10 +935,10 @@ pub struct Entry {
 impl Entry {
     pub fn first(&self) -> Option<&Revision>;
     pub fn newest(&self) -> Option<&Revision>;
-    pub fn check_of_newest(&self) -> Option<&Check>;     // the newest check, when at or after the newest revision
+    pub fn check_of_newest(&self) -> Option<&Check>;     // the newest check of the newest revision, run at or after it
     pub fn newest_passing_check(&self) -> Option<&Check>;
-    pub fn live_anchors(&self) -> BTreeMap<String, String>; // path to blob: the newest passing check's, when at or after the newest revision, else the newest revision's
-    pub fn shown_grade(&self) -> Option<Grade>;           // Checked when the newest check passed at or after the newest revision
+    pub fn live_anchors(&self) -> BTreeMap<String, String>; // path to blob: the newest passing check of the newest revision's, else the newest revision's
+    pub fn shown_grade(&self) -> Option<Grade>;           // Checked when the newest check of the newest revision passed
     pub fn first_written_by(&self, actor: &Actor, team: Option<&Ulid>) -> bool;
 }
 pub fn display_id(n: u64) -> String;                     // "f001"

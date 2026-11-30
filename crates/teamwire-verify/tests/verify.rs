@@ -888,6 +888,42 @@ fn a_passing_check_at_head_or_a_retire_clears_fact_stale() {
 }
 
 #[test]
+fn a_passing_check_after_the_branch_deleted_the_anchored_file_clears_fact_stale() {
+    let repo = repo_on_work(&FOUR_FILES);
+    let mut fx = Fixture::new();
+    fx.add_member(&implementer("api", &repo, Some("true"), &["src/"]));
+    let id = add_fact(&fx, &repo, &TestFact::on(&repo, "src/a.rs"));
+    repo.git(&["rm", "--quiet", "src/a.rs"]);
+    repo.commit(&[], "drop a", start_secs() + 5);
+    report_all_commits(&fx, &repo, "api");
+    assert_eq!(stale_flags(&run_one(&mut fx, "api")).len(), 1);
+    let at = teamwire_core::Clock::now(&fx.clock);
+    let mut store = FactStore::open(fx.home.path()).unwrap();
+    store
+        .write(|tx| {
+            let entry = tx.reader().entry(&id)?.unwrap();
+            tx.add_check(
+                at,
+                &NewCheck {
+                    entry: entry.ulid,
+                    n: 1,
+                    commit_sha: Some(repo.head()),
+                    exit_code: 0,
+                    seconds: 1,
+                    output: String::new(),
+                    // A check stores a file missing at its commit as "".
+                    anchor_blobs: [("src/a.rs".to_owned(), String::new())].into(),
+                    run_by: Actor::User,
+                    run_by_team_ulid: None,
+                },
+            )
+        })
+        .unwrap();
+    let record = run_one(&mut fx, "api");
+    assert_eq!(stale_flags(&record), [], "{record:?}");
+}
+
+#[test]
 fn a_fact_stale_waiver_holds_while_its_file_is_unchanged() {
     let repo = repo_on_work(&FOUR_FILES);
     let mut fx = Fixture::new();

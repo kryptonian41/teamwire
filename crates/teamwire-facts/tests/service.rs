@@ -589,6 +589,36 @@ fn a_write_that_names_a_closing_team_is_refused() {
 // ---- re-check ----
 
 #[test]
+fn a_passing_check_after_an_anchored_file_is_deleted_makes_the_fact_current() {
+    let bed = Bed::new(FILES);
+    let (env, shell) = (bed.env(), bed.shell());
+    let req = AddRequest {
+        anchors: vec!["src/other.rs".to_owned()],
+        recheck: Some("true".to_owned()),
+        ..reported("other.rs is optional")
+    };
+    let f = add(&env, &shell, &req).unwrap();
+    bed.repo.git(&["rm", "--quiet", "src/other.rs"]);
+    bed.repo.commit(&[], "remove other");
+    assert_eq!(status_of(&bed, &f.display_id), Status::Suspect);
+    bed.clock.advance(Duration::from_secs(1));
+    let report = check(
+        &env,
+        &shell,
+        &CheckRequest {
+            select: Select::Id(f.display_id.clone()),
+            dir: Some(bed.repo.path().to_path_buf()),
+            pinned: None,
+            timeout: Duration::from_secs(10),
+            worktrees: Vec::new(),
+        },
+    )
+    .unwrap();
+    assert_eq!(report.exit_code(), 0);
+    assert_eq!(status_of(&bed, &f.display_id), Status::Current);
+}
+
+#[test]
 fn a_check_that_ends_after_a_purge_stores_no_output() {
     let bed = Bed::new(FILES);
     let (env, shell) = (bed.env(), bed.shell());

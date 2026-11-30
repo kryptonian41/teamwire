@@ -464,7 +464,7 @@ characters.
 | --- | --- |
 | `purged`, `retired`, `rejected`, `proposed` | the entry's state |
 | `current` | an active decision, or an active fact that none of the rows below fits |
-| `contradicted` | an active fact whose newest recheck failed, at or after its newest revision |
+| `contradicted` | an active fact whose newest recheck of its newest revision failed |
 | `suspect` | an active fact whose anchored file differs at the reader's commit, or whose file git cannot read; the line names each changed path |
 | `old` | an active fact with no anchors, whose newest revision and newest passing check are both more than 30 days old |
 
