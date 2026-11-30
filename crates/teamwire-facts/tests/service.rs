@@ -594,6 +594,81 @@ fn a_pinned_check_needs_a_detached_checkout_outside_every_worktree() {
     assert_eq!(report.lines.first().unwrap().commit, Some(bed.repo.head()));
 }
 
+/// The anchor blobs of the entry's newest check.
+fn checked_blobs(bed: &Bed, id: &str) -> Option<std::collections::BTreeMap<String, String>> {
+    let store = FactStore::open_read_only(bed.home.path()).unwrap().unwrap();
+    let entry = store.read(|tx| tx.entry(id)).unwrap().unwrap();
+    entry.checks.last().map(|c| c.anchor_blobs.clone())
+}
+
+#[test]
+fn a_pinned_check_accepts_a_clone_whose_origin_is_the_facts_local_repository() {
+    let bed = Bed::new(FILES);
+    let (env, shell) = (bed.env(), bed.shell());
+    let f = add(
+        &env,
+        &shell,
+        &anchored("lib exists", Some("test -f src/lib.rs")),
+    )
+    .unwrap();
+    let clone = bed.home.path().join("clone");
+    let clone_arg = clone.display().to_string();
+    let origin = bed.repo.real().display().to_string();
+    bed.repo.git(&["clone", "--quiet", &origin, &clone_arg]);
+    bed.repo
+        .git(&["-C", &clone_arg, "checkout", "--quiet", "--detach"]);
+    let pinned = || CheckRequest {
+        select: Select::Id(f.display_id.clone()),
+        dir: None,
+        pinned: Some(clone.clone()),
+        timeout: Duration::from_secs(10),
+        worktrees: Vec::new(),
+    };
+    let set_origin = |url: &str| {
+        bed.repo
+            .git(&["-C", &clone_arg, "remote", "set-url", "origin", url]);
+    };
+    for url in [origin.clone(), format!("file://{origin}")] {
+        set_origin(&url);
+        let report = check(&env, &shell, &pinned());
+        assert!(
+            matches!(&report, Ok(r) if r.exit_code() == 0),
+            "{url}: {report:?}"
+        );
+        let blobs = checked_blobs(&bed, &f.display_id).unwrap_or_default();
+        assert_eq!(
+            blobs.keys().collect::<Vec<_>>(),
+            ["src/lib.rs"],
+            "{url}: the check records the anchor's blob in the clone"
+        );
+    }
+    // A network URL never matches, even when the clone holds a folder at
+    // the path the URL would name if it were read as a local path.
+    let network = [
+        "https://example.com/proj.git",
+        "git@example.com:proj.git",
+        "ssh://example.com/proj.git",
+    ];
+    for url in network {
+        let lookalike = clone.join(url);
+        std::fs::create_dir_all(lookalike.parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink(bed.repo.real(), &lookalike).unwrap();
+    }
+    let other = bed::Repo::init(FILES);
+    for url in network
+        .into_iter()
+        .map(str::to_owned)
+        .chain([other.real().display().to_string()])
+    {
+        set_origin(&url);
+        let refused = check(&env, &shell, &pinned());
+        assert!(
+            format!("{refused:?}").contains("is not a checkout of its repository"),
+            "{url}: {refused:?}"
+        );
+    }
+}
+
 // ---- close ----
 
 #[test]

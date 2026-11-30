@@ -188,6 +188,10 @@ pub fn check(
     let git = Git::new(env.platform, &dir);
     let repo = git.repo();
     let head = repo.as_ref().and_then(|_| git.head().ok());
+    // A pinned clone has its own git folder, since verify's pin refuses one
+    // that shares the member's. It still holds the fact's repository when
+    // its `origin` is that repository's local path.
+    let origin = if pinned { git.origin_key() } else { None };
     if pinned {
         let detached = git.detached().unwrap_or(false);
         if repo.is_none() || !detached {
@@ -218,8 +222,9 @@ pub fn check(
             report.lines.push(skip("no recheck command".to_owned()));
             continue;
         };
-        let same_repo =
-            entry.repo_key.is_some() && repo.as_ref().map(|r| &r.key) == entry.repo_key.as_ref();
+        let same_repo = entry.repo_key.is_some()
+            && (repo.as_ref().map(|r| &r.key) == entry.repo_key.as_ref()
+                || origin.as_ref() == entry.repo_key.as_ref());
         if pinned && entry.repo_key.is_some() && !same_repo {
             let why = format!("{} is not a checkout of its repository", dir.display());
             if single {

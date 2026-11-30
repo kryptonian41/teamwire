@@ -74,6 +74,30 @@ impl<'a> Git<'a> {
         })
     }
 
+    /// The key of the repository `dir` is in, from `--git-common-dir`
+    /// alone, so a bare repository or a `.git` folder has one too.
+    fn key(&self) -> Option<String> {
+        let common = self.stdout(&["rev-parse", "--git-common-dir"]).ok()?;
+        let common = self.dir.join(common.trim());
+        let key = std::fs::canonicalize(&common).unwrap_or(common);
+        Some(key.display().to_string())
+    }
+
+    /// The key of the repository this checkout's `origin` remote names, when
+    /// that is a local path, as `git clone <path>` records it. A network URL
+    /// (`https://`, `ssh://`, `git@host:path`) gives `None`: a clone of a
+    /// server is not shown to hold this machine's repository.
+    pub(crate) fn origin_key(&self) -> Option<String> {
+        let url = self
+            .stdout(&["config", "--get", "remote.origin.url"])
+            .ok()?;
+        let path = self.dir.join(local_path(url.trim())?);
+        if !path.is_dir() {
+            return None;
+        }
+        Git::new(self.platform, &path).key()
+    }
+
     /// The full sha `rev` names, when it names a commit.
     pub(crate) fn commit(&self, rev: &str) -> Result<String, String> {
         let spec = format!("{rev}^{{commit}}");
@@ -124,4 +148,18 @@ impl<'a> Git<'a> {
         let newlines = text.bytes().filter(|b| *b == b'\n').count();
         Ok(newlines + usize::from(!text.is_empty() && !text.ends_with('\n')))
     }
+}
+
+/// The path a remote URL names on this machine: a plain path, or a
+/// `file:///` URL. Anything with another scheme, or git's `host:path`
+/// form (a colon before the first slash), is a network URL.
+fn local_path(url: &str) -> Option<PathBuf> {
+    if let Some(rest) = url.strip_prefix("file://") {
+        return rest.starts_with('/').then(|| PathBuf::from(rest));
+    }
+    let before_slash = url.split('/').next().unwrap_or_default();
+    if url.is_empty() || url.contains("://") || before_slash.contains(':') {
+        return None;
+    }
+    Some(PathBuf::from(url))
 }
