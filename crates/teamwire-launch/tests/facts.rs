@@ -274,3 +274,38 @@ fn planning_warnings_name_stale_facts_and_waiting_proposals() {
         ]
     );
 }
+
+#[test]
+fn the_owner_of_a_stale_facts_anchor_is_named_whatever_the_member_order() {
+    let rig = Rig::new();
+    let repo = repo_with_api(&rig);
+    add(
+        &rig,
+        &repo,
+        Kind::Fact,
+        Scope::Repository,
+        "api has one fn",
+        &["api/lib.rs"],
+        false,
+    );
+    write(&repo.join("api/lib.rs"), "fn main() { changed() }\n");
+    git(&repo, &["commit", "-qam", "change api"]);
+    let spec = team_spec(
+        "demo",
+        &[
+            worktree_member("web", "Web", &repo),
+            worktree_member("api", "Api", &repo),
+        ],
+    );
+    let plan = rig.validate(&spec, false).unwrap();
+    let team = TeamName::parse("demo").unwrap();
+    let warnings = teamwire_launch::fact_warnings(&rig.env(), &plan.members, &team);
+    let dir = repo.display();
+    assert_eq!(
+        warnings,
+        [format!(
+            "fact f001 is suspect and touches api/lib.rs, which api owns: re-check it with \
+             teamwire facts check f001 --in {dir}, or retire it"
+        )]
+    );
+}

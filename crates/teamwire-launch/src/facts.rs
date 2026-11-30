@@ -170,6 +170,27 @@ fn warned(status: Status) -> bool {
     matches!(status, Status::Suspect | Status::Contradicted)
 }
 
+/// The first planned member, in plan order, whose `owns` matches one of
+/// the fact's anchors in the fact's repository: the anchor, the member's
+/// role and where it re-checks. Any member may own it, not only the first
+/// one the fact concerns.
+fn owner<'m>(
+    entry: &Entry,
+    members: &'m [PlannedMember],
+    readers: &'m [(ReadAt, PathBuf)],
+) -> Option<(String, &'m Role, &'m Path)> {
+    let anchors = entry.live_anchors();
+    members.iter().zip(readers).find_map(|(m, (reader, dir))| {
+        let here = entry.repo_key.is_some() && entry.repo_key.as_deref() == reader.key();
+        if !here || m.spec.owns.is_empty() {
+            return None;
+        }
+        let owns = Owns::new(&m.spec.owns);
+        let path = anchors.keys().find(|p| owns.matches(p))?;
+        Some((path.clone(), &m.spec.role, dir.as_path()))
+    })
+}
+
 /// The planning warnings of the fact sheet for the planned members of
 /// `team` (ADR 0063 decision 9). The lead reads them, so every entry counts.
 /// They never refuse a launch; an empty sheet runs no git.
@@ -200,8 +221,7 @@ pub fn fact_warnings(
         members.iter().map(|m| reader_of(env.platform, m)).collect();
     let mut lines = Vec::new();
     let mut said: BTreeSet<String> = BTreeSet::new();
-    for ((reader, dir), m) in readers.iter().zip(members) {
-        let owns = Owns::new(&m.spec.owns);
+    for (reader, dir) in &readers {
         let mut status_of = StatusReader::new(env.platform, reader);
         for entry in live.iter().filter(|e| e.kind == Kind::Fact) {
             let ours = entry.repo_key.is_some() && entry.repo_key.as_deref() == reader.key();
@@ -215,17 +235,12 @@ pub fn fact_warnings(
                 continue;
             }
             let id = &entry.display_id;
-            let owned = entry
-                .live_anchors()
-                .into_keys()
-                .find(|p| !m.spec.owns.is_empty() && owns.matches(p));
-            let line = match owned {
-                Some(path) => format!(
-                    "fact {id} is {} and touches {path}, which {} owns: re-check it with \
+            let line = match owner(entry, members, &readers) {
+                Some((path, role, owner_dir)) => format!(
+                    "fact {id} is {} and touches {path}, which {role} owns: re-check it with \
                      teamwire facts check {id} --in {}, or retire it",
                     status.status,
-                    m.spec.role,
-                    dir.display()
+                    owner_dir.display()
                 ),
                 None => format!(
                     "fact {id} is {} in {}: re-check it with teamwire facts check {id} --in {}, \
