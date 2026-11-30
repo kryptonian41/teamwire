@@ -36,7 +36,8 @@ pub use read::{DEFAULT_LIMIT, ListQuery, ListView, Listed, Sheet, list, show};
 pub use state::{accept, purge, reject, retire};
 pub use status::{ReadAt, StatusOf, StatusReader, status_with};
 pub use team::{
-    PointerCounts, export_team, pointer_counts, proposals_of_team, retire_team_entries, touches_any,
+    PointerCounts, export_team, pointer_counts, proposals_of_team, retire_team_entries,
+    team_entries_to_retire, touches_any,
 };
 pub use write::{AddRequest, EntryChange, WriteReport, add, update};
 

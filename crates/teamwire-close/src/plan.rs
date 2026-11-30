@@ -6,7 +6,7 @@ use teamwire_store::{Ctx, TeamRow};
 
 use crate::facts::{self, live};
 use crate::member_close::{ignored_warning, kept_branches};
-use crate::{CloseOpts, ClosePlan, CloseStep, CloseTarget, archive, delete, remove};
+use crate::{CloseOpts, ClosePlan, CloseStep, CloseTarget, archive, delete, fact_sheet, remove};
 
 fn step(name: &str, detail: impl Into<String>) -> CloseStep {
     CloseStep {
@@ -81,6 +81,8 @@ fn team_plan(ctx: &Ctx<'_>, team: &TeamRow, members: &[Member], opts: &CloseOpts
         plan.refusals.push(why);
         return plan;
     }
+    plan.facts_warning = fact_sheet::proposals_warning(ctx, team);
+    let team_dir = ctx.home.join("teams").join(team.name.as_str());
     if team.state == TeamState::Open {
         plan.closer_warning = crate::closer::warning(ctx, &team.name, members);
         plan.refusals
@@ -109,6 +111,10 @@ fn team_plan(ctx: &Ctx<'_>, team: &TeamRow, members: &[Member], opts: &CloseOpts
         plan.steps.push(step(
             "lock",
             "take the close lock: launch, reprompt and removal wait",
+        ));
+        plan.steps.push(step(
+            "export_facts",
+            fact_sheet::export_plan(ctx, &team.ulid, &team_dir),
         ));
     } else if !opts.expect.is_empty() {
         // A closed team kept on disk still holds its results. Finishing its
@@ -139,12 +145,15 @@ fn team_plan(ctx: &Ctx<'_>, team: &TeamRow, members: &[Member], opts: &CloseOpts
             .push(step("finish", "mark the team closed (team.closed)"));
     }
     plan.steps.push(step(
+        "retire_team_facts",
+        fact_sheet::retire_plan(ctx, &team.ulid),
+    ));
+    plan.steps.push(step(
         "delete_state",
         if opts.keep_state {
             "keep the team directory, marked closed".to_owned()
         } else {
-            let teams = ctx.home.join("teams").join(team.name.as_str());
-            let mut dirs = vec![teams.display().to_string()];
+            let mut dirs = vec![team_dir.display().to_string()];
             dirs.extend(
                 delete::team_caches(ctx, &team.name)
                     .into_iter()

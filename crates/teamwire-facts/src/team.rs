@@ -99,14 +99,31 @@ pub fn retire_team_entries(
     store.write(|tx| {
         let entries = tx.reader().entries()?.items;
         let mut retired = 0;
-        for entry in entries.iter().filter(|e| {
-            e.scope == Scope::Team && e.state == State::Active && e.team_ulid.as_ref() == Some(team)
-        }) {
+        for entry in entries.iter().filter(|e| retires_at_close(e, team)) {
             tx.retire(at, &entry.ulid, "team closed", None, &Actor::User)?;
             retired += 1;
         }
         Ok(retired)
     })
+}
+
+/// The display ids `retire_team_entries` would retire now, read-only, so
+/// close's dry run can name them.
+pub fn team_entries_to_retire(env: &FactsEnv<'_>, team: &Ulid) -> Result<Vec<String>, StoreError> {
+    let sheet = Sheet::read(env)?;
+    Ok(sheet
+        .entries
+        .iter()
+        .filter(|e| retires_at_close(e, team))
+        .map(|e| e.display_id.clone())
+        .collect())
+}
+
+/// The team's working memory: its `active` `team` entries.
+fn retires_at_close(entry: &Entry, team: &Ulid) -> bool {
+    entry.scope == Scope::Team
+        && entry.state == State::Active
+        && entry.team_ulid.as_ref() == Some(team)
 }
 
 /// The display ids of this team's entries still `proposed`.

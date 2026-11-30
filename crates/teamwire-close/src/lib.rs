@@ -25,6 +25,7 @@ mod delete;
 mod empty;
 mod exclude;
 mod expect;
+mod fact_sheet;
 mod facts;
 mod git;
 mod handoff;
@@ -93,6 +94,9 @@ pub struct ClosePlan {
     /// A whole-team close while no closer has reported and an implementer
     /// branch has commits. The close still goes on.
     pub closer_warning: Option<String>,
+    /// Fact proposals of this team that no lead accepted or rejected. They
+    /// stay `proposed`, and the close still goes on.
+    pub facts_warning: Option<String>,
 }
 
 /// How one step went.
@@ -117,6 +121,8 @@ pub struct CloseReport {
     pub unpushed: Vec<String>,
     /// The plan's `closer_warning`, judged before the close ran.
     pub closer_warning: Option<String>,
+    /// The plan's `facts_warning`, judged before the close ran.
+    pub facts_warning: Option<String>,
 }
 
 /// The plan for `--dry-run`, with no flag given. Changes nothing.
@@ -162,6 +168,7 @@ pub fn close_observed(
     match target {
         CloseTarget::Team => CloseReport {
             closer_warning: plan.closer_warning,
+            facts_warning: plan.facts_warning,
             ..team_close::run(ctx, opts, observer)
         },
         CloseTarget::Member(role) => remove::run(ctx, &role, &opts, observer),

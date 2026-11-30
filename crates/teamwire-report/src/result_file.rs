@@ -6,13 +6,16 @@
 use std::path::{Path, PathBuf};
 
 use sha2::{Digest, Sha256};
+use teamwire_core::fact::AuthorKind;
 use teamwire_core::{FinalSource, Member, Timestamp, Ulid, one_line};
-use teamwire_store::{CompletionRecord, Ctx, TeamRow};
+use teamwire_store::{CompletionRecord, Ctx, FactStore, TeamRow};
 
 use crate::paths::report_file;
 
 const MARKER_PREFIX: &str = "<!-- teamwire:generated";
 const TASK_CHARS: usize = 300;
+/// Each line of `## Facts written` shows this much of a revision's text.
+const FACT_CHARS: usize = 80;
 
 /// A harness with no turn-end hook never hands over a final message.
 pub(crate) const MISSING_FROM_HARNESS: &str =
@@ -30,6 +33,9 @@ pub(crate) struct Written {
 /// Everything the file shows.
 pub(crate) struct Rendered<'a> {
     pub(crate) team: &'a str,
+    /// Names the member's own fact revisions: a role of the same name in
+    /// another team is another member.
+    pub(crate) team_ulid: &'a Ulid,
     pub(crate) team_dir: &'a Path,
     pub(crate) member: &'a Member,
     pub(crate) record: &'a CompletionRecord,
@@ -69,7 +75,8 @@ pub(crate) fn write(ctx: &Ctx<'_>, r: &Rendered<'_>) -> std::result::Result<Writ
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     }
-    let bytes = render(r, rescued.as_deref()).into_bytes();
+    let facts = facts_written(ctx, r);
+    let bytes = render(r, rescued.as_deref(), facts.as_deref()).into_bytes();
     ctx.platform
         .write_atomic(&path, &bytes)
         .map_err(|e| format!("{}: {e}", path.display()))?;
@@ -87,7 +94,43 @@ fn compact(at: Timestamp) -> String {
         .collect()
 }
 
-fn render(r: &Rendered<'_>, rescued: Option<&Path>) -> String {
+/// The body of `## Facts written`: one line per fact revision this member
+/// wrote in the completion's generation, or why the store could not be
+/// read. `None` leaves the section out. Never an error: the result file
+/// matters more than this section.
+fn facts_written(ctx: &Ctx<'_>, r: &Rendered<'_>) -> Option<String> {
+    let entries = match FactStore::open_read_only(ctx.home)
+        .and_then(|store| store.map(|s| s.entries()).transpose())
+    {
+        Ok(None) => return None,
+        Ok(Some(listing)) => listing.items,
+        Err(e) => return Some(format!("(the fact store could not be read: {e})")),
+    };
+    let generation = r.record.completion.generation;
+    let lines: Vec<String> = entries
+        .iter()
+        .flat_map(|e| e.revisions.iter().map(move |rev| (e, rev)))
+        .filter(|(_, rev)| {
+            rev.author_kind == AuthorKind::Member
+                && rev.author_role.as_ref() == Some(&r.member.role)
+                && rev.author_team_ulid.as_ref() == Some(r.team_ulid)
+                && rev.author_generation == Some(generation)
+        })
+        .map(|(e, rev)| {
+            format!(
+                "- {} {} {} {}: {}",
+                e.display_id,
+                e.kind.as_str(),
+                e.scope.as_str(),
+                e.state.as_str(),
+                one_line(&rev.text, FACT_CHARS)
+            )
+        })
+        .collect();
+    (!lines.is_empty()).then(|| lines.join("\n"))
+}
+
+fn render(r: &Rendered<'_>, rescued: Option<&Path>, facts: Option<&str>) -> String {
     let c = &r.record.completion;
     let task = std::fs::read_to_string(
         r.team_dir
@@ -102,6 +145,9 @@ fn render(r: &Rendered<'_>, rescued: Option<&Path>) -> String {
         (Some(text), _) => text.to_owned(),
         (None, _) => r.final_missing.to_owned(),
     };
+    let facts = facts.map_or_else(String::new, |lines| {
+        format!("## Facts written\n\n{lines}\n\n")
+    });
     let moved = rescued.map_or_else(String::new, |path| {
         format!(
             "- A file that was at this path before, moved to: {}\n",
@@ -112,7 +158,7 @@ fn render(r: &Rendered<'_>, rescued: Option<&Path>) -> String {
         "{MARKER_PREFIX} completion={} -->\n# Result from {} ({})\n\n\
          - Team: {}\n- Status: {}\n- Generation: {}\n- Completion: {}\n- Time: {}\n\
          - Final message from: {}\n- Member report: {}\n{moved}\
-         \n## Summary\n\n{}\n\n## Task (first {TASK_CHARS} characters)\n\n{task}\n\n\
+         \n## Summary\n\n{}\n\n{facts}## Task (first {TASK_CHARS} characters)\n\n{task}\n\n\
          ## Final message\n\n{final_text}\n",
         c.ulid,
         c.role,
@@ -148,6 +194,7 @@ pub(crate) fn write_current(
         ctx,
         &Rendered {
             team: team.name.as_str(),
+            team_ulid: &team.ulid,
             team_dir: &dir,
             member,
             record: &record,

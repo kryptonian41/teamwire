@@ -9,7 +9,9 @@ use teamwire_store::{CloseEnd, Ctx, TeamRow};
 
 use crate::facts::{self, live};
 use crate::member_close::{close_place, ignored_warning, kept_branches, remove_worktree};
-use crate::{CloseOpts, CloseReport, StepOutcome, archive, delete, exclude, hold, worktree_lock};
+use crate::{
+    CloseOpts, CloseReport, StepOutcome, archive, delete, exclude, fact_sheet, hold, worktree_lock,
+};
 
 /// `close --clear-stale-lock`: clears a lock whose owner is dead, and nothing
 /// else. A live owner is never cleared.
@@ -241,15 +243,41 @@ impl Seq<'_, '_> {
         )
     }
 
-    /// Archive, verify, remove worktrees, close places, release the hold, and
-    /// mark the team closed. False at the first step that fails.
+    /// Export the team's facts, archive, verify, remove worktrees, close
+    /// places, release the hold, and mark the team closed. False at the first
+    /// step that fails.
     fn locked_steps(&mut self) -> bool {
-        self.archive()
+        self.export_facts()
+            && self.archive()
             && self.verify_archive(false)
             && self.remove_worktrees()
             && self.close_places()
             && self.release_hold()
             && self.finish()
+    }
+
+    /// Writes `facts.json` into the team directory before the archive copies
+    /// it. A fact store that cannot be read skips the export; close goes on.
+    fn export_facts(&mut self) -> bool {
+        (self.observer)("export_facts");
+        let (team, _) = match read(self.ctx) {
+            Ok(pair) => pair,
+            Err(why) => return self.done("export_facts", Err(why)),
+        };
+        let detail = fact_sheet::export(self.ctx, &team.ulid, &self.team_dir);
+        self.done("export_facts", Ok(detail))
+    }
+
+    /// Retires the team's working memory, now that the team is closed. A
+    /// resumed close runs it again, which changes nothing; a fact store that
+    /// cannot be written skips it, and close goes on.
+    fn retire_team_facts(&mut self) {
+        (self.observer)("retire_team_facts");
+        let detail = match read(self.ctx) {
+            Ok((team, _)) => fact_sheet::retire(self.ctx, &team.ulid),
+            Err(why) => format!("skipped: {why}"),
+        };
+        self.done("retire_team_facts", Ok(detail));
     }
 
     fn archive(&mut self) -> bool {
@@ -409,6 +437,7 @@ impl Seq<'_, '_> {
     /// database holds `team.closed`, then the state directory goes last.
     /// Every step is safe to run again on a closed team.
     fn finish_resumed(&mut self) {
+        self.retire_team_facts();
         if self.report.archive.is_none() {
             // A rerun on a team that is already closed: nothing in the
             // archive yet, so the whole archive is taken and checked first.

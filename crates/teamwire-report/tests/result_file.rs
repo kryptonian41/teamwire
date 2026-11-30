@@ -18,10 +18,12 @@ mod members;
 #[path = "../../teamwire-deliver/tests/support/rig.rs"]
 mod rig;
 
-use teamwire_core::{FinalSource, TurnEnd, TurnEndReply};
+use teamwire_core::fact::{FactEvidence, Grade, Kind, Scope, State};
+use teamwire_core::{Actor, FinalSource, TurnEnd, TurnEndReply, Ulid};
 use teamwire_report::on_turn_end;
+use teamwire_store::{FactStore, NewEntry, NewRevision, facts_path};
 
-use kit::{stop, team};
+use kit::{at, stop, team};
 
 const REPORT: &str = "Decisions I made: none\n";
 
@@ -198,5 +200,161 @@ fn the_file_shows_the_facts_the_lead_needs() {
     assert!(
         !text.contains(&"x".repeat(400)),
         "the task is cut to 300 characters"
+    );
+}
+
+// ---- ADR 0063: the facts this member wrote in this generation ----
+
+/// One fact, by `author` of team `team` at `generation`, as a member's
+/// `team_fact` call stores it. Returns the entry's ULID and display id.
+fn fact(
+    rig: &rig::Rig,
+    text: &str,
+    author: Actor,
+    team: Option<Ulid>,
+    generation: Option<u32>,
+) -> (Ulid, String) {
+    let mut store = FactStore::open(rig.home.path()).unwrap();
+    let new = NewEntry {
+        kind: Kind::Fact,
+        // A team entry needs its team; the user's has none, so it is a
+        // machine fact.
+        scope: if team.is_some() {
+            Scope::Team
+        } else {
+            Scope::Machine
+        },
+        repo_key: None,
+        repo_root: None,
+        team_ulid: team,
+        team_name: None,
+        refs: Vec::new(),
+        state: State::Active,
+        client_key: None,
+        revision: revision(text, author, team, generation),
+    };
+    let added = store.write(|tx| tx.add_entry(at(1), &new)).unwrap();
+    (*added.ulid(), added.display_id().to_owned())
+}
+
+fn revision(text: &str, author: Actor, team: Option<Ulid>, generation: Option<u32>) -> NewRevision {
+    NewRevision {
+        text: text.to_owned(),
+        grade: Some(Grade::Reported),
+        evidence: FactEvidence {
+            source: Some("the member read it".to_owned()),
+            ..FactEvidence::default()
+        },
+        recheck: None,
+        author,
+        author_team_ulid: team,
+        author_generation: generation,
+        anchors: Vec::new(),
+    }
+}
+
+fn team_ulid(rig: &rig::Rig) -> Ulid {
+    rig.store
+        .read(|tx| Ok(tx.team()?.map(|t| t.ulid)))
+        .unwrap()
+        .unwrap()
+}
+
+/// The text of the `## Facts written` section, up to the next heading.
+fn facts_section(text: &str) -> Option<&str> {
+    let start = text.find("## Facts written\n\n")? + "## Facts written\n\n".len();
+    let rest = &text[start..];
+    Some(rest[..rest.find("\n## ").unwrap_or(rest.len())].trim_end())
+}
+
+#[test]
+fn the_result_file_lists_each_fact_revision_this_member_wrote_in_this_generation() {
+    let (mut rig, api) = team();
+    let alpha = Some(team_ulid(&rig));
+    let generation = rig
+        .store
+        .read(|tx| tx.member(&api))
+        .unwrap()
+        .unwrap()
+        .generation;
+    let me = || Actor::Member(api.clone());
+    let long = "x".repeat(100);
+    let (_, mine) = fact(&rig, &long, me(), alpha, Some(generation));
+    fact(
+        &rig,
+        "an earlier session",
+        me(),
+        alpha,
+        Some(generation + 1),
+    );
+    let (users_ulid, users) = fact(&rig, "the user's", Actor::User, None, None);
+    fact(
+        &rig,
+        "same role, another team",
+        me(),
+        Some(Ulid::from_parts(at(1), 5)),
+        Some(generation),
+    );
+    let mut store = FactStore::open(rig.home.path()).unwrap();
+    store
+        .write(|tx| {
+            tx.revise(
+                at(2),
+                &users_ulid,
+                &revision("revised by api", me(), alpha, Some(generation)),
+            )
+        })
+        .unwrap();
+    finish(&mut rig, &api, &stop("api-1"));
+    let text = outbox(&rig);
+    let order = (text.find("## Summary"), text.find("## Facts written"));
+    assert!(
+        matches!(order, (Some(summary), Some(facts)) if summary < facts),
+        "{text}"
+    );
+    assert_eq!(
+        facts_section(&text),
+        Some(
+            format!(
+                "- {mine} fact team active: {}\u{2026}\n- {users} fact machine active: revised by api",
+                "x".repeat(79)
+            )
+            .as_str()
+        ),
+        "{text}"
+    );
+}
+
+#[test]
+fn the_section_is_left_out_when_the_member_wrote_no_fact() {
+    let (mut rig, api) = team();
+    fact(&rig, "the user's", Actor::User, None, None);
+    finish(&mut rig, &api, &stop("api-1"));
+    let text = outbox(&rig);
+    assert!(!text.contains("## Facts written"), "{text}");
+    assert!(text.contains("## Summary"), "{text}");
+}
+
+#[test]
+fn the_section_is_left_out_when_there_is_no_fact_store() {
+    let (mut rig, api) = team();
+    finish(&mut rig, &api, &stop("api-1"));
+    let text = outbox(&rig);
+    assert!(!text.contains("## Facts written"), "{text}");
+    assert!(!facts_path(rig.home.path()).exists());
+}
+
+#[test]
+fn an_unreadable_fact_store_gives_one_line_and_the_file_is_still_written() {
+    let (mut rig, api) = team();
+    let path = facts_path(rig.home.path());
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(&path, "not a database").unwrap();
+    finish(&mut rig, &api, &stop("api-1"));
+    let text = outbox(&rig);
+    let section = facts_section(&text).unwrap_or_default();
+    assert!(
+        section.starts_with("(the fact store could not be read: ") && !section.contains('\n'),
+        "{text}"
     );
 }

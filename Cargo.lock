@@ -1522,6 +1522,7 @@ dependencies = [
  "sha2",
  "teamwire-core",
  "teamwire-deliver",
+ "teamwire-facts",
  "teamwire-fakes",
  "teamwire-store",
  "teamwire-verify",

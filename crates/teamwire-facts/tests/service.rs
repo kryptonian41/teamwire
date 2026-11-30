@@ -21,7 +21,7 @@ use teamwire_core::{TeamName, TeamState, Ulid};
 use teamwire_facts::{
     AddRequest, Caller, CheckOutcome, CheckRequest, EntryChange, FactError, ListQuery, Select,
     TeamInfo, WriteReport, accept, add, check, export_team, list, proposals_of_team, purge, reject,
-    retire, retire_team_entries, show, update,
+    retire, retire_team_entries, show, team_entries_to_retire, update,
 };
 use teamwire_store::FactStore;
 
@@ -657,12 +657,20 @@ fn close_exports_the_teams_entries_and_retires_its_working_memory_once() {
     );
 
     assert_eq!(
+        team_entries_to_retire(&env, &alpha.ulid).unwrap(),
+        std::slice::from_ref(&working.display_id)
+    );
+    assert_eq!(
         retire_team_entries(&env, &alpha.ulid, bed::start()).unwrap(),
         1
     );
     assert_eq!(
         retire_team_entries(&env, &alpha.ulid, bed::start()).unwrap(),
         0
+    );
+    assert_eq!(
+        team_entries_to_retire(&env, &alpha.ulid).unwrap(),
+        Vec::<String>::new()
     );
     assert_eq!(status_of(&bed, &working.display_id), Status::Retired);
     assert_eq!(status_of(&bed, &lasting.display_id), Status::Current);
