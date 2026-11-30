@@ -384,6 +384,60 @@ fn check_runs_the_recheck_and_exits_by_the_result() {
 }
 
 #[test]
+fn a_pinned_check_refuses_when_a_teams_worktrees_cannot_be_read() {
+    let b = bed();
+    let fact = with(
+        reported("lib exists"),
+        &["--recheck", "test -f src/lib.rs", "--anchor", "src/lib.rs"],
+    );
+    assert_eq!(b.shell(&fact).code, 0);
+    let outside = tempfile::tempdir().unwrap();
+    let pinned = outside.path().join("pinned");
+    let git = |args: &[&str]| {
+        let out = Command::new("git").args(args).output().unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    };
+    git(&[
+        "clone",
+        "--quiet",
+        b.repo.path().to_str().unwrap(),
+        pinned.to_str().unwrap(),
+    ]);
+    git(&[
+        "-C",
+        pinned.to_str().unwrap(),
+        "checkout",
+        "--quiet",
+        "--detach",
+    ]);
+    let check = [
+        "facts",
+        "check",
+        "f001",
+        "--pinned-in",
+        pinned.to_str().unwrap(),
+    ];
+    let ok = b.shell(&check);
+    assert_eq!(ok.code, 0, "{}", ok.all());
+    // A team whose store cannot be read may have a worktree that holds
+    // the pinned directory, so the check refuses to run.
+    let broken = b.fx.home.path().join("teams").join("broken");
+    std::fs::create_dir_all(&broken).unwrap();
+    std::fs::write(broken.join("team.db"), b"not a database").unwrap();
+    let refused = b.shell(&check);
+    assert_eq!(refused.code, 1, "{}", refused.all());
+    assert!(
+        refused.err.contains("team broken could not be read"),
+        "{}",
+        refused.err
+    );
+}
+
+#[test]
 fn check_now_keeps_a_fact_whose_check_fails() {
     let b = bed();
     let dir = b.repo.path().to_str().unwrap();

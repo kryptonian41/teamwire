@@ -11,7 +11,7 @@ use teamwire_facts::{CheckOutcome, CheckReport, CheckRequest, Select};
 
 use super::{Access, At, caller, failed, refuse, team_info};
 use crate::FactsCheckArgs;
-use crate::cmd::shared::{STORE, fail, say, warn};
+use crate::cmd::shared::{STORE, fail, say};
 
 pub(super) fn run(at: &At<'_>, a: &FactsCheckArgs) -> ExitCode {
     // `--team` here selects facts; it never changes who runs the check.
@@ -30,12 +30,27 @@ pub(super) fn run(at: &At<'_>, a: &FactsCheckArgs) -> ExitCode {
             return refuse("invalid.argument: name a fact, --team T or --repo PATH");
         }
     };
+    // Only a pinned check needs the worktrees, and it must see all of them:
+    // the one it cannot read may hold the pinned directory.
+    let worktrees = if a.pinned_in.is_some() {
+        match worktrees(at) {
+            Ok(dirs) => dirs,
+            Err(why) => {
+                return refuse(&format!(
+                    "invalid.argument: --pinned-in cannot be checked against every member's \
+                     worktree: {why}"
+                ));
+            }
+        }
+    } else {
+        Vec::new()
+    };
     let req = CheckRequest {
         select,
         dir: a.in_dir.clone(),
         pinned: a.pinned_in.clone(),
         timeout: Duration::from_secs(a.timeout),
-        worktrees: worktrees(at),
+        worktrees,
     };
     match teamwire_facts::check(&at.env, &who, &req) {
         Ok(report) => {
@@ -54,32 +69,26 @@ pub(super) fn run(at: &At<'_>, a: &FactsCheckArgs) -> ExitCode {
 }
 
 /// The worktree of every member of every open team: a pinned directory may
-/// not be inside one. A team that cannot be read is named in a warning.
-fn worktrees(at: &At<'_>) -> Vec<PathBuf> {
-    let teams = match teamwire_store::open_teams(at.env.home, None) {
-        Ok(teams) => teams,
-        Err(e) => {
-            warn(&format!("warning: the teams could not be listed: {e}"));
-            return Vec::new();
-        }
-    };
+/// not be inside one. A team that cannot be read is an error, never an
+/// empty list.
+fn worktrees(at: &At<'_>) -> Result<Vec<PathBuf>, String> {
+    let teams = teamwire_store::open_teams(at.env.home, None)
+        .map_err(|e| format!("the teams could not be listed: {e}"))?;
     let mut dirs = Vec::new();
     for (name, read) in teams {
         let members = read.and_then(|open| match open {
             Some(open) => open.store.read(|tx| Ok(tx.members()?.items)),
             None => Ok(Vec::new()),
         });
-        match members {
-            Ok(members) => dirs.extend(
-                members
-                    .into_iter()
-                    .filter(|m| m.mode == Mode::Worktree)
-                    .map(|m| m.cwd),
-            ),
-            Err(e) => warn(&format!("warning: team {name} could not be read: {e}")),
-        }
+        let members = members.map_err(|e| format!("team {name} could not be read: {e}"))?;
+        dirs.extend(
+            members
+                .into_iter()
+                .filter(|m| m.mode == Mode::Worktree)
+                .map(|m| m.cwd),
+        );
     }
-    dirs
+    Ok(dirs)
 }
 
 /// One line per fact: `f001 passed at <commit> in 0 s`,

@@ -1632,7 +1632,9 @@ at <commit> in <n> s: <output>`. Exit 0 when every check that ran passed, 2
 when any failed, 1 on a refusal.
 
 `--pinned-in DIR` asks that DIR is a git checkout with a detached HEAD, not
-inside any member's worktree. DIR holds a fact's repository when DIR's own
+inside any member's worktree. When the teams cannot be listed, or one team's
+store cannot be read, the check is refused with exit 1 and the reason,
+since that team's worktrees cannot be ruled out. DIR holds a fact's repository when DIR's own
 repository key is the fact's, or when DIR's `origin` remote is a local path,
 plain or `file:///`, whose repository key is the fact's. That second rule
 covers the closer's clone: verify's pin wants a clone made with `git clone`,
