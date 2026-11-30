@@ -5,6 +5,7 @@
 //! transaction. It has no `store.error` row: a failure goes back to the
 //! caller.
 
+mod moves;
 mod read;
 mod write;
 

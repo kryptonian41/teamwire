@@ -8,7 +8,7 @@ use std::path::Path;
 use serde::Serialize;
 use teamwire_core::fact::{
     Entry, FactEvidence, FactRefusal, Grade, Kind, Scope, State, WriteOp, add_state, check_key,
-    clean_reason, clean_text, may_change, parse_display_id, view,
+    clean_text, may_change, parse_display_id, view,
 };
 use teamwire_core::{TeamState, Ulid};
 use teamwire_store::{Added, FactStore, NewEntry, NewRevision};
@@ -76,7 +76,7 @@ fn refused(
 }
 
 /// A write that names a team refuses once the team is closing or closed.
-fn team_open(caller: &Caller) -> Result<(), FactRefusal> {
+pub(crate) fn team_open(caller: &Caller) -> Result<(), FactRefusal> {
     match caller.team() {
         Some(team) if team.state != TeamState::Open => Err(FactRefusal::TeamClosed(format!(
             "team {} is {}",
@@ -185,7 +185,11 @@ fn add_checked(
 }
 
 /// The entry `id` as the caller may see it, or `not_found.fact`.
-fn visible_entry(env: &FactsEnv<'_>, caller: &Caller, id: &str) -> Result<Entry, FactError> {
+pub(crate) fn visible_entry(
+    env: &FactsEnv<'_>,
+    caller: &Caller,
+    id: &str,
+) -> Result<Entry, FactError> {
     let not_found = || FactRefusal::NotFound(format!("no fact or decision {id}"));
     if parse_display_id(id).is_none() && Ulid::parse(id).is_err() {
         return Err(not_found().into());
@@ -199,7 +203,7 @@ fn visible_entry(env: &FactsEnv<'_>, caller: &Caller, id: &str) -> Result<Entry,
         .ok_or_else(|| not_found().into())
 }
 
-fn state_is(entry: &Entry, allowed: &[State], what: &str) -> Result<(), FactRefusal> {
+pub(crate) fn state_is(entry: &Entry, allowed: &[State], what: &str) -> Result<(), FactRefusal> {
     if allowed.contains(&entry.state) {
         Ok(())
     } else {
@@ -211,7 +215,7 @@ fn state_is(entry: &Entry, allowed: &[State], what: &str) -> Result<(), FactRefu
 }
 
 /// Runs `body` on the visible entry `id`, recording a refusal under `op`.
-fn change(
+pub(crate) fn change(
     env: &FactsEnv<'_>,
     caller: &Caller,
     op: &str,
@@ -229,7 +233,7 @@ fn change(
     })
 }
 
-fn report(entry: &Entry, state: State, revision: Option<u32>) -> WriteReport {
+pub(crate) fn report(entry: &Entry, state: State, revision: Option<u32>) -> WriteReport {
     WriteReport {
         display_id: entry.display_id.clone(),
         ulid: entry.ulid,
@@ -324,102 +328,5 @@ pub fn update(
         let at = env.clock.now();
         let n = FactStore::open(env.home)?.write(|tx| tx.revise(at, &entry.ulid, &rev))?;
         Ok(report(entry, entry.state, Some(n)))
-    })
-}
-
-/// Retires `id` with a reason and, when given, the id that replaced it.
-pub fn retire(
-    env: &FactsEnv<'_>,
-    caller: &Caller,
-    id: &str,
-    reason: &str,
-    replaced_by: Option<&str>,
-) -> Result<WriteReport, FactError> {
-    change(env, caller, "retire", id, |entry| {
-        state_is(
-            entry,
-            &[State::Active, State::Proposed],
-            "active or proposed",
-        )?;
-        may_change(&caller.seat(), WriteOp::Edit, entry)?;
-        team_open(caller)?;
-        let reason = clean_reason(reason)?;
-        if let Some(other) = replaced_by {
-            let known = parse_display_id(other).is_some()
-                && Sheet::read(env)?
-                    .entries
-                    .iter()
-                    .any(|e| e.display_id == other);
-            if !known || other == entry.display_id {
-                return Err(FactRefusal::Invalid(format!(
-                    "replaced_by {other} names no other entry"
-                ))
-                .into());
-            }
-        }
-        let at = env.clock.now();
-        let actor = caller.actor();
-        FactStore::open(env.home)?
-            .write(|tx| tx.retire(at, &entry.ulid, &reason, replaced_by, &actor))?;
-        Ok(report(entry, State::Retired, None))
-    })
-}
-
-/// Moves a proposal to `active`.
-pub fn accept(env: &FactsEnv<'_>, caller: &Caller, id: &str) -> Result<WriteReport, FactError> {
-    change(env, caller, "accept", id, |entry| {
-        may_change(&caller.seat(), WriteOp::Decide, entry)?;
-        state_is(entry, &[State::Proposed], "proposed")?;
-        team_open(caller)?;
-        let at = env.clock.now();
-        let actor = caller.actor();
-        FactStore::open(env.home)?.write(|tx| tx.accept(at, &entry.ulid, &actor))?;
-        Ok(report(entry, State::Active, None))
-    })
-}
-
-/// Moves a proposal to `rejected` with a reason.
-pub fn reject(
-    env: &FactsEnv<'_>,
-    caller: &Caller,
-    id: &str,
-    reason: &str,
-) -> Result<WriteReport, FactError> {
-    change(env, caller, "reject", id, |entry| {
-        may_change(&caller.seat(), WriteOp::Decide, entry)?;
-        state_is(entry, &[State::Proposed], "proposed")?;
-        team_open(caller)?;
-        let reason = clean_reason(reason)?;
-        let at = env.clock.now();
-        let actor = caller.actor();
-        FactStore::open(env.home)?.write(|tx| tx.reject(at, &entry.ulid, &reason, &actor))?;
-        Ok(report(entry, State::Rejected, None))
-    })
-}
-
-/// Empties every text of `id` and keeps who purged it, when and why.
-pub fn purge(
-    env: &FactsEnv<'_>,
-    caller: &Caller,
-    id: &str,
-    reason: &str,
-) -> Result<WriteReport, FactError> {
-    change(env, caller, "purge", id, |entry| {
-        may_change(&caller.seat(), WriteOp::Purge, entry)?;
-        state_is(
-            entry,
-            &[
-                State::Active,
-                State::Proposed,
-                State::Retired,
-                State::Rejected,
-            ],
-            "not purged",
-        )?;
-        let reason = clean_reason(reason)?;
-        let at = env.clock.now();
-        let actor = caller.actor();
-        FactStore::open(env.home)?.write(|tx| tx.purge(at, &entry.ulid, &reason, &actor))?;
-        Ok(report(entry, State::Purged, None))
     })
 }

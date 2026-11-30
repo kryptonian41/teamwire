@@ -16,6 +16,7 @@ mod check;
 mod evidence;
 mod git;
 mod read;
+mod state;
 mod status;
 mod team;
 mod write;
@@ -32,11 +33,12 @@ use thiserror::Error;
 pub use check::{CheckLine, CheckOutcome, CheckReport, CheckRequest, Select, check};
 pub use git::RepoAt;
 pub use read::{DEFAULT_LIMIT, ListQuery, ListView, Listed, Sheet, list, show};
+pub use state::{accept, purge, reject, retire};
 pub use status::{ReadAt, StatusOf, StatusReader, status_with};
 pub use team::{
     PointerCounts, export_team, pointer_counts, proposals_of_team, retire_team_entries, touches_any,
 };
-pub use write::{AddRequest, EntryChange, WriteReport, accept, add, purge, reject, retire, update};
+pub use write::{AddRequest, EntryChange, WriteReport, add, update};
 
 /// What every service call takes: where the state lives, how to run git,
 /// and the time.
