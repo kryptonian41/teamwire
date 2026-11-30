@@ -51,11 +51,39 @@ pub(crate) const MIGRATIONS: [&str; SCHEMA_VERSION as usize] = [
     SCHEMA_V13_SQL,
 ];
 
-/// One team's database. One `rusqlite::Connection`, never shared across
+/// What tells one kind of teamwire database from another: its
+/// `application_id` and its forward migration list. `migrations[i]` takes
+/// the file from version `i` to `i + 1`, so the list's length is the
+/// version this binary writes.
+#[derive(Debug)]
+pub(crate) struct Schema {
+    pub(crate) application_id: i32,
+    pub(crate) migrations: &'static [&'static str],
+    /// Whether a read-only open of an older file shows each column a later
+    /// version added as NULL (`older.rs`, the team store only).
+    pub(crate) older_columns: bool,
+}
+
+impl Schema {
+    pub(crate) fn version(&self) -> u32 {
+        u32::try_from(self.migrations.len()).unwrap_or(u32::MAX)
+    }
+}
+
+/// The team store's schema: one `team.db` per team.
+pub(crate) static TEAM_SCHEMA: Schema = Schema {
+    application_id: APPLICATION_ID,
+    migrations: &MIGRATIONS,
+    older_columns: true,
+};
+
+/// One teamwire database: a team's `team.db`, or the fact store, which
+/// `FactStore` wraps. One `rusqlite::Connection`, never shared across
 /// processes.
 #[derive(Debug)]
 pub struct Store {
     conn: Connection,
+    schema: &'static Schema,
     writer_version: String,
     read_only: bool,
     /// The first failed transaction that `record_failure` has not written
@@ -160,7 +188,7 @@ impl Store {
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir)?;
         }
-        Self::open_read_write(&path, OpenFlags::SQLITE_OPEN_CREATE)
+        Self::open_read_write(&path, OpenFlags::SQLITE_OPEN_CREATE, &TEAM_SCHEMA)
     }
 
     /// Like `open`, but the database must already exist.
@@ -169,7 +197,7 @@ impl Store {
         if !path.is_file() {
             return Err(StoreError::NoDatabase { path });
         }
-        Self::open_read_write(&path, OpenFlags::empty())
+        Self::open_read_write(&path, OpenFlags::empty(), &TEAM_SCHEMA)
     }
 
     /// For commands that only read (status, log, members, metrics, export,
@@ -184,6 +212,14 @@ impl Store {
     /// `open_read_only` for a database file named by its path, such as an
     /// archived team's `team.db` (cross-archive metrics, the archive check).
     pub fn open_read_only_at(path: &Path) -> Result<Self, StoreError> {
+        Self::open_read_only_with(path, &TEAM_SCHEMA)
+    }
+
+    /// `open_read_only_at` for a database of `schema`.
+    pub(crate) fn open_read_only_with(
+        path: &Path,
+        schema: &'static Schema,
+    ) -> Result<Self, StoreError> {
         if !path.is_file() {
             return Err(StoreError::NoDatabase {
                 path: path.to_path_buf(),
@@ -196,15 +232,19 @@ impl Store {
         )?;
         let checked = (|| {
             conn.busy_timeout(Duration::from_millis(u64::from(BUSY_TIMEOUT_MS)))?;
-            match found(&conn)? {
+            match found(&conn, schema)? {
                 Found::Foreign => Err(StoreError::NotTeamwire),
                 Found::Fresh => Err(StoreError::SchemaOlder {
                     db: 0,
-                    binary: SCHEMA_VERSION,
+                    binary: schema.version(),
                 }),
                 Found::Ours(v) => {
-                    check_version_not_newer(v)?;
-                    show_missing_columns(&conn, v)
+                    check_version_not_newer(v, schema)?;
+                    if schema.older_columns {
+                        show_missing_columns(&conn, v)
+                    } else {
+                        Ok(())
+                    }
                 }
             }
         })();
@@ -220,6 +260,7 @@ impl Store {
         conn.execute_batch("PRAGMA foreign_keys = ON; PRAGMA query_only = ON;")?;
         Ok(Self {
             conn,
+            schema,
             writer_version: WRITER_VERSION.to_owned(),
             read_only: true,
             failed: RefCell::new(None),
@@ -227,22 +268,27 @@ impl Store {
         })
     }
 
-    fn open_read_write(path: &Path, create: OpenFlags) -> Result<Self, StoreError> {
+    pub(crate) fn open_read_write(
+        path: &Path,
+        create: OpenFlags,
+        schema: &'static Schema,
+    ) -> Result<Self, StoreError> {
         let conn = Connection::open_with_flags(
             path,
             OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX | create,
         )?;
-        Self::ready(conn)
+        Self::ready(conn, schema)
     }
 
     /// Settings and migration of a freshly opened read-write connection. The
     /// switch to WAL and the migration write to the file outside
     /// `Store::write`, so a full disk is given the file's path here too.
-    fn ready(mut conn: Connection) -> Result<Self, StoreError> {
-        let prepared = Self::prepare(&mut conn);
+    fn ready(mut conn: Connection, schema: &'static Schema) -> Result<Self, StoreError> {
+        let prepared = Self::prepare(&mut conn, schema);
         prepared.map_err(|e| e.at(conn.path()))?;
         Ok(Self {
             conn,
+            schema,
             writer_version: WRITER_VERSION.to_owned(),
             read_only: false,
             failed: RefCell::new(None),
@@ -250,22 +296,22 @@ impl Store {
         })
     }
 
-    fn prepare(conn: &mut Connection) -> Result<(), StoreError> {
+    fn prepare(conn: &mut Connection, schema: &'static Schema) -> Result<(), StoreError> {
         conn.busy_timeout(Duration::from_millis(u64::from(BUSY_TIMEOUT_MS)))?;
         // Look before touching anything: switching a foreign or newer file to
         // WAL would already be a write.
-        match found(conn)? {
+        match found(conn, schema)? {
             Found::Foreign => return Err(StoreError::NotTeamwire),
-            Found::Ours(v) if v > SCHEMA_VERSION => {
+            Found::Ours(v) if v > schema.version() => {
                 return Err(StoreError::SchemaNewer {
                     db: v,
-                    binary: SCHEMA_VERSION,
+                    binary: schema.version(),
                 });
             }
             Found::Fresh | Found::Ours(_) => {}
         }
         apply_pragmas(conn)?;
-        migrate(conn)
+        migrate(conn, schema)
     }
 
     /// Sets the version recorded in the `writer_version` of every event this
@@ -342,7 +388,7 @@ impl Store {
             let db: i64 = tx
                 .connection()
                 .query_row("PRAGMA user_version", [], |r| r.get(0))?;
-            if db != i64::from(SCHEMA_VERSION) {
+            if db != i64::from(self.schema.version()) {
                 return Ok(());
             }
             tx.record_store_error(at, op, &failed)
@@ -412,7 +458,7 @@ impl Store {
 
 /// Reads the header and table list. A file that is not a database at all is
 /// `Foreign`, not corrupt: nothing says it was ever ours.
-fn found(conn: &Connection) -> Result<Found, StoreError> {
+fn found(conn: &Connection, schema: &Schema) -> Result<Found, StoreError> {
     let read = || -> rusqlite::Result<(i64, i64, i64)> {
         let app = conn.query_row("PRAGMA application_id", [], |r| r.get(0))?;
         let version = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
@@ -432,7 +478,7 @@ fn found(conn: &Connection) -> Result<Found, StoreError> {
         }
         Err(e) => return Err(e.into()),
     };
-    if app == i64::from(APPLICATION_ID) {
+    if app == i64::from(schema.application_id) {
         return match u32::try_from(version) {
             Ok(0) if tables == 0 => Ok(Found::Fresh),
             Ok(v) if v >= 1 => Ok(Found::Ours(v)),
@@ -466,12 +512,12 @@ fn apply_pragmas(conn: &Connection) -> Result<(), StoreError> {
 /// and on again after it ends, whichever way it ends. When both the
 /// migration and turning the checks back on fail, the migration's error is
 /// the one returned: the open fails and drops the connection either way.
-fn migrate(conn: &mut Connection) -> Result<(), StoreError> {
-    if found(conn)? == Found::Ours(SCHEMA_VERSION) {
+fn migrate(conn: &mut Connection, schema: &Schema) -> Result<(), StoreError> {
+    if found(conn, schema)? == Found::Ours(schema.version()) {
         return Ok(());
     }
     conn.execute_batch("PRAGMA foreign_keys = OFF;")?;
-    let migrated = run_steps(conn);
+    let migrated = run_steps(conn, schema);
     let restored = conn.execute_batch("PRAGMA foreign_keys = ON;");
     migrated.and(restored.map_err(StoreError::from))
 }
@@ -480,22 +526,22 @@ fn migrate(conn: &mut Connection) -> Result<(), StoreError> {
 /// is taken, because another process may have migrated (or created the
 /// file) in between. Every key is checked before the commit, because the
 /// steps ran with the checks off.
-fn run_steps(conn: &mut Connection) -> Result<(), StoreError> {
+fn run_steps(conn: &mut Connection, schema: &Schema) -> Result<(), StoreError> {
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    let from = match found(&tx)? {
+    let from = match found(&tx, schema)? {
         Found::Foreign => return Err(StoreError::NotTeamwire),
         Found::Fresh => 0,
         Found::Ours(v) => {
-            check_version_not_newer(v)?;
+            check_version_not_newer(v, schema)?;
             v
         }
     };
-    for step in MIGRATIONS.iter().skip(from as usize) {
+    for step in schema.migrations.iter().skip(from as usize) {
         tx.execute_batch(step)?;
     }
     check_foreign_keys(&tx)?;
-    tx.pragma_update(None, "application_id", APPLICATION_ID)?;
-    tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
+    tx.pragma_update(None, "application_id", schema.application_id)?;
+    tx.pragma_update(None, "user_version", schema.version())?;
     tx.commit()?;
     Ok(())
 }
@@ -525,11 +571,11 @@ fn check_foreign_keys(conn: &Connection) -> Result<(), StoreError> {
     }
 }
 
-fn check_version_not_newer(db: u32) -> Result<(), StoreError> {
-    if db > SCHEMA_VERSION {
+fn check_version_not_newer(db: u32, schema: &Schema) -> Result<(), StoreError> {
+    if db > schema.version() {
         return Err(StoreError::SchemaNewer {
             db,
-            binary: SCHEMA_VERSION,
+            binary: schema.version(),
         });
     }
     Ok(())
@@ -555,7 +601,7 @@ mod full_path_tests {
             .unwrap();
         let named = std::fs::canonicalize(&path).unwrap();
         assert_eq!(
-            Store::ready(conn).unwrap_err(),
+            Store::ready(conn, &super::TEAM_SCHEMA).unwrap_err(),
             StoreError::Full { path: named }
         );
     }
@@ -617,7 +663,7 @@ mod full_path_tests {
             .unwrap();
         let named = std::fs::canonicalize(&path).unwrap();
         assert_eq!(
-            Store::ready(conn).unwrap_err(),
+            Store::ready(conn, &super::TEAM_SCHEMA).unwrap_err(),
             StoreError::Full { path: named }
         );
 
@@ -653,7 +699,7 @@ mod migrate_tests {
     use rusqlite::Connection;
     use teamwire_fakes::TestHome;
 
-    use super::{MIGRATIONS, apply_pragmas, migrate};
+    use super::{MIGRATIONS, TEAM_SCHEMA, apply_pragmas, migrate};
 
     /// `migrate` turns foreign key checks off around its transaction. A
     /// migration that fails must not hand back a connection that still has
@@ -682,7 +728,7 @@ mod migrate_tests {
         let mut conn = Connection::open(&path).unwrap();
         apply_pragmas(&conn).unwrap();
 
-        assert!(migrate(&mut conn).is_err());
+        assert!(migrate(&mut conn, &TEAM_SCHEMA).is_err());
 
         let on: i64 = conn
             .query_row("PRAGMA foreign_keys", [], |r| r.get(0))

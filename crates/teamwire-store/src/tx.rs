@@ -97,6 +97,11 @@ impl<'a> Tx<'a> {
         self.conn
     }
 
+    /// The build identity this transaction writes into each event row.
+    pub(crate) fn writer_version(&self) -> &'a str {
+        self.writer_version
+    }
+
     /// The reads, inside this same transaction: a service checks a row and
     /// changes it under one lock.
     pub fn reader(&self) -> ReadTx<'a> {
