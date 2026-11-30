@@ -11,7 +11,7 @@ async function run(home: string, ...args: string[]) {
 }
 async function runWith(bin: string, home: string, ...args: string[]) {
   const [action, ...port] = args;
-  const child = Bun.spawn([process.execPath, "--no-env-file", "-e", manager, action!, home, ui, bin, ...port], {
+  const child = Bun.spawn([process.execPath, "--no-env-file", "-e", manager, action!, home, bin, ...(action === "stop" ? [] : [ui]), ...port], {
     stdout: "pipe", stderr: "pipe", env: { ...process.env, TW_UI_ACTIONS: "0" },
   });
   const [code, out, err] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()]);

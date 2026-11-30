@@ -34,10 +34,12 @@ export function portOf(url: string): string {
 let stopRequested = false;
 let stopped = false;
 
-async function manage([action, home, ui, bin, port]: string[]) {
-  if (!home || !ui || !bin || !["start", "stop", "restart"].includes(action ?? "")) throw new Error("invalid dashboard command");
+// stop takes no ui directory: it must work after the checkout has moved.
+async function manage([action, home, bin, ui, port]: string[]) {
+  if (!home || !bin || !["start", "stop", "restart"].includes(action ?? "")) throw new Error("invalid dashboard command");
+  if (action !== "stop" && !ui) throw new Error("invalid dashboard command");
   const dir = join(home, "ui-daemon");
-  const entry = resolve(ui, "src/server/managed.ts");
+  const entry = resolve(ui ?? "", "src/server/managed.ts");
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const info = lstatSync(dir);
   if (!info.isDirectory() || info.uid !== process.getuid?.() || (info.mode & 0o077)) {

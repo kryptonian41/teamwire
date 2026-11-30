@@ -29,10 +29,6 @@ pub(crate) fn run(action: &UiCommand, global: &Global, wiring: &Wiring) -> ExitC
         Ok(lock) => lock,
         Err(e) => return fail("ui", &e.to_string(), REFUSED),
     };
-    let ui = std::env::var_os("TEAMWIRE_UI_DIR").map_or_else(
-        || PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../ui"),
-        PathBuf::from,
-    );
     let (action, options) = match action {
         UiCommand::Start(opts) => ("start", Some(opts)),
         UiCommand::Stop => ("stop", None),
@@ -42,19 +38,26 @@ pub(crate) fn run(action: &UiCommand, global: &Global, wiring: &Wiring) -> ExitC
         Ok(bin) => bin,
         Err(e) => return fail("ui", &e.to_string(), REFUSED),
     };
-    let ui = match std::path::absolute(ui) {
-        Ok(ui) => ui,
-        Err(e) => return fail("ui", &e.to_string(), REFUSED),
-    };
-    let (Some(home), Some(ui), Some(bin)) = (home.to_str(), ui.to_str(), bin.to_str()) else {
+    let (Some(home), Some(bin)) = (home.to_str(), bin.to_str()) else {
         return fail("ui", "Bun needs UTF-8 paths", REFUSED);
     };
     let mut cmd = Command::new("bun")
         .cwd(home)
         .args(["--no-env-file", "--no-install", "-e", MANAGER, action])
-        .args([home, ui, bin]);
-    if let Some(port) = options.and_then(|opts| opts.port) {
-        cmd = cmd.arg(port.to_string());
+        .args([home, bin]);
+    // Only a new server needs the checkout, so stop works without one.
+    if let Some(opts) = options {
+        let ui = match ui_dir() {
+            Ok(ui) => ui,
+            Err(e) => return fail("ui", &e.to_string(), REFUSED),
+        };
+        let Some(ui) = ui.to_str() else {
+            return fail("ui", "Bun needs UTF-8 paths", REFUSED);
+        };
+        cmd = cmd.arg(ui);
+        if let Some(port) = opts.port {
+            cmd = cmd.arg(port.to_string());
+        }
     }
     // The controller and the server it launches inherit the lock, so the
     // lock stays held until a launched server is ready or gone, even if
@@ -95,4 +98,14 @@ pub(crate) fn run(action: &UiCommand, global: &Global, wiring: &Wiring) -> ExitC
             REFUSED,
         ),
     }
+}
+
+/// `TEAMWIRE_UI_DIR`, else the `ui/` folder of the checkout this binary was
+/// built from, made absolute.
+fn ui_dir() -> std::io::Result<PathBuf> {
+    let ui = std::env::var_os("TEAMWIRE_UI_DIR").map_or_else(
+        || PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../ui"),
+        PathBuf::from,
+    );
+    std::path::absolute(ui)
 }

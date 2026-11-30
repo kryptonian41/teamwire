@@ -165,3 +165,108 @@ fn a_stop_after_the_controller_is_killed_stops_the_dashboard_it_launched() {
     let stop = stop_while_starting(home, key);
     assert_stopped_for_good(home, &port, &stop);
 }
+
+#[test]
+fn stop_needs_no_ui_checkout_even_when_the_override_is_empty_or_missing() {
+    let home = TestHome::new().unwrap();
+    let home = home.path();
+    let _cleanup = StopOnDrop(home);
+    let port = free_port();
+    let start = teamwire(home, &["ui", "start", "--port", &port])
+        .env("TW_UI_ACTIONS", "0")
+        .output()
+        .unwrap();
+    assert!(start.status.success(), "{}", text(&start.stderr));
+
+    let missing = home.join("no-such-ui");
+    let stop = teamwire(home, &["ui", "stop"])
+        .env("TEAMWIRE_UI_DIR", "")
+        .output()
+        .unwrap();
+    assert!(stop.status.success(), "{}", text(&stop.stderr));
+    assert_eq!(text(&stop.stdout), "Dashboard stopped.");
+    assert!(!serving(&port));
+    let again = teamwire(home, &["ui", "stop"])
+        .env("TEAMWIRE_UI_DIR", &missing)
+        .output()
+        .unwrap();
+    assert_eq!(text(&again.stdout), "Dashboard is not running.");
+}
+
+/// A directory holding a `bun` that records each call and exits with
+/// `FAKE_BUN_EXIT`, for the parts the CLI decides by itself.
+fn fake_bun(dir: &Path) -> PathBuf {
+    use std::os::unix::fs::PermissionsExt as _;
+    let bin = dir.join("fake-bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    let script = bin.join("bun");
+    std::fs::write(
+        &script,
+        "#!/bin/sh\necho called >> \"$FAKE_BUN_LOG\"\necho \"fake controller says no\" >&2\nexit \"${FAKE_BUN_EXIT:-0}\"\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    bin
+}
+
+fn with_fake_bun(home: &Path, args: &[&str], exit: &str) -> Output {
+    let bin = fake_bun(home);
+    teamwire(home, args)
+        .env("PATH", bin)
+        .env("FAKE_BUN_LOG", home.join("bun.log"))
+        .env("FAKE_BUN_EXIT", exit)
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn a_member_is_refused_every_ui_action_before_anything_runs() {
+    for (args, var) in [
+        (&["ui", "start"][..], "TEAMWIRE_ROLE"),
+        (&["ui", "stop"][..], "TEAMWIRE_TEAM"),
+        (&["ui", "restart", "--port", "8181"][..], "TEAMWIRE_TOKEN"),
+        (&["ui", "start"][..], "TEAMWIRE_TOKEN_FILE"),
+    ] {
+        let home = TestHome::new().unwrap();
+        let home = home.path();
+        let bin = fake_bun(home);
+        // The token file counts only when it holds a token.
+        let token_file = home.join("member-token");
+        std::fs::write(&token_file, "tok\n").unwrap();
+        let value = if var == "TEAMWIRE_TOKEN_FILE" {
+            token_file.into_os_string()
+        } else {
+            "x".into()
+        };
+        let out = teamwire(home, args)
+            .env("PATH", bin)
+            .env("FAKE_BUN_LOG", home.join("bun.log"))
+            .env(var, value)
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(1), "{args:?} with {var}");
+        assert!(text(&out.stderr).contains("refused.identity"), "{args:?}");
+        assert!(
+            !home.join("bun.log").exists(),
+            "{args:?} ran the controller"
+        );
+        assert!(!home.join("ui.lock").exists(), "{args:?} took the lock");
+        assert!(
+            !home.join("ui-daemon").exists(),
+            "{args:?} made the daemon folder"
+        );
+    }
+}
+
+#[test]
+fn the_controller_exit_decides_between_refused_and_partial() {
+    for (exit, expected) in [("0", 0), ("1", 1), ("2", 2), ("3", 2)] {
+        let home = TestHome::new().unwrap();
+        let out = with_fake_bun(home.path(), &["ui", "restart"], exit);
+        assert_eq!(out.status.code(), Some(expected), "controller exit {exit}");
+        assert!(home.path().join("bun.log").exists());
+        if expected != 0 {
+            assert!(text(&out.stderr).contains("fake controller says no"));
+        }
+    }
+}
