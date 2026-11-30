@@ -195,3 +195,57 @@ Two `root_cause` entries were added from the same reading:
   entry from 2026-11-03, since each gives one model's advice. "Start with
   `gpt-6.2-astra` for most reasoning workloads. For lower cost, consider
   `gpt-6.1-terra`, or `gpt-6-luna` for the lowest cost and latency."
+
+## Contained features, cross-cutting work and mechanical edits
+
+### Terminal-Bench 4.1 leaderboard
+
+<https://www.tbench.ai/>. Two rows added, both run in Codex:
+
+| Model | Level | Score | Board's release date | Cost, as the board rounds it | Tokens |
+| --- | --- | --- | --- | --- | --- |
+| GPT-6.2 Astra | `max` | 62.1% ±2.3 | 2026-11-17 | $1.4k | 1.1B |
+| GPT-6.2 Sol | `max` | 61.5% ±2.8 | 2026-11-17 | $0.3k | 1.1B |
+
+Both rows sit between Sonnet 5.5 at `max` (63.94%, rank 3) and Gemini 4 Neon
+at `xhigh` (61.2%). So 6.2 Astra takes rank 4 and 6.2 Sol rank 5. Every
+existing Terminal-Bench 4.1 row in `contained_feature` from rank 4 down moved
+down two places, from Neon (4 to 6) to GPT-5.4 Mini (34 to 36). Only the
+`rank` field of those rows changed. Their claims are unchanged. The test that
+checks ranks run 1 to n without gaps needs this.
+
+The board measured only `max` for both models. The board has no `-pro` row.
+GPT-6.2 Sol is the cheapest row above 60% that the file keeps: $0.3k for the
+run, against $634.24 for GPT-6.1 Sol at 60.91% and $1.4k for 6.2 Astra.
+
+### OpenAI Codex models guide
+
+<https://learn.chatgpt.com/docs/models>. Undated, so the new entries carry
+2026-11-30. The page is about ChatGPT Work and Codex, not the API. It says
+"For GPT-6.2 Astra or GPT-6.2 Sol, start with the effort your client selects
+and adjust it based on the task", so `effort` is `client default`.
+
+| Class | Model, rank | Quote |
+| --- | --- | --- |
+| `cross_cutting` (group was empty) | 6.2 Astra, 1 | "For demanding work across code, apps, or research, choose GPT-6.2 Astra." |
+| `cross_cutting` | 6.2 Sol, 2 | "Choose GPT-6.2 Sol for everyday coding, writing, and work across several sources." |
+| `mechanical_edit` | 6.2 Sol, 2 (shared with 6.1 Sol) | "Use GPT-6.2 Sol for everyday tasks like editing code, drafting a report, or turning project notes into a plan." |
+
+6.2 Sol shares rank 2 in `mechanical_edit` with the 6.1 Sol entry from
+2026-11-03. Luna keeps rank 1, since the guide names Luna for "focused,
+high-volume tasks".
+
+### Boards with no GPT-6.2 row on 2026-11-30
+
+| Page | GPT rows it has |
+| --- | --- |
+| CursorBench 4.1, <https://cursor.com/cursorbench> | GPT-5.6 Sol only, already in the file |
+| SWE-Bench Pro V2, <https://labs.scale.com/leaderboard/swe_bench_pro_public_v2> | GPT-6 Astra, GPT-5.6 Terra and Sol, already in the file |
+| SWE Atlas Refactoring, <https://labs.scale.com/leaderboard/sweatlas-refactoring> | GPT-6 Astra and older, already in the file |
+| Artificial Analysis coding agents, <https://artificialanalysis.ai/agents/coding-agents> | The page text read on 2026-11-30 held no chart values. The file's GPT-6.2 rows from 2026-11-19 stay as they were. |
+
+So the only measured GPT-6.2 result for building code is Terminal-Bench 4.1
+at `max`, and the only measured result for reading code is SWE-Atlas-QnA-AA
+(already in the file from 2026-11-20). On SWE-Atlas-QnA-AA, GPT-6.2 Astra and
+Sol both rank below GPT-6.1 Sol and GPT-6 Astra at `max` (ranks 17 to 25
+against 12 and 13).
