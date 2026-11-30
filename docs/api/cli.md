@@ -13,7 +13,7 @@ keeps the commit it was first built at. `--json` prints machine-readable output 
 | --- | --- |
 | 0 | Success |
 | 1 | Refused by a rule; nothing changed |
-| 2 | Partial: launch started some members; reopen refused or failed on a session; verify found a member not clean; close stopped at a step; handoff failed after it began to close the old place; lead handoff failed at or after opening the new pane; install or uninstall made some changes and then failed; amend saved the change but could not rewrite the seat rules file |
+| 2 | Partial: launch started some members; reopen refused or failed on a session; verify found a member not clean; close stopped at a step; handoff failed after it began to close the old place; lead handoff failed at or after opening the new pane; install or uninstall made some changes and then failed; amend saved the change but could not rewrite the seat rules file; `facts check` ran a recheck that failed; `facts add` or `update --check-now` stored the write and its check was refused |
 | 3 | Usage error |
 | 4 | Not delivered: at least one recipient is `undelivered` |
 | 5 | Unconfirmed: at least one recipient is `unconfirmed`, none `undelivered`; or a resume by `--key` skipped a recipient that another command may still be delivering |
@@ -137,6 +137,36 @@ watch command to run. Exit 2 when any member did not start (including when none 
 When no member started, one more line follows `watch:`: `no member started;
 fix the cause and run teamwire launch --add --spec <spec>, or teamwire close
 <team>`. The team stays open.
+
+Launch appends one line about the fact sheet (ADR 0063) to each member's
+brief copy, `briefs/<role>.md`, and to `TASK.md`, after the brief text. The
+counts use what that member may read (`teamwire_core::fact::view`) and the
+status `current` at the member's base commit:
+
+| Case | Line |
+| --- | --- |
+| The member has `owns` | `Facts: <n> current facts and <m> decisions touch your files. Read them with the team_facts tool, paths <p1>, <p2>, before a design choice that depends on the code.` At most 5 owns patterns are named, then `and <k> more`. A fact touches the member's files when verify's `owns` matcher matches one of its anchor paths. Decisions count when they are in the member's repository, its team, or machine scope |
+| No `owns` | `Facts: <n> current facts and <m> decisions for this repository and machine. Read them with the team_facts tool before a design choice that depends on the code.` |
+| Both counts are 0 | `Facts: none recorded yet for your files. Record what you verify with the team_fact tool.` A member that records nothing (a quiet member or a closer) gets `Facts: none recorded yet that you may read.` |
+| `facts.db` cannot be read | `Facts: the fact store could not be read (<reason>).` Launch also prints `warning: member <role>: the fact store could not be read (<reason>)`, and goes on |
+
+The `member.creating` event's data gets `facts_seen: {"facts": n,
+"decisions": m}`, and so do `member.refused` and `member.failed`, which
+share that data. The key is left out when the fact store cannot be read.
+
+Launch, `--dry-run` and `teamwire afk start` also print the fact warnings on
+stderr, after validation, and never refuse for one. Each planned member
+reads the sheet at its base commit (`git rev-parse <base>` in its `repo`),
+or at the HEAD of its `cwd` when it has no `base`. `afk start` has no
+planned member, so it prints only the machine-scope proposals line and the
+unreadable-store line. Each fact is named once:
+
+| When | Line |
+| --- | --- |
+| A `suspect` or `contradicted` active fact has an anchor a planned member owns | `warning: fact <id> is <status> and touches <path>, which <role> owns: re-check it with teamwire facts check <id> --in <dir>, or retire it` |
+| Any other `suspect` or `contradicted` active fact in a member's repository or the team's sheet | `warning: fact <id> is <status> in <repo_root>: re-check it with teamwire facts check <id> --in <dir>, or retire it` |
+| Proposals wait in the members' repositories or machine scope | `warning: <n> proposed facts wait for a lead to accept or reject: teamwire facts list --status proposed` |
+| `facts.db` cannot be read | `warning: the fact store could not be read (<reason>)` |
 
 Launch and `--dry-run` also print the set warnings of LCH-34 on stderr, and
 never refuse for one. Each line is `warning: <code>: <text>`, for example
@@ -473,6 +503,23 @@ file that lost assert lines on net, `head-moved` when HEAD changed while the
 check ran, and `scope-changed` when `teamwire amend` changed the member's
 check or owns while verify ran (no waiver clears either). A started worktree member whose folder is gone
 is `FAIL`; a pane member with no check stays `SKIPPED`.
+`fact-stale:<id>:<path>` (ADR 0063) names a fact whose anchored file the
+member's diff changed. Verify opens `facts.db` read-only once per run. For
+each worktree member it takes each `active` or `proposed` fact of the
+member's repository, or of its team in that repository, with an anchor
+path the diff changed, and compares the file's blob at HEAD with the
+anchored blob. The anchored blob is the one the newest passing check saw,
+when that check ran at or after the newest revision, else the newest
+revision's. A different blob, a deleted file or a git error raises the flag,
+whoever wrote the fact. The flag's line ends with who clears it:
+`re-check with teamwire facts check <id>` when the fact has a `recheck`
+command, `update or retire <id>` when this member wrote the fact's first
+revision and it has no `recheck`, else `the lead updates, retires or waives
+<id>`. A passing check at HEAD, an update with new anchors at HEAD, or a
+retire clears it. When `facts.db` is missing or cannot be read, verify
+raises no `fact-stale` flag and prints one line before the summary:
+`fact-stale: not checked, the fact store does not exist yet`, or
+`fact-stale: not checked, the fact store could not be read (<reason>)`.
 The diff starts at the member's start commit, moved forward past a merge
 from its base branch (VER-2). A merge that fast-forwards moves nothing, so
 the merged commits count as the member's own and raise `outside-owns` and
@@ -482,7 +529,7 @@ It writes a verify record with the HEAD sha. Exit 0 only when every checked
 member is `PASS`; else 2. `--waive` records a waiver for one flag of one
 member at its current HEAD. A waiver for a flag that names one file
 (`test-deleted`, `config-changed`, `outside-owns`, `weakened`,
-`lint-removed`, `test-removed`, `asserts-removed`) also counts at a later
+`lint-removed`, `test-removed`, `asserts-removed`, `fact-stale`) also counts at a later
 HEAD while that file's content is the same as at the waived HEAD, compared
 by blob id (ADR 0045). Any change to the file ends it, a merge or rebase
 included, and so does a waived HEAD git no longer knows. Every other
@@ -686,6 +733,26 @@ preset closer, or close anyway if the user said so.` when no closer of the
 team has reported (a removed closer's report counts) and `n`, the number of
 implementers whose branch has a commit its base does not, is at least 1. The
 close still goes on, and the exit code does not change.
+A whole-team close, and its `--dry-run`, also print on stderr `warning: <n>
+fact proposals from this team are undecided: teamwire facts list --team
+<team> --status proposed` when entries of this team are still `proposed`.
+The proposals stay `proposed` after the close, and the close still goes on.
+Two steps of the fixed order belong to the fact sheet (ADR 0063).
+`export_facts` runs right after the lock and any `expect` or `abandon` step,
+before `archive`. It writes `$TEAMWIRE_HOME/teams/<team>/facts.json` with
+`Platform::write_atomic`: every entry of this team, of any scope, with its
+revisions and checks, as `{"entries": [...], "errors": [...]}`, so the
+archive holds it. With no `facts.db` it writes no entry and creates no
+store. `retire_team_facts` is the first step after `finish`, and the first
+step of a close that resumes a closed team. It retires each `active` `team`
+entry of this team with the reason `team closed`. Running it again changes
+nothing, and it never creates `facts.db`. When the fact store cannot be read
+or written, either step records `ok` with a detail that starts `skipped: `
+and the reason, and the close goes on. The dry run names both steps: what
+`export_facts` would write, and the entries `retire_team_facts` would
+retire. A write that read the team as `open` just before the lock can be
+stored after the export. That entry is missing from `facts.json`, stays in
+`facts.db`, and `retire_team_facts` retires it when it is a `team` entry.
 A whole-team close checks outcomes (CLS-10, ADR 0059), in the plan, in
 `--dry-run`, and again under the close lock before the archive. `--expect
 ROLE:GEN:STATUS`, repeatable, refuses unless ROLE is a live member in
@@ -1350,6 +1417,14 @@ reason for an invalid status. For a harness without a turn-end hook, the
 first call with report gaps prints the gaps and stores nothing (exit 1); the
 second call stores the completion.
 
+The result file, `outbox/<role>.md`, gets a section `## Facts written` after
+`## Summary`. It lists `- <id> <kind> <scope> <state>: <text>` for each fact
+revision this member wrote in the completion's generation, with the text
+cut to 80 characters. The section is left out when there is none, or when
+there is no `facts.db`. When `facts.db` cannot be read, the section holds one
+line, `(the fact store could not be read: <reason>)`. The result file is
+written whatever the fact store does.
+
 ### `teamwire inbox [--all] [--json]`
 
 Prints unread messages, full text, oldest first, and marks them read. After
@@ -1442,6 +1517,130 @@ cannot be read is named on stderr and listed in `errors`; the rest still
 prints. Exit 0 when anything printed (or nothing matched and nothing failed),
 1 when only errors came back.
 
+## Fact sheet commands
+
+`teamwire facts` reads and writes the fact sheet (ADR 0063): graded facts
+and dated decisions in one store for every team, `$TEAMWIRE_HOME/facts/facts.db`.
+The first write creates it. A read never creates it, and opens every store
+read-only (WAT-11). Both the user and members run these commands. A process
+with no member identity is the user (`shell`). A process with any member
+variable set proves itself with its token as `teamwire send` does, and never
+falls back to the user. A wrong or missing token is `refused.identity`,
+exit 1. Rules, codes and statuses are those of `team_facts` and `team_fact`
+in `docs/api/mcp.md`. A refusal prints its code and exits 1. A store error
+exits 6.
+
+The reader's repository is `--repo PATH`, else the current directory's. For
+a member it is the repository of its `cwd`. Status is worked out at the
+reader's commit: `--at REV`, resolved in that repository, else its HEAD.
+
+### `teamwire facts list [--scope S] [--kind K] [--repo PATH] [--team T] [--ref REF] [--grep TEXT] [--grade G] [--status S]... [--path P]... [--at REV] [--all] [--json]`
+
+Prints the `current` entries the caller may see in the reader's repository,
+machine scope and the caller's team, newest first, at most 30. `--all`
+lifts the cap. `--status`, repeatable, replaces `current`. `--team T` keeps
+every entry of team T, of any scope, in place of that set; a closed team is
+read from its newest archive. `--path P`, repeatable, keeps facts with an
+anchor at or under P. `--ref` matches as `teamwire decisions --ref` does.
+`--grep` matches the text, ignoring case. Each line is `f001 fact
+repository current reported: <text>`, then `[changed: <paths>]` for a
+`suspect` fact and `(<reason>)` when there is one. `--json` prints
+`{"entries": [...], "errors": [...]}`, the same as `team_facts`. An error
+reading one repository is a `warning:` line on stderr, and the rest still
+prints. A `facts.db` that exists and cannot be read at all exits 6.
+
+### `teamwire facts show <id> [--history] [--json]`
+
+Prints one entry by display id (`f001`) or ULID, whatever its status: its
+line, state, team, repository, reason, replacement, purge, then its newest
+revision with evidence, anchors and recheck, and its newest check.
+`--history` prints every revision and every check. An id that does not
+exist, or that the caller may not see, is `not_found.fact`, exit 1. A
+`facts.db` that cannot be read exits 6.
+
+### `teamwire facts add --kind fact|decision --scope team|repository|machine --text T [evidence flags] [--anchor PATH]... [--recheck CMD] [--check-now --in DIR] [--team T] [--repo PATH] [--propose] [--key KEY] [--json]`
+
+Records an entry. The evidence flags:
+
+| For | Flags |
+| --- | --- |
+| `--grade observed` | `--command CMD`, `--exit-code N`, `--commit SHA`, `--output TEXT` |
+| `--grade read` | `--commit SHA`, `--cite PATH:LINE` (repeatable) |
+| `--grade reported` | `--source TEXT` |
+| `--kind decision` | `--decided-by user|lead`, `--decided-on YYYY-MM-DD` |
+
+The text, `--command`, `--source` and `--recheck` are each at most 300
+characters, or the add is refused (`invalid.fact_text`,
+`invalid.fact_evidence`). `--output` keeps its last 400 characters.
+`--anchor PATH`, repeatable, names a file the fact depends on, at the
+writer's HEAD. `--recheck CMD` is one shell line that exits 0 while the
+fact holds. `--team T` names the team the entry belongs to; a `team` entry
+needs one. `--repo PATH` names the repository whose sheet the entry joins.
+`--propose` (the user only) stores the entry `proposed`. `--key KEY` (at
+most 64 characters, no white space) makes the add idempotent: a second add
+with the same key by the same author writes nothing and prints
+`<id> already holds this key; nothing was written`. `--check-now --in DIR`
+stores the entry, then runs its recheck as `facts check` does. A failing
+check keeps the entry, which then shows `contradicted`, prints the check
+line, and exits 0. A check that is refused prints a warning and exits 2,
+because the entry was stored.
+
+Prints `added f001 active [<ulid>]`. `--json` prints `{"display_id",
+"ulid", "state", "duplicate_of_key", "revision"}`, with the check's report
+under `check` when `--check-now` ran. A member writes facts only, in its
+own `cwd` and for its own team: `--repo`, or a `--team` naming another
+team, is `invalid.argument`. A member's `team` fact is stored `active`, and
+its `repository` or `machine` fact `proposed`. A quiet member and a closer
+write nothing (`refused.fact_quiet`).
+
+### `teamwire facts update <id> [--text T] [evidence flags] [--anchor PATH]... [--recheck CMD] [--check-now --in DIR] [--json]`
+
+Writes a new revision with every field. A field left out is kept from the
+newest revision, the extra anchors are read again at the writer's HEAD, and
+the citations are checked again at their commit. Evidence flags replace the
+evidence. A member updates only an entry whose first revision it wrote in
+its own team (`refused.fact_owner`). Prints `revised f001 to revision 2
+[<ulid>]`.
+
+### `teamwire facts retire <id> --reason R [--replaced-by ID] [--json]`, `accept <id> [--json]`, `reject <id> --reason R [--json]`, `purge <id> --reason R [--json]`
+
+`retire` moves an `active` or `proposed` entry to `retired`, with the reason
+and an optional replacement. `accept` moves `proposed` to `active`. `reject`
+moves `proposed` to `rejected`, with the reason. Only the user and the lead
+accept and reject. `purge`, the user's alone, empties the text, evidence and
+recheck of every revision and the output of every check, sets `purged`, and
+keeps who purged it, when and why. No event row copies an entry's text, so
+no copy of a secret is left in `facts.db`. Each prints `<verb> f001
+[<ulid>]`.
+
+### `teamwire facts check (<id> | --team T | --repo PATH) (--in DIR | --pinned-in DIR) [--timeout S] [--json]`
+
+Runs the `recheck` of each selected `active` or `proposed` fact the caller
+may see, with `sh -c` in DIR, each bounded by `--timeout` (default 120 s,
+at most 600). Each run stores the exit code, the HEAD of DIR, the anchors'
+blobs at that HEAD (when DIR is a checkout of the fact's repository) and
+the last 400 characters of output. A fact with no `recheck`: a single `<id>`
+is refused with `<id> has no recheck command`; with `--team` or `--repo` it
+prints `<id> skipped: no recheck command` and stores nothing. Each other
+line is `f001 passed at <commit> in <n> s` or `f002 failed with exit <code>
+at <commit> in <n> s: <output>`. Exit 0 when every check that ran passed, 2
+when any failed, 1 on a refusal.
+
+`--pinned-in DIR` asks that DIR is a git checkout with a detached HEAD, not
+inside any member's worktree. DIR holds a fact's repository when DIR's own
+repository key is the fact's, or when DIR's `origin` remote is a local path,
+plain or `file:///`, whose repository key is the fact's. That second rule
+covers the closer's clone: verify's pin wants a clone made with `git clone`,
+which has its own git folder and so its own key. A network URL (`https://`,
+`ssh://`, `git@host:path`) never matches. A fact of another repository is
+refused for a single id and skipped for `--team` or `--repo`. It does not compare with
+verify records, because one run covers many members. A member may leave out
+`--in` and runs in its own `cwd`; it may not name another directory. A
+closer re-checks with `--pinned-in` only. The user names `--in` or
+`--pinned-in`. An entry whose newest check passed at or after its newest
+revision shows the grade `checked`. A passing check in a member's checkout
+at its HEAD clears that member's `fact-stale` flag for the fact.
+
 ## Harness and server entry points
 
 These are started by a harness, not typed by people. When a member hook gives
@@ -1458,13 +1657,13 @@ and still exits 0.
 | `teamwire hook claude-stop` | a member's per-run Stop hook | Route A of ADR 0007: hold once for report gaps or unread messages, else write the result and deliver it. Reads the hook input on stdin. Always exits 0. |
 | `teamwire hook claude-post-tool` | a member's per-run PostToolUse hook | Returns a reminder of unread message ids as `additionalContext`, once per id. When the member's context fill has reached its handoff point, it adds one note per generation (key `handoff-note:<role>:<generation>`) that names `teamwire handoff --guide` and `reports/<role>.handoff.md`, after the reminder. A `handed_off` message whose whole body fit in the typed line is not unread. Always exits 0. |
 | `teamwire hook claude-lead-stop` | the lead's Stop hook, from the teamwire plugin (ADR 0018) | Holds the lead's stop once when the session leads an open team with a started member that has no completion for its current generation and no live watch lease, with one line per team naming `teamwire watch <team>`. When the session leads an open AFK team and nothing will wake the lead (no open team this session leads has a working member and a live watch lease), it holds once more with `[teamwire:<team>] AFK run: nobody will answer you. If you were about to ask the user, decide it yourself, add it to <team dir>/afk/decisions.md, and carry on. If the work is finished, add the reporter, then run `teamwire close <team>` once <team dir>/afk/REPORT.md exists. If a command you started will wake you, stop again.` (`<team dir>` is the absolute `$TEAMWIRE_HOME/teams/<team>`). For an AFK team that has never had a member, the part after `carry on.` reads `The team has no members yet: add the ones the task needs, or, if the run is over, run `teamwire close <team>`, which needs no report for a team that never had a member.`, because close accepts such a team without a report. Past the budget that note is `[teamwire:<team>] budget spent at <RFC 3339 ms Z>: start no new implementer. Finish what is running, add the reporter if it has not run, then run `teamwire close <team>` once <team dir>/afk/REPORT.md has every heading. If a command you started will wake you, stop again.` When the no-watch note also applies, both come back in one reply, joined by a newline. It also holds for the undelivered note of `lead-tool`, one line per item never typed into the lead's pane, after the other notes. Returns nothing in a member session (any non-empty `TEAMWIRE_TEAM`, `TEAMWIRE_ROLE` or token), for a subagent, on a continued stop, or on any error. Opens stores read-only and writes nothing; every store read, the lead harness's included, happens inside a bound of about 5 s. Always exits 0. |
-| `teamwire --home H mcp [--team T --role R [--token K] \| --lead]` | the harness, from `mcp.json` | The stdio MCP server (`docs/api/mcp.md`). A member's token comes from `TEAMWIRE_TOKEN` when `--token` is absent (ADR 0011). |
+| `teamwire --home H mcp [--team T --role R [--token K] \| --lead \| --facts]` | the harness, from `mcp.json` | The stdio MCP server (`docs/api/mcp.md`). A member's token comes from `TEAMWIRE_TOKEN` when `--token` is absent (ADR 0011). `--facts` serves only `team_facts` and `team_fact`, for the user, with no team, and refuses every call with `refused.identity` when a member variable is set. The user registers it by hand, as `examples/mcp/facts.json` shows; teamwire registers it nowhere. |
 
 ## Maintenance
 
 | Command | Does |
 | --- | --- |
-| `teamwire doctor [--base REF]` | Read-only checks: `quick_check` on each team database, schema versions (a team at an older schema passes, with a note that the next write migrates it), free disk (a failure below 200 MB, the same floor as launch), network filesystem, stale close locks (a lock is stale when its pid is gone or now belongs to a process that started at another time) and watch leases (stale when the pid is gone, or alive with a heartbeat over 600 s old), herdr's session hook present, `.worktrees/` ignored in the current repo, harness and host binaries on `PATH`, `claude --version` and `claude --help` (a warning when the help lacks any of `--session-id`, `--resume`, `--permission-mode`, `--append-system-prompt-file`, `--settings`, `--mcp-config`, `--model`, `--effort`), the host's version (`herdr --version` or `tmux -V`; a probe that fails or takes over 5 s is a warning), a warning naming, never showing, any of `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, `CLAUDE_CODE_USE_BEDROCK` or `CLAUDE_CODE_USE_VERTEX` that is set (each overrides the stored login for every member), a warning per open team with a member that another teamwire build started, a per-team check `team <team> counters` that fails when a message counter is below the largest id in use or its counter row is missing (`counter <name> is missing but <n> is in use`), and prints the SQL statement that repairs it (doctor never runs the repair), the teamwire plugin installed at user scope, enabled, and with the files Claude Code loads matching this binary (not compared when this binary is a build under `target/`), a failure for a leftover ADR 0012 skill or MCP entry (`old lead setup`), and a warning for a local- or project-scope `teamwire` entry in the current directory, which Claude Code starts as a second server beside the plugin's. A plugin whose files match what this binary renders for the home it was installed for, but whose home differs from this run's, is a warning and gives no `teamwire install` advice: `warn teamwire plugin: installed for state directory <A>; this run uses <B>` (`<A>` reads `~/.teamwire (the default)` for a plugin installed for the default directory). Any other difference stays a failure. Doctor also prints a host line, for herdr and tmux, with the reason for the pick: `ok   host: herdr (HERDR_ENV is 1)`, `host: tmux (TMUX is set)`, `host: tmux (both HERDR_ENV and TMUX are set; the nearest parent is tmux)` or `host: herdr (both HERDR_ENV and TMUX are set; no parent is tmux or herdr, so herdr first)`. With no host the old line stays. Exit 0 when all pass, 2 otherwise. When `pi` is on PATH, doctor also lists a `pi on PATH` line with its version, and checks the pi lead package (`pi lead package`): not listed in pi's `settings.json` is ok and names `teamwire install --harness pi`, files at `$TEAMWIRE_HOME/pi-package/` that are not this binary's (not compared for a build under `target/`) are a warning. `--base REF` (default `HEAD`) names the commit members start from; it changes only the spec-kit lines. Inside a git repository (the nearest folder at or above the current one that holds `.git`) whose root holds `.specify/` on disk, or whose `--base` commit holds it, doctor also prints nine spec-kit lines after `.worktrees ignored`. Each is `ok` or a warning, never a failure. Each names the ref and its short commit id as `in <ref> (<sha7>)`, and each warning names the file and one action, ending `then commit on <ref>` where a commit is needed. A worktree is cut from a commit, so the lines read files from that commit (`git rev-parse`, `git ls-tree`, `git show`), never from git's index or the disk, except where a line below says so. The lines: `spec-kit version` (the `version` in the committed `.specify/integration.json`; ok on the 1.3 line, naming the tested release 1.3.3.dev0, spec-kit commit c438494; a warning outside it, with the action to run `specify integration upgrade <key>` with spec-kit 1.3 installed), `spec-kit committed` (compares the disk with the commit, by design: each file of `.specify/` and each `speckit-` entry of `.claude/skills/` and `.pi/prompts/` that is on disk but not in the commit, named as changed, new, untracked, or git-ignored with the rule and its file; the feature pointer and what spec-kit's own `.specify/.gitignore` ignores are left out; the action removes each ignore rule and names the exact `git add`, with the edited ignore file; when `<ref>` is not the checked-out branch, it ends `run git switch <ref> and commit there, or commit here and merge this branch into <ref>`), `spec-kit constitution` (the committed constitution holds no template placeholder such as `[PROJECT_NAME]`; the line says when the copy on disk differs), `spec-kit integrations` (lists the committed `integration.json`'s `installed_integrations` and its older `default_integration` and `integration` keys, and warns for each one whose command folder has no `speckit-` entry in the commit: `claude` `.claude/skills/speckit-*`, `pi` `.pi/prompts/speckit.*.md`; a folder on disk but not committed points at `spec-kit committed`; a broken file gets `delete it, run specify integration install <key> for each integration members use`), `spec-kit git extension` (a warning when the committed `.specify/extensions.yml` lists `git` under `installed:`, as an id or a mapping with an `id`, in any YAML form `PyYAML` reads that doctor's reader knows; action `specify extension remove git`), `spec-kit hooks` (a warning for each hook in the committed `extensions.yml` with `optional: false`, not `enabled: false` and no `condition`, of an extension other than `git`, since every spec-kit command file says the agent MUST run it; it names the extension, command and event, and the action is to read what it runs, then `specify extension remove <id>` or set `optional: true`), `spec-kit events` (a warning only for hooks spec-kit really wrote in the commit: a `.claude/settings.json` hook tagged `"__speckit_event__": true`, `.specify/events.py`; a manifest that declares `events:` while spec-kit wrote no hook is ok, with a note; the action names `specify extension remove <id>`, `specify extension disable <id>` or `specify integration upgrade <key> --force --integration-options="--events false"`), `spec-kit feature pointer` (asks `git check-ignore --no-index` on the working tree whether `.specify/feature.json` is ignored; a pointer tracked in the commit gets `git rm --cached .specify/feature.json`) and `spec-kit workflows` (always ok; lists the workflow ids in the committed `.specify/workflows/workflow-registry.json` and says teamwire starts none of them). A `--base` that git cannot resolve, or a git that refuses the repository, gives one `spec-kit base` warning that quotes git's first stderr line, and no other spec-kit line. Any other git error is quoted as git said it; "not in" the commit is said only when `ls-tree` does not list the path. An `extensions.yml` the reader cannot read (an anchor, a tag, an unclosed list) is a warning that says to check the file by hand, never ok. No spec-kit line is a `FAIL`, so none of them refuses `teamwire afk start`, which runs these checks with `HEAD`. AFK with spec-kit runs only from a `spec.md`, `plan.md` and `tasks.md` the user already reviewed. Doctor reads these files and asks git; it never runs `specify`. Outside such a repository it prints none of these lines. |
+| `teamwire doctor [--base REF]` | Read-only checks: `quick_check` on each team database, schema versions (a team at an older schema passes, with a note that the next write migrates it), free disk (a failure below 200 MB, the same floor as launch), network filesystem, stale close locks (a lock is stale when its pid is gone or now belongs to a process that started at another time) and watch leases (stale when the pid is gone, or alive with a heartbeat over 600 s old), herdr's session hook present, `.worktrees/` ignored in the current repo, harness and host binaries on `PATH`, `claude --version` and `claude --help` (a warning when the help lacks any of `--session-id`, `--resume`, `--permission-mode`, `--append-system-prompt-file`, `--settings`, `--mcp-config`, `--model`, `--effort`), the host's version (`herdr --version` or `tmux -V`; a probe that fails or takes over 5 s is a warning), a warning naming, never showing, any of `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, `CLAUDE_CODE_USE_BEDROCK` or `CLAUDE_CODE_USE_VERTEX` that is set (each overrides the stored login for every member), a warning per open team with a member that another teamwire build started, a `facts store` line for `$TEAMWIRE_HOME/facts/facts.db` (`ok, schema version <n>`, `ok (not created yet)` when the file is missing, or a failure when `quick_check` finds a problem, the file cannot be opened, or its version is newer than this binary), a per-team check `team <team> counters` that fails when a message counter is below the largest id in use or its counter row is missing (`counter <name> is missing but <n> is in use`), and prints the SQL statement that repairs it (doctor never runs the repair), the teamwire plugin installed at user scope, enabled, and with the files Claude Code loads matching this binary (not compared when this binary is a build under `target/`), a failure for a leftover ADR 0012 skill or MCP entry (`old lead setup`), and a warning for a local- or project-scope `teamwire` entry in the current directory, which Claude Code starts as a second server beside the plugin's. A plugin whose files match what this binary renders for the home it was installed for, but whose home differs from this run's, is a warning and gives no `teamwire install` advice: `warn teamwire plugin: installed for state directory <A>; this run uses <B>` (`<A>` reads `~/.teamwire (the default)` for a plugin installed for the default directory). Any other difference stays a failure. Doctor also prints a host line, for herdr and tmux, with the reason for the pick: `ok   host: herdr (HERDR_ENV is 1)`, `host: tmux (TMUX is set)`, `host: tmux (both HERDR_ENV and TMUX are set; the nearest parent is tmux)` or `host: herdr (both HERDR_ENV and TMUX are set; no parent is tmux or herdr, so herdr first)`. With no host the old line stays. Exit 0 when all pass, 2 otherwise. When `pi` is on PATH, doctor also lists a `pi on PATH` line with its version, and checks the pi lead package (`pi lead package`): not listed in pi's `settings.json` is ok and names `teamwire install --harness pi`, files at `$TEAMWIRE_HOME/pi-package/` that are not this binary's (not compared for a build under `target/`) are a warning. `--base REF` (default `HEAD`) names the commit members start from; it changes only the spec-kit lines. Inside a git repository (the nearest folder at or above the current one that holds `.git`) whose root holds `.specify/` on disk, or whose `--base` commit holds it, doctor also prints nine spec-kit lines after `.worktrees ignored`. Each is `ok` or a warning, never a failure. Each names the ref and its short commit id as `in <ref> (<sha7>)`, and each warning names the file and one action, ending `then commit on <ref>` where a commit is needed. A worktree is cut from a commit, so the lines read files from that commit (`git rev-parse`, `git ls-tree`, `git show`), never from git's index or the disk, except where a line below says so. The lines: `spec-kit version` (the `version` in the committed `.specify/integration.json`; ok on the 1.3 line, naming the tested release 1.3.3.dev0, spec-kit commit c438494; a warning outside it, with the action to run `specify integration upgrade <key>` with spec-kit 1.3 installed), `spec-kit committed` (compares the disk with the commit, by design: each file of `.specify/` and each `speckit-` entry of `.claude/skills/` and `.pi/prompts/` that is on disk but not in the commit, named as changed, new, untracked, or git-ignored with the rule and its file; the feature pointer and what spec-kit's own `.specify/.gitignore` ignores are left out; the action removes each ignore rule and names the exact `git add`, with the edited ignore file; when `<ref>` is not the checked-out branch, it ends `run git switch <ref> and commit there, or commit here and merge this branch into <ref>`), `spec-kit constitution` (the committed constitution holds no template placeholder such as `[PROJECT_NAME]`; the line says when the copy on disk differs), `spec-kit integrations` (lists the committed `integration.json`'s `installed_integrations` and its older `default_integration` and `integration` keys, and warns for each one whose command folder has no `speckit-` entry in the commit: `claude` `.claude/skills/speckit-*`, `pi` `.pi/prompts/speckit.*.md`; a folder on disk but not committed points at `spec-kit committed`; a broken file gets `delete it, run specify integration install <key> for each integration members use`), `spec-kit git extension` (a warning when the committed `.specify/extensions.yml` lists `git` under `installed:`, as an id or a mapping with an `id`, in any YAML form `PyYAML` reads that doctor's reader knows; action `specify extension remove git`), `spec-kit hooks` (a warning for each hook in the committed `extensions.yml` with `optional: false`, not `enabled: false` and no `condition`, of an extension other than `git`, since every spec-kit command file says the agent MUST run it; it names the extension, command and event, and the action is to read what it runs, then `specify extension remove <id>` or set `optional: true`), `spec-kit events` (a warning only for hooks spec-kit really wrote in the commit: a `.claude/settings.json` hook tagged `"__speckit_event__": true`, `.specify/events.py`; a manifest that declares `events:` while spec-kit wrote no hook is ok, with a note; the action names `specify extension remove <id>`, `specify extension disable <id>` or `specify integration upgrade <key> --force --integration-options="--events false"`), `spec-kit feature pointer` (asks `git check-ignore --no-index` on the working tree whether `.specify/feature.json` is ignored; a pointer tracked in the commit gets `git rm --cached .specify/feature.json`) and `spec-kit workflows` (always ok; lists the workflow ids in the committed `.specify/workflows/workflow-registry.json` and says teamwire starts none of them). A `--base` that git cannot resolve, or a git that refuses the repository, gives one `spec-kit base` warning that quotes git's first stderr line, and no other spec-kit line. Any other git error is quoted as git said it; "not in" the commit is said only when `ls-tree` does not list the path. An `extensions.yml` the reader cannot read (an anchor, a tag, an unclosed list) is a warning that says to check the file by hand, never ok. No spec-kit line is a `FAIL`, so none of them refuses `teamwire afk start`, which runs these checks with `HEAD`. AFK with spec-kit runs only from a `spec.md`, `plan.md` and `tasks.md` the user already reviewed. Doctor reads these files and asks git; it never runs `specify`. Outside such a repository it prints none of these lines. |
 | `teamwire install [--dry-run] [--force] [--harness ID[,ID]]` | Installs the teamwire plugin `teamwire@teamwire` (ADR 0018): writes a local marketplace to `$TEAMWIRE_HOME/claude-plugin/` holding the skills (`skills/teamwire/SKILL.md`, `skills/teamwire/reference.md` and `skills/afk/SKILL.md`, which Claude Code lists as `/teamwire:afk`), the lead's MCP server `<this binary> [--home DIR] mcp --lead` the lead's Stop hook `<this binary> [--home DIR] hook claude-lead-stop`, and the lead's tool hook `<this binary> [--home DIR] hook lead-tool --harness claude-code` on `PostToolUse` for every tool call (ADR 0035, ADR 0043), then registers it at user scope through `claude plugin marketplace add|update` and `claude plugin install|update|enable`. The plugin's version is a hash of its files, all three skill files included, so a new binary or skill is a new version. Then removes an ADR 0012 setup: the stamped skill under `<claude dir>/skills/teamwire/` and the user MCP entry `teamwire` (through `claude mcp remove`). Skips what is already current. Refuses, before any change, a skill edited by hand, an MCP entry named `teamwire` that is not the lead's server, a marketplace named `teamwire` from another source, a binary inside a `target/` directory, and a `claude` whose `plugin` command does not run; `--force` passes the first four. A foreign MCP entry is described with secret flag values (`--token X`, `--token=X`) hidden and URLs printed without user info or query. Exit 0 when done or when nothing needed a change, 1 when refused or when a change failed before anything was changed, 2 when a change failed after another was made (the message lists what was done; run it again). `--harness` names the harnesses to install for (`claude-code`, `pi`). A name that is not on PATH is refused with exit 1, and an unknown name is a usage error, exit 3. Without it, a terminal gets a numbered selector of the harnesses found on PATH, all selected by default, and a script without a terminal gets `claude-code`. For pi, install writes the lead package to `$TEAMWIRE_HOME/pi-package/` (the lead extension, which registers `mcp --lead`, runs `hook lead-stop --harness pi`, `hook lead-tool --harness pi` and the `teamwire_watch` tool; the skill with its pi part; `reference.md`) and lists it with `pi install <dir>`, run with `PI_OFFLINE=1`, only when pi's `settings.json` does not list it yet (ADR 0030). pi loads the folder in place, so changed files need no second `pi install`; install prints that open pi sessions see the change after a restart. |
 | `teamwire uninstall [--dry-run] [--force]` | Runs `claude plugin uninstall` and `claude plugin marketplace remove`, deletes `$TEAMWIRE_HOME/claude-plugin/` (the whole plugin directory, all three skill files), and removes an ADR 0012 skill and MCP entry with the same refusals as `install`; `--force` removes an edited skill, a foreign entry, or a marketplace named `teamwire` from another source anyway. A binary under `target/` may uninstall. Exit codes as for `install`. `claude plugin uninstall` leaves the plugin's cache folder on disk, which is Claude Code's behaviour: Claude Code keeps it at `<claude dir>/plugins/cache/teamwire/teamwire/<version>/`, one folder per installed version. `uninstall` does not delete it. When `pi` is on PATH, it also runs `pi remove <dir>` for a listed lead package and deletes `$TEAMWIRE_HOME/pi-package/`. |
 | `teamwire export <team> [--out FILE]` | Every record as JSON lines with CloudEvents-style names (STO-14). A member record carries `quiet`, whether the member is quiet in effect, and `set`, its set label or `null`. From a member session the lead's session id is left out: `team.lead_session` and the `old_session` and `new_session` of every `team.lead_adopted` event are null. |
