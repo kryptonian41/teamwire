@@ -159,7 +159,7 @@ reconciler with no label.
 | `set_family_unknown` | A reader names no model, or its family is `unknown`. | `set <label>: cannot tell the family of <role> (<model or "no model">); check it by eye` |
 | `set_mixed_kinds` | Two readers of one set differ in kind. | `set <label>: <role> is a <kind> and <role> is a <kind>; the readers of a set share one kind` |
 | `set_reader_not_quiet` | A reader is not quiet. | `set <label>: <role> may send messages; give it "quiet": true so the readers stay independent` |
-| `set_briefs_differ` | Two readers of one set, both in the spec file, have different brief text (`task_file` content or `task`). Launch stores no brief text, so a reader added by a later `--add` is never compared with a stored reader. | `set <label>: <role> and <role> have different briefs; the readers of a set get the same brief` |
+| `set_briefs_differ` | Two readers of one set, both in the spec file, have different brief text (`task_file` content or `task`). The rule compares planned members only, and never reads the stored brief of an earlier reader (`teams/<team>/briefs/<role>.md`), so a reader added by a later `--add` is never compared with a stored reader. | `set <label>: <role> and <role> have different briefs; the readers of a set get the same brief` |
 | `set_reconciler_alone` | A `reconciler` has no set label, or a label that no reader carries. | `<role> is a reconciler with no set to read` |
 | `set_reconciler_early` | A `reconciler` is launched while a reader of its set is in the same spec file, or is in the team with no completion of its current generation. One line per such reader. | `<role> reconciles set <label>, but <role> has not reported; add the reconciler after every reader has reported` |
 

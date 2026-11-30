@@ -158,8 +158,9 @@ fn the_skill_describes_set_and_quiet() {
 }
 
 /// The closing section and the reference show the money line, with a
-/// made-up role and the model as `<vendor>/<model>`, since no file under
-/// `examples/` names a real model.
+/// made-up role and the model as `<vendor>/<model>`, and say that the
+/// `model` label is pi's string unchanged, picked as pi picks it, with
+/// examples only.
 #[test]
 fn the_skill_and_the_reference_show_the_money_line() {
     let line = "teamwire.member.cost{team=myteam,role=revb,kind=reviewer,\
@@ -170,23 +171,110 @@ fn the_skill_and_the_reference_show_the_money_line() {
     assert!(closing.contains(line), "{closing}");
     assert!(flat(closing).contains("read a missing line as not recorded, never as zero"));
     assert!(reference.contains(line));
-    // The two placeholders stand for two different strings, and each one
-    // says which.
-    assert!(flat(closing).contains(
-        "The `model` label is the model as pi's session file records it, `<vendor>/<model>`, \
-         without the `openrouter/` that the spec's id starts with."
-    ));
+    // The `model` label is pi's string unchanged. For a reply it is the
+    // `responseModel` when that is a string, else the `model`, as pi keys
+    // its own totals. Its shape does not tell the provider: the Amazon
+    // Bedrock provider records `us.anthropic.claude-opus-5-5`, and an
+    // OpenRouter reply to the alias `~openai/gpt-astra-latest` records
+    // `openai/gpt-6.2-astra`. So the docs give shapes as examples only, and
+    // the lead finds money by the role. The pi reader counts every line pi
+    // counts toward its session totals, and puts the work of tools and
+    // summaries under the fixed key `summaries`. OpenRouter's `auto` router
+    // is gone as an example, because pi records the model that answered it
+    // as the reply's `responseModel`.
+    for phrase in [
+        "The `model` label is the model string exactly as pi's session file records it, \
+         unchanged.",
+        "The `<vendor>/<model>` in the line above is only an example of that string.",
+        "An assistant message counts under its `responseModel` when that is a string, and \
+         under its `model` otherwise.",
+        "The `responseModel` is the model that answered, such as `openai/gpt-6.2-astra` for a \
+         reply that asked for the alias `~openai/gpt-astra-latest`.",
+        "Another example is `us.anthropic.claude-opus-5-5` from the Amazon Bedrock provider.",
+        "Find a member's money by its `role` label, not by a `model` label you guessed.",
+        "A pi member's money and tokens include every line that pi counts toward its own \
+         session totals.",
+        "Those lines are pi's replies, pi's `usage` lines such as cache warming, and the model \
+         work of tools and summaries.",
+        "Money and tokens from a tool result or a summary appear under `model=summaries`, \
+         because pi records no model for that work.",
+    ] {
+        assert!(
+            flat(closing).contains(phrase),
+            "the closing section lacks: {phrase}"
+        );
+    }
+    let reference_flat = flat(&reference);
+    for phrase in [
+        "its `model` is the model string exactly as pi's session file records it, unchanged, \
+         such as `us.anthropic.claude-opus-5-5` from the Amazon Bedrock provider or \
+         `openai/gpt-6.2-astra` from OpenRouter.",
+        "An assistant message counts under its `responseModel` when that is a string, and \
+         under its `model` otherwise.",
+        "The `responseModel` is the model that answered, such as `openai/gpt-6.2-astra` for a \
+         reply that asked for the alias `~openai/gpt-astra-latest`.",
+        "Find a member's money by its `role` label, not by a guessed `model` label.",
+        "A pi member's money and tokens include pi's `usage` lines, such as cache warming.",
+        "Money and tokens from a tool result or a summary appear under `model=summaries`, \
+         because pi records no model for that work.",
+    ] {
+        assert!(
+            reference_flat.contains(phrase),
+            "the reference lacks: {phrase}"
+        );
+    }
+    for (place, text) in [("SKILL.md", flat(&skill)), ("reference.md", reference_flat)] {
+        for gone in [
+            "A direct provider records a bare name",
+            "a bare name such as `gpt-5` for a direct provider",
+            "For an OpenRouter model that string is",
+            "`<vendor>/<model>` for an OpenRouter model",
+            "`auto` from OpenRouter",
+            "`openai/gpt-oss-120b` from the direct Groq provider",
+        ] {
+            assert!(
+                !text.contains(gone),
+                "{place} still ties the label to a provider: {gone}"
+            );
+        }
+    }
     assert!(flat(&skill).contains(
         "A pi id is the whole id that `teamwire models --harness pi` prints, with its provider \
          first, such as `openrouter/<vendor>/<model>`."
     ));
-    for text in [&skill, &reference] {
+    // The old placeholder `<provider>` meant two strings. The ban covers
+    // the places that used it: the set example with the sentence before
+    // it, and the money line with its sentence in each file. A later,
+    // unrelated `<provider>` elsewhere in the two files is allowed.
+    let set_example = between(
+        &skill,
+        "This spec adds a reviewer set to the team `myteam`.",
+        "\n```\n",
+    );
+    let skill_money = between(closing, "Read each member's token use", "never as zero.");
+    let reference_money = between(
+        &reference,
+        "The counter `teamwire.member.cost`",
+        "not by a guessed `model` label.",
+    );
+    for (place, text) in [
+        ("the set example", set_example),
+        ("the skill's money line", skill_money),
+        ("the reference's money line", reference_money),
+    ] {
         assert!(
             !text.contains("<provider>"),
-            "a placeholder still reads <provider>"
+            "a placeholder in {place} still reads <provider>"
         );
     }
     assert!(reference.contains("The counter `teamwire.member.cost`, unit `usd`"));
+}
+
+/// The text of `text` between `start` and the first `end` after it.
+fn between<'a>(text: &'a str, start: &str, end: &str) -> &'a str {
+    let (_, rest) = text.split_once(start).unwrap();
+    let (inside, _) = rest.split_once(end).unwrap();
+    inside
 }
 
 /// The reference lists every set warning launch prints, as the interface
@@ -343,31 +431,72 @@ fn the_research_note_states_what_song_and_greptile_measured() {
          on the 29 artifacts with no failed session.",
         "\"the classification is keyword-based and was not validated\"",
         "measured the recall of high-severity bugs",
-        "about 2.0 and 3.2 percentage points",
+        // Greptile's first figure: each value with the model and the group
+        // the post gives it, the two gaps on the same pull requests, and the
+        // fact that the post itself states no gap.
+        "The post's first figure, \"Recall of high severity bugs\", sits under the heading \
+         \"Each model finds more bugs in the other model's code\".",
+        "On \"Claude Authored PRs\", \"Claude Opus 4.7\" scored 60.0% and \"GPT 5.5\" scored \
+         62.0%. On \"Codex Authored PRs\", \"Claude Opus 4.7\" scored 53.7% and \"GPT 5.5\" \
+         scored 50.5%.",
+        "GPT 5.5 scored 2.0 points higher on Claude Code's pull requests, and Claude Opus 4.7 \
+         scored 3.2 points higher on Codex's.",
+        "The post itself states no gap in percentage points.",
+        "On \"Claude Authored PRs\", \"Claude Opus 4.7\" scored 60.0% and \"GPT 5.5\" 62.0%.",
+        // Song's mixed pair against two GPT-5.4 reviews: a gain that is not
+        // significant, in the words and numbers of section 5.2.
+        "The mixed pair scored 4.1 points higher, 82 of 145 planted errors against 76. The \
+         paper finds that gain not significant, with a 95% confidence interval of -2.1 to \
+         10.3 points and an adjusted p of .184.",
     ] {
         assert!(note.contains(phrase), "the note lacks: {phrase}");
     }
-    assert!(
-        !note.contains("2 to 3 points more"),
-        "the note still counts bugs"
-    );
+    // The old text tied Greptile's 2.0 and 3.2 to one model's recall on
+    // the other model's pull requests. The ban covers that pairing only, so
+    // a correct sentence may still give the two gaps.
+    for gone in [
+        "2 to 3 points more",
+        "higher in the other model's pull requests",
+        "gives no number for that claim",
+        "did not beat them",
+    ] {
+        assert!(!note.contains(gone), "the note still says: {gone}");
+    }
 }
 
-/// Launch compares briefs only within one spec file, and reads an earlier
-/// reader's model from the record of its start. The set section tells the
-/// lead to launch the readers together, and each list of the warnings says
-/// the limit beside its code.
+/// Launch compares briefs only between planned readers, and reads an
+/// earlier reader's model from the record of its start. The set section
+/// tells the lead to launch the readers together, gives the true reason for
+/// the brief limit and where each brief is kept, and each list of the
+/// warnings says the limit beside its code. Launch does keep every brief, so
+/// no file may say that it stores none.
 #[test]
 fn the_two_limits_of_the_set_warnings_are_written_beside_them() {
-    let section = set_section();
+    let section = flat(&set_section());
     for phrase in [
         "Launch every reader of one set from one spec file.",
-        "teamwire stores no brief text.",
+        "Launch compares the briefs of planned readers only, the readers of the spec file \
+         it launches. It never reads the stored brief of an earlier reader.",
         "never compares a reader added later with `--add` with an earlier one (`set_briefs_differ`)",
+        "Launch keeps a copy of every member's brief at \
+         `$TEAMWIRE_HOME/teams/<team>/briefs/<role>.md`, and the team's archive keeps the \
+         copy after a close.",
+        "run `diff` on their two brief files",
+        "Launch pairs each reader of the spec file with the set's other readers, earlier \
+         readers included. Launch skips an earlier reader that was removed or failed before \
+         it reported.",
         "two launches at the same time can miss two readers of one family (`set_same_family`)",
     ] {
         assert!(section.contains(phrase), "the set section lacks: {phrase}");
     }
+    assert!(
+        !section.contains("with every other reader of the set"),
+        "the set section still pairs a new reader with every earlier reader"
+    );
+    assert!(
+        !section.contains("only between readers of the spec file"),
+        "the set section still says the family check sees only the spec file"
+    );
     let row = |text: &str, code: &str| -> String {
         text.lines()
             .find(|l| l.starts_with(&format!("| `{code}` |")))
@@ -378,11 +507,76 @@ fn the_two_limits_of_the_set_warnings_are_written_beside_them() {
     let cli = repo_doc("docs/api/cli.md");
     for (place, text) in [("reference.md", &reference), ("cli.md", &cli)] {
         let briefs = row(text, "set_briefs_differ");
-        assert!(briefs.contains("no brief text"), "{place}: {briefs}");
+        assert!(
+            briefs.contains("never reads the stored brief of an earlier reader"),
+            "{place}: {briefs}"
+        );
         let family = row(text, "set_same_family");
         assert!(
             family.contains("two launches at the same time can miss this warning"),
             "{place}: {family}"
         );
+    }
+    let skill = example("skills/teamwire/SKILL.md");
+    for (place, text) in [
+        ("SKILL.md", &skill),
+        ("reference.md", &reference),
+        ("cli.md", &cli),
+    ] {
+        assert!(
+            !flat(text).contains("stores no brief text"),
+            "{place} still says that no brief text is stored"
+        );
+    }
+}
+
+/// The metrics doc states the pi reader's rule: every line pi counts toward
+/// its own session totals counts once, and the work of tools and summaries
+/// sits under `model=summaries`. The old rule, assistant messages only, is
+/// gone from both rows.
+#[test]
+fn the_metrics_doc_states_which_pi_lines_count() {
+    let metrics = repo_doc("docs/metrics.md");
+    let row = |name: &str| {
+        flat(
+            metrics
+                .lines()
+                .find(|l| l.starts_with(&format!("| `{name}` |")))
+                .unwrap_or_default(),
+        )
+    };
+    let tokens = row("teamwire.member.tokens");
+    for phrase in [
+        "The reading counts each line that pi counts toward its own session totals, once.",
+        "An assistant message counts under its `responseModel` when that is a string, and \
+         under its `model` otherwise.",
+        "The `responseModel` is the model that answered, such as `openai/gpt-6.2-astra` for a \
+         reply that asked for the alias `~openai/gpt-astra-latest`.",
+        "A `usage` line, which pi writes for work such as cache warming, counts under its own \
+         model.",
+        "A tool result, a compaction or a branch summary that holds a `usage` counts under \
+         `model=summaries`, because pi records no model for that work.",
+    ] {
+        assert!(tokens.contains(phrase), "the tokens row lacks: {phrase}");
+    }
+    let cost = row("teamwire.member.cost");
+    for phrase in [
+        "A pi member's money is `usage.cost.total` of each line that its pi session file \
+         counts, the same lines as for tokens, rounded per line to the nearest millionth.",
+        "Money from a tool result or a summary appears under `model=summaries`.",
+        "Each line's money counts under the same `model` as its tokens.",
+        "The reader skips a line of any other type.",
+    ] {
+        assert!(cost.contains(phrase), "the cost row lacks: {phrase}");
+    }
+    for (place, text) in [("tokens row", &tokens), ("cost row", &cost)] {
+        for gone in [
+            "every assistant message once",
+            "of each assistant message in its pi session file",
+            "Only `message` lines hold a `cost` in real pi files",
+            "An assistant message counts under its model.",
+        ] {
+            assert!(!text.contains(gone), "the {place} still says: {gone}");
+        }
     }
 }

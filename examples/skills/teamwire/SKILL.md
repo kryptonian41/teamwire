@@ -517,16 +517,22 @@ A team that runs the same preset again, for another diff, renames the `set`
 label, all four roles and the report paths in the reconciler's task. Launch
 never uses a role twice in one team.
 
-Launch every reader of one set from one spec file. Launch can check two
-things only between readers of the spec file it launches:
+Launch every reader of one set from one spec file. Launch checks the
+briefs and the families of a set's readers, and each check has one limit:
 
-- **The briefs.** teamwire stores no brief text. So launch compares the
-  briefs of the readers in one spec file only, and never compares a reader
-  added later with `--add` with an earlier one (`set_briefs_differ`).
-- **The families.** Launch reads an earlier reader's model from the record
-  of its start. A reader whose launch has not finished yet has no model
-  there. So two launches at the same time can miss two readers of one
-  family (`set_same_family`).
+- **The briefs.** Launch compares the briefs of planned readers only, the
+  readers of the spec file it launches. It never reads the stored brief of
+  an earlier reader. So launch never compares a reader added later with
+  `--add` with an earlier one (`set_briefs_differ`). Launch keeps a copy of
+  every member's brief at `$TEAMWIRE_HOME/teams/<team>/briefs/<role>.md`,
+  and the team's archive keeps the copy after a close. To compare two
+  readers' briefs by hand, run `diff` on their two brief files.
+- **The families.** Launch pairs each reader of the spec file with the
+  set's other readers, earlier readers included. Launch skips an earlier
+  reader that was removed or failed before it reported. Launch reads an
+  earlier reader's model from the record of its start. A reader whose
+  launch has not finished yet has no model there. So two launches at the
+  same time can miss two readers of one family (`set_same_family`).
 
 This spec adds a reviewer set to the team `myteam`. The model ids are
 placeholders: fill in the ids that `teamwire models --harness <id>` prints.
@@ -1297,10 +1303,20 @@ model, in dollars to 4 places:
 teamwire.member.cost{team=myteam,role=revb,kind=reviewer,model=<vendor>/<model>,effort=high,task_class=judgement} 1.5878 usd
 ```
 
-The `model` label is the model as pi's session file records it,
-`<vendor>/<model>`, without the `openrouter/` that the spec's id starts
-with. A Claude Code member gets no money line, so read a missing line as not
-recorded, never as zero.
+The `model` label is the model string exactly as pi's session file records
+it, unchanged. An assistant message counts under its `responseModel` when
+that is a string, and under its `model` otherwise. The `responseModel` is
+the model that answered, such as `openai/gpt-6.2-astra` for a reply that
+asked for the alias `~openai/gpt-astra-latest`. The `<vendor>/<model>` in
+the line above is only an example of that string. Another example is
+`us.anthropic.claude-opus-5-5` from the Amazon Bedrock provider. Find a
+member's money by its `role` label, not by a `model` label you guessed. A pi member's money and
+tokens include every line that pi counts toward its own session totals.
+Those lines are pi's replies, pi's `usage` lines such as cache warming, and
+the model work of tools and summaries. Money and tokens from a tool result
+or a summary appear under `model=summaries`, because pi records no model for
+that work. A Claude Code member gets no money line, so read a missing line as
+not recorded, never as zero.
 
 ```bash
 teamwire close <team> --dry-run    # print the plan

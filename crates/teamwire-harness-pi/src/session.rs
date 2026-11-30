@@ -37,6 +37,10 @@ const TAIL_BYTES: u64 = 4 << 20;
 /// has a time budget, and usage needs the whole file.
 const MAX_USAGE_BYTES: u64 = 64 << 20;
 
+/// The model key for usage pi counts apart from any model, which pi itself
+/// groups as `Tools/summaries`.
+const SUMMARIES: &str = "summaries";
+
 /// An id that is also a part of a file name must not leave its directory.
 fn is_plain(id: &SessionId) -> bool {
     let s = id.as_str();
@@ -231,16 +235,31 @@ pub(crate) fn context_fill(file: &Path) -> Option<Fill> {
     })
 }
 
-/// The token usage of every assistant message in the file, by model. A line
-/// is `{"type":"message","id":..,"message":{"role":"assistant","model":..,
-/// "usage":{"input","output","cacheRead","cacheWrite","cost":{"total",..}}}}`
-/// (pi's `session-format.md`). pi writes each response once, as one entry
-/// with its own id, so each line counts once. `cost.total` is that reply's
-/// money in US dollars, rounded to whole millionths before it is added; a
-/// line without it adds no money. In real pi files only `message` lines
-/// hold a `cost`, and every line of another type is skipped. `None` when
-/// the file is missing, larger than `MAX_USAGE_BYTES`, or holds no
-/// assistant message.
+/// The token usage of every line pi counts toward a session's totals, by
+/// model. The rule is pi 1.7.0's `getUsageCostBreakdown`
+/// (`dist/core/usage-totals.js`), and the line shapes are in pi's
+/// `session-format.md`:
+/// - a `message` line whose `message.role` is `assistant` counts under its
+///   `message.responseModel` when that is a string, and under its
+///   `message.model` otherwise. `responseModel` is the model that answered,
+///   such as `openai/gpt-6.2-astra` for a reply that asked for the alias
+///   `~openai/gpt-astra-latest`. pi's cache warmer names the same model on
+///   the `usage` line it writes for that reply;
+/// - a `usage` line, which pi writes for work outside the conversation such
+///   as warming a prompt cache, counts under its top-level `model`;
+/// - a `message` line whose `message.role` is `toolResult` and that holds a
+///   `message.usage`, the work of a tool that ran a model, counts under the
+///   fixed key `summaries`;
+/// - a `compaction` or `branch_summary` line that holds a top-level
+///   `usage`, the work of writing that summary, counts under `summaries`
+///   too.
+///
+/// Every model string is kept as pi recorded it. A line of any other type
+/// adds nothing, even when it carries an assistant message. pi writes each
+/// line once, with its own id, so each line counts once. `cost.total` is
+/// that line's money in US dollars, rounded to whole millionths before it
+/// is added; a line without it adds no money. `None` when the file is
+/// missing, larger than `MAX_USAGE_BYTES`, or holds no counted line.
 pub(crate) fn session_usage(file: &Path) -> Option<SessionUsage> {
     std::fs::metadata(file)
         .ok()
@@ -250,17 +269,7 @@ pub(crate) fn session_usage(file: &Path) -> Option<SessionUsage> {
         let Ok(doc) = serde_json::from_str::<Value>(&line) else {
             continue;
         };
-        let Some(message) = doc
-            .get("message")
-            .filter(|_| doc.get("type").and_then(Value::as_str) == Some("message"))
-            .filter(|m| m.get("role").and_then(Value::as_str) == Some("assistant"))
-        else {
-            continue;
-        };
-        let (Some(model), Some(usage)) = (
-            message.get("model").and_then(Value::as_str),
-            message.get("usage"),
-        ) else {
+        let Some((model, usage)) = counted_usage(&doc) else {
             continue;
         };
         let count = |key: &str| usage.get(key).and_then(Value::as_u64).unwrap_or(0);
@@ -279,6 +288,35 @@ pub(crate) fn session_usage(file: &Path) -> Option<SessionUsage> {
             });
     }
     (!totals.is_empty()).then_some(totals)
+}
+
+/// The model key and the `usage` object of a line pi counts toward its
+/// totals, or `None` for a line pi does not count.
+fn counted_usage(doc: &Value) -> Option<(&str, &Value)> {
+    match doc.get("type")?.as_str()? {
+        "message" => {
+            let message = doc.get("message")?;
+            match message.get("role")?.as_str()? {
+                "assistant" => {
+                    let model = message
+                        .get("responseModel")
+                        .and_then(Value::as_str)
+                        .or_else(|| message.get("model")?.as_str())?;
+                    Some((model, message.get("usage")?))
+                }
+                "toolResult" => Some((SUMMARIES, message.get("usage")?)),
+                _ => None,
+            }
+        }
+        "usage" => model_and_usage(doc),
+        "compaction" | "branch_summary" => Some((SUMMARIES, doc.get("usage")?)),
+        _ => None,
+    }
+}
+
+/// The `model` string and the `usage` object that sit side by side in `at`.
+fn model_and_usage(at: &Value) -> Option<(&str, &Value)> {
+    Some((at.get("model")?.as_str()?, at.get("usage")?))
 }
 
 /// The last `TAIL_BYTES` of the file, without its first line when the cut
