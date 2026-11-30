@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { portOf } from "./daemon-manager.ts";
@@ -10,8 +10,11 @@ async function run(home: string, ...args: string[]) {
   return runWith("/usr/bin/false", home, ...args);
 }
 async function runWith(bin: string, home: string, ...args: string[]) {
+  return runIn(ui, bin, home, ...args);
+}
+async function runIn(uiDir: string, bin: string, home: string, ...args: string[]) {
   const [action, ...port] = args;
-  const child = Bun.spawn([process.execPath, "--no-env-file", "-e", manager, action!, home, bin, ...(action === "stop" ? [] : [ui]), ...port], {
+  const child = Bun.spawn([process.execPath, "--no-env-file", "-e", manager, action!, home, bin, ...(action === "stop" ? [] : [uiDir]), ...port], {
     stdout: "pipe", stderr: "pipe", env: { ...process.env, TW_UI_ACTIONS: "0" },
   });
   const [code, out, err] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()]);
@@ -181,6 +184,40 @@ test("after a stop, a teamwire call is still killed at its 10 s limit", async ()
     await until("the old server to exit", () => !alive(join(home, "server.pid")));
     expect(existsSync(join(home, "finished"))).toBe(false);
     await request;
+  } finally {
+    await run(home, "stop");
+    rmSync(home, { recursive: true, force: true });
+  }
+}, 30000);
+
+// Answers the control socket with a login URL for the port it was given, and
+// binds no HTTP port, so the test never needs port 80 itself.
+const FAKE_SERVER = `
+import { createServer } from "node:net";
+const at = Bun.argv.indexOf("--port");
+const port = at < 0 ? "7878" : Bun.argv[at + 1];
+const url = "http://127.0.0.1:" + port + "/auth?token=" + crypto.randomUUID().replaceAll("-", "");
+const control = createServer(client => client.once("data", command => {
+  if (String(command) !== "!") return void client.end(url);
+  control.close();
+  client.end(url, () => process.exit(0));
+}));
+control.listen("./control.sock");
+`;
+
+test("restart passes port 80 on to the new server", async () => {
+  const home = mkdtempSync(join(tmpdir(), "dashboard-test-"));
+  const fakeUi = join(home, "fake-ui");
+  mkdirSync(join(fakeUi, "src/server"), { recursive: true });
+  writeFileSync(join(fakeUi, "src/server/managed.ts"), FAKE_SERVER);
+  try {
+    const first = await runIn(fakeUi, "/usr/bin/false", home, "start", "80");
+    expect(first.code, first.err).toBe(0);
+    expect(first.out).toStartWith("http://127.0.0.1:80/auth?token=");
+    const next = await runIn(fakeUi, "/usr/bin/false", home, "restart");
+    expect(next.code, next.err).toBe(0);
+    expect(next.out).not.toBe(first.out);
+    expect(next.out).toStartWith("http://127.0.0.1:80/auth?token=");
   } finally {
     await run(home, "stop");
     rmSync(home, { recursive: true, force: true });
