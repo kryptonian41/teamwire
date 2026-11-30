@@ -116,6 +116,12 @@ fn add_checked(
     }
     team_open(caller)?;
     let team = caller.team();
+    // A retry must get its first entry back even when the repository moved
+    // on since, so the key is looked up before the evidence is checked
+    // against today's HEAD.
+    if let Some(found) = keyed(env, caller, req.key.as_deref())? {
+        return Ok(found);
+    }
     if req.scope == Scope::Team && team.is_none() {
         return Err(FactRefusal::Invalid(
             "a team entry needs a team: name one with --team".to_owned(),
@@ -182,6 +188,34 @@ fn add_checked(
         duplicate_of_key: duplicate,
         revision: (!duplicate).then_some(1),
     })
+}
+
+/// The report for the entry this caller already added with `key`, if any.
+fn keyed(
+    env: &FactsEnv<'_>,
+    caller: &Caller,
+    key: Option<&str>,
+) -> Result<Option<WriteReport>, FactError> {
+    let Some(key) = key else {
+        return Ok(None);
+    };
+    let Some(store) = FactStore::open_read_only(env.home)? else {
+        return Ok(None);
+    };
+    let team = caller.team().map(|t| t.ulid);
+    let found = store.read(|tx| {
+        let Some((ulid, shown)) = tx.by_key(key, &caller.actor(), team.as_ref())? else {
+            return Ok(None);
+        };
+        Ok(tx.entry(&shown)?.map(|e| (ulid, shown, e.state)))
+    })?;
+    Ok(found.map(|(ulid, display_id, state)| WriteReport {
+        display_id,
+        ulid,
+        state,
+        duplicate_of_key: true,
+        revision: None,
+    }))
 }
 
 /// The entry `id` as the caller may see it, or `not_found.fact`.

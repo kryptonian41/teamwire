@@ -173,25 +173,11 @@ impl<'a> FactTx<'a> {
             .flatten()
             .map(Ulid::to_string);
         if let Some(key) = &new.client_key {
-            let found: Option<(String, String)> = self
-                .conn
-                .query_row(
-                    "SELECT ulid, display_id FROM entries
-                     WHERE client_key = ?1 AND key_author_kind = ?2
-                       AND coalesce(key_author_role, '') = ?3
-                       AND coalesce(key_author_team, '') = ?4",
-                    params![
-                        key,
-                        kind.as_str(),
-                        role.as_ref().map_or("", Role::as_str),
-                        key_team.as_deref().unwrap_or(""),
-                    ],
-                    |r| Ok((r.get(0)?, r.get(1)?)),
-                )
-                .optional()?;
+            let author_team = new.revision.author_team_ulid.as_ref();
+            let found = self
+                .reader()
+                .by_key(key, &new.revision.author, author_team)?;
             if let Some((ulid, display_id)) = found {
-                let ulid = Ulid::parse(&ulid)
-                    .map_err(|e| StoreError::bad_value("entries", &display_id, e))?;
                 return Ok(Added::Existing { ulid, display_id });
             }
         }

@@ -551,6 +551,27 @@ fn a_second_add_with_the_same_key_returns_the_first_entry() {
 }
 
 #[test]
+fn a_keyed_retry_returns_the_first_entry_after_its_anchor_is_gone() {
+    let bed = Bed::new(FILES);
+    let req = AddRequest {
+        key: Some("memwire:8".to_owned()),
+        anchors: vec!["src/other.rs".to_owned()],
+        ..reported("other exists")
+    };
+    let first = add(&bed.env(), &bed.shell(), &req).unwrap();
+    bed.repo.git(&["rm", "--quiet", "src/other.rs"]);
+    bed.repo.commit(&[], "remove other");
+    let again = add(&bed.env(), &bed.shell(), &req).unwrap();
+    assert!(again.duplicate_of_key);
+    assert_eq!(again.ulid, first.ulid);
+    assert_eq!(again.revision, None);
+    let store = FactStore::open_read_only(bed.home.path()).unwrap().unwrap();
+    let events = store.read(|tx| tx.events()).unwrap();
+    let kinds: Vec<FactEventType> = events.iter().map(|e| e.kind).collect();
+    assert_eq!(kinds, [FactEventType::EntryAdded]);
+}
+
+#[test]
 fn a_write_that_names_a_closing_team_is_refused() {
     let bed = Bed::new(FILES);
     let mut closing = team("alpha");

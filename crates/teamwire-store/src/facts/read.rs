@@ -6,14 +6,15 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use rusqlite::{Connection, Row};
+use rusqlite::{Connection, OptionalExtension, Row};
 use serde_json::Value;
 use teamwire_core::fact::{
     Anchor, AuthorKind, Check, Entry, FactEventType, FactEvidence, Grade, Kind, Purge, Revision,
     Scope, State,
 };
-use teamwire_core::{Role, TeamName, TicketRef, Timestamp, Ulid};
+use teamwire_core::{Actor, Role, TeamName, TicketRef, Timestamp, Ulid};
 
+use super::write::columns;
 use crate::error::StoreError;
 use crate::tx::{BadRow, Listing, col, listing, parsed, parsed_opt, ts, ts_opt, ulid_col};
 
@@ -31,7 +32,7 @@ pub struct FactEvent {
 /// A read transaction on the fact store, open inside `FactStore::read`.
 ///
 /// The reads: `entries` (every entry, whole), `entry` (one, by display id
-/// or ULID), `events`, `counter`.
+/// or ULID), `by_key`, `events`, `counter`.
 #[derive(Debug)]
 pub struct FactReadTx<'a> {
     conn: &'a Connection,
@@ -240,6 +241,44 @@ impl<'a> FactReadTx<'a> {
         });
         out.bad.extend(bad);
         Ok(out)
+    }
+
+    /// The entry this author already added with client key `key`, as its
+    /// ULID and display id. A key is unique per author kind, role and, for
+    /// a member, team (`team`, the author's team).
+    pub fn by_key(
+        &self,
+        key: &str,
+        author: &Actor,
+        team: Option<&Ulid>,
+    ) -> Result<Option<(Ulid, String)>, StoreError> {
+        let (kind, role) = columns(author)?;
+        let team = team
+            .filter(|_| kind == AuthorKind::Member)
+            .map(Ulid::to_string);
+        let found: Option<(String, String)> = self
+            .conn
+            .query_row(
+                "SELECT ulid, display_id FROM entries
+                 WHERE client_key = ?1 AND key_author_kind = ?2
+                   AND coalesce(key_author_role, '') = ?3
+                   AND coalesce(key_author_team, '') = ?4",
+                rusqlite::params![
+                    key,
+                    kind.as_str(),
+                    role.as_ref().map_or("", Role::as_str),
+                    team.as_deref().unwrap_or(""),
+                ],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?;
+        found
+            .map(|(ulid, shown)| {
+                Ulid::parse(&ulid)
+                    .map(|u| (u, shown.clone()))
+                    .map_err(|e| StoreError::bad_value("entries", &shown, e))
+            })
+            .transpose()
     }
 
     /// Every event, oldest first.
