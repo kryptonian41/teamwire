@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use teamwire_core::fact::{Entry, Kind, Scope, Seat, State, Status};
-use teamwire_core::{Clock, Member, MemberState, Platform, Role, TeamName, Timestamp, Ulid};
+use teamwire_core::{Clock, Member, MemberState, Platform, Role, Timestamp, Ulid};
 use teamwire_facts::{FactsEnv, PointerCounts, ReadAt, Sheet, StatusReader, pointer_counts};
 use teamwire_store::NewMember;
 use teamwire_verify::Owns;
@@ -191,13 +191,15 @@ fn owner<'m>(
     })
 }
 
-/// The planning warnings of the fact sheet for the planned members of
-/// `team` (ADR 0063 decision 9). The lead reads them, so every entry counts.
-/// They never refuse a launch; an empty sheet runs no git.
+/// The planning warnings of the fact sheet for the planned members of the
+/// team whose ULID is `team` (ADR 0063 decision 9). `team` is `None` at a
+/// first launch: no entry can be that team's yet, and an earlier team of
+/// the same name is another team. The lead reads them, so every entry
+/// counts. They never refuse a launch; an empty sheet runs no git.
 pub fn fact_warnings(
     env: &ValidateEnv<'_>,
     members: &[PlannedMember],
-    team: &TeamName,
+    team: Option<&Ulid>,
 ) -> Vec<String> {
     let facts = FactsEnv {
         home: env.home,
@@ -225,7 +227,7 @@ pub fn fact_warnings(
         let mut status_of = StatusReader::new(env.platform, reader);
         for entry in live.iter().filter(|e| e.kind == Kind::Fact) {
             let ours = entry.repo_key.is_some() && entry.repo_key.as_deref() == reader.key();
-            let teams = entry.team_name.as_ref() == Some(team);
+            let teams = team.is_some() && entry.team_ulid.as_ref() == team;
             if entry.state != State::Active || !(ours || teams) || said.contains(&entry.display_id)
             {
                 continue;
@@ -235,20 +237,24 @@ pub fn fact_warnings(
                 continue;
             }
             let id = &entry.display_id;
-            let line = match owner(entry, members, &readers) {
-                Some((path, role, owner_dir)) => format!(
+            let line = if let Some((path, role, owner_dir)) = owner(entry, members, &readers) {
+                format!(
                     "fact {id} is {} and touches {path}, which {role} owns: re-check it with \
                      teamwire facts check {id} --in {}, or retire it",
                     status.status,
                     owner_dir.display()
-                ),
-                None => format!(
+                )
+            } else {
+                // A team fact of another repository re-checks there.
+                let root = entry.repo_root.as_deref().unwrap_or(dir);
+                let check_in = if ours { dir.as_path() } else { root };
+                format!(
                     "fact {id} is {} in {}: re-check it with teamwire facts check {id} --in {}, \
                      or retire it",
                     status.status,
-                    entry.repo_root.as_deref().unwrap_or(dir).display(),
-                    dir.display()
-                ),
+                    root.display(),
+                    check_in.display()
+                )
             };
             said.insert(id.clone());
             lines.push(line);

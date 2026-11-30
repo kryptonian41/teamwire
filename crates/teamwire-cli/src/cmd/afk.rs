@@ -95,9 +95,10 @@ fn start(args: &AfkStartArgs, global: &Global, wiring: &Wiring) -> ExitCode {
         Ok(title) => title,
         Err(e) => return refuse_spec(&e),
     };
-    // An AFK run has no members yet, so the fact sheet's warnings name only
-    // the machine's proposals and a store that cannot be read (ADR 0063).
-    let fact_lines = fact_warnings(&env, &[], &team);
+    // An AFK run has no members yet and is a new team, so the fact sheet's
+    // warnings name only the machine's proposals and a store that cannot be
+    // read (ADR 0063).
+    let fact_lines = fact_warnings(&env, &[], None);
     if database_path(&home, &team).is_file() {
         return refuse(
             "team_exists",

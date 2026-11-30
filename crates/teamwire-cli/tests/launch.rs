@@ -263,6 +263,78 @@ fn dry_run_warns_about_a_fact_proposal_in_the_members_repository() {
     );
 }
 
+/// A launch that adds members to a running team warns about that team's
+/// stale facts, found by the team's ULID (ADR 0063 decision 9).
+#[test]
+fn an_added_member_is_warned_about_its_running_teams_stale_fact() {
+    let rig = Rig::new();
+    let first = rig.spec_file(&pane_spec("demo", rig.work.path()));
+    let out = rig.launch(&["--spec", first.to_str().unwrap()], None, false);
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
+    let repo = rig.repo();
+    let teamwire = |args: &[&str]| {
+        command(env!("CARGO_BIN_EXE_teamwire"))
+            .args(args)
+            .current_dir(&repo)
+            .env_clear()
+            .env("PATH", "/usr/bin:/bin")
+            .env("TEAMWIRE_HOME", rig.home.path())
+            .output()
+            .unwrap()
+    };
+    let added = teamwire(&[
+        "facts",
+        "add",
+        "--kind",
+        "fact",
+        "--scope",
+        "team",
+        "--team",
+        "demo",
+        "--text",
+        "nothing is ignored but worktrees",
+        "--grade",
+        "reported",
+        "--source",
+        "the user",
+        "--anchor",
+        ".gitignore",
+    ]);
+    assert!(added.status.success(), "{}", text(&added.stderr));
+    write_file(&repo.join(".gitignore"), ".worktrees/\ntarget/\n");
+    let committed = command("git")
+        .arg("-C")
+        .arg(&repo)
+        .args(["commit", "-qam", "ignore target"])
+        .env("GIT_AUTHOR_NAME", "t")
+        .env("GIT_AUTHOR_EMAIL", "t@example.com")
+        .env("GIT_COMMITTER_NAME", "t")
+        .env("GIT_COMMITTER_EMAIL", "t@example.com")
+        .output()
+        .unwrap();
+    assert!(committed.status.success(), "{}", text(&committed.stderr));
+    let mut more = pane_spec("demo", rig.work.path());
+    more["children"][0]["role"] = json!("b");
+    more["children"][0]["title"] = json!("Beta");
+    let file = rig.spec_file(&more);
+    let dry = rig.launch(
+        &["--add", "--dry-run", "--spec", file.to_str().unwrap()],
+        None,
+        false,
+    );
+    assert_eq!(dry.status.code(), Some(0), "{}", text(&dry.stderr));
+    let root = std::fs::canonicalize(&repo).unwrap();
+    assert!(
+        text(&dry.stderr).contains(&format!(
+            "warning: fact f001 is suspect in {0}: re-check it with teamwire facts check f001 \
+             --in {0}, or retire it",
+            root.display()
+        )),
+        "{}",
+        text(&dry.stderr)
+    );
+}
+
 #[test]
 fn dry_run_shows_each_members_harness_model_effort_and_task_class() {
     let rig = Rig::new();

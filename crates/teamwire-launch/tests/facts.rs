@@ -22,9 +22,9 @@ use common::{
     Rig, git, jget, member_row, pane_member, role_events, team_spec, with, worktree_member, write,
 };
 use serde_json::{Value, json};
-use teamwire_core::TeamName;
 use teamwire_core::fact::{DecidedBy, FactEvidence, Grade, Kind, Scope};
-use teamwire_facts::{AddRequest, Caller, FactsEnv};
+use teamwire_core::{TeamName, TeamState, Ulid};
+use teamwire_facts::{AddRequest, Caller, FactsEnv, TeamInfo};
 
 /// Adds an entry as the user at a terminal in `dir`.
 fn add(
@@ -71,6 +71,48 @@ fn add(
     };
     let caller = Caller::Shell {
         team: None,
+        dir: Some(dir.to_path_buf()),
+    };
+    teamwire_facts::add(&env, &caller, &req).unwrap();
+    rig.clock.advance(Duration::from_secs(1));
+}
+
+/// Team `demo` as an earlier launch left it: a ULID of its own.
+fn earlier_demo(rig: &Rig) -> TeamInfo {
+    TeamInfo {
+        ulid: Ulid::from_parts(teamwire_core::Clock::now(&rig.clock), 9),
+        name: TeamName::parse("demo").unwrap(),
+        state: TeamState::Closed,
+        created_at: teamwire_core::Clock::now(&rig.clock),
+        refs: Vec::new(),
+    }
+}
+
+/// Adds a team fact as the user in `dir`, naming `team`, anchored at `anchor`.
+fn add_team_fact(rig: &Rig, dir: &Path, team: TeamInfo, anchor: &str) {
+    let env = FactsEnv {
+        home: rig.home.path(),
+        platform: &*rig.platform,
+        clock: &rig.clock,
+    };
+    let req = AddRequest {
+        kind: Kind::Fact,
+        scope: Scope::Team,
+        text: "the old repository's file".to_owned(),
+        grade: Some(Grade::Reported),
+        evidence: FactEvidence {
+            source: Some("the user".to_owned()),
+            ..FactEvidence::default()
+        },
+        anchors: vec![anchor.to_owned()],
+        recheck: None,
+        propose: false,
+        key: None,
+    };
+    let mut open = team;
+    open.state = TeamState::Open;
+    let caller = Caller::Shell {
+        team: Some(open),
         dir: Some(dir.to_path_buf()),
     };
     teamwire_facts::add(&env, &caller, &req).unwrap();
@@ -252,8 +294,7 @@ fn planning_warnings_name_stale_facts_and_waiting_proposals() {
 
     let spec = team_spec("demo", &[worktree_member("api", "Api", &repo)]);
     let plan = rig.validate(&spec, false).unwrap();
-    let team = TeamName::parse("demo").unwrap();
-    let warnings = teamwire_launch::fact_warnings(&rig.env(), &plan.members, &team);
+    let warnings = teamwire_launch::fact_warnings(&rig.env(), &plan.members, None);
     let dir = repo.display();
     let root = std::fs::canonicalize(&repo).unwrap();
     assert_eq!(
@@ -298,14 +339,44 @@ fn the_owner_of_a_stale_facts_anchor_is_named_whatever_the_member_order() {
         ],
     );
     let plan = rig.validate(&spec, false).unwrap();
-    let team = TeamName::parse("demo").unwrap();
-    let warnings = teamwire_launch::fact_warnings(&rig.env(), &plan.members, &team);
+    let warnings = teamwire_launch::fact_warnings(&rig.env(), &plan.members, None);
     let dir = repo.display();
     assert_eq!(
         warnings,
         [format!(
             "fact f001 is suspect and touches api/lib.rs, which api owns: re-check it with \
              teamwire facts check f001 --in {dir}, or retire it"
+        )]
+    );
+}
+
+#[test]
+fn an_earlier_team_with_the_same_name_is_not_this_teams_sheet() {
+    let rig = Rig::new();
+    let old = rig.repo("old");
+    write(&old.join("old.rs"), "fn old() {}\n");
+    git(&old, &["add", "-A"]);
+    git(&old, &["commit", "-q", "-m", "old"]);
+    let demo = earlier_demo(&rig);
+    add_team_fact(&rig, &old, demo.clone(), "old.rs");
+    write(&old.join("old.rs"), "fn old() { changed() }\n");
+    git(&old, &["commit", "-qam", "change old"]);
+    let app = repo_with_api(&rig);
+    let spec = team_spec("demo", &[worktree_member("api", "Api", &app)]);
+    let plan = rig.validate(&spec, false).unwrap();
+    // A first launch: no entry is this team's yet.
+    let warnings = teamwire_launch::fact_warnings(&rig.env(), &plan.members, None);
+    assert_eq!(warnings, Vec::<String>::new());
+    // A launch that adds members to that same team warns, and re-checks
+    // the fact in its own repository.
+    let this = teamwire_launch::fact_warnings(&rig.env(), &plan.members, Some(&demo.ulid));
+    let root = std::fs::canonicalize(&old).unwrap();
+    assert_eq!(
+        this,
+        [format!(
+            "fact f001 is suspect in {0}: re-check it with teamwire facts check f001 --in {0}, \
+             or retire it",
+            root.display()
         )]
     );
 }

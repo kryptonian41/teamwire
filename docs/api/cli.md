@@ -159,12 +159,16 @@ stderr, after validation, and never refuse for one. Each planned member
 reads the sheet at its base commit (`git rev-parse <base>` in its `repo`),
 or at the HEAD of its `cwd` when it has no `base`. `afk start` has no
 planned member, so it prints only the machine-scope proposals line and the
-unreadable-store line. Each fact is named once:
+unreadable-store line. The team's sheet is the entries of the running team,
+matched by its ULID, so it is empty at a first launch: an archived team of
+the same name is another team. The owner of an anchor is the first planned
+member, in plan order, of the fact's repository whose `owns` matches it.
+Each fact is named once:
 
 | When | Line |
 | --- | --- |
 | A `suspect` or `contradicted` active fact has an anchor a planned member owns | `warning: fact <id> is <status> and touches <path>, which <role> owns: re-check it with teamwire facts check <id> --in <dir>, or retire it` |
-| Any other `suspect` or `contradicted` active fact in a member's repository or the team's sheet | `warning: fact <id> is <status> in <repo_root>: re-check it with teamwire facts check <id> --in <dir>, or retire it` |
+| Any other `suspect` or `contradicted` active fact in a member's repository or the team's sheet | `warning: fact <id> is <status> in <repo_root>: re-check it with teamwire facts check <id> --in <dir>, or retire it`, where `<dir>` is the member's directory, or `<repo_root>` for a team fact of another repository |
 | Proposals wait in the members' repositories or machine scope | `warning: <n> proposed facts wait for a lead to accept or reject: teamwire facts list --status proposed` |
 | `facts.db` cannot be read | `warning: the fact store could not be read (<reason>)` |
 

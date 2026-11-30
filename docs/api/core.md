@@ -1333,7 +1333,7 @@ pub fn proposals_of_team(env: &FactsEnv, team: &Ulid) -> Result<Vec<String>, Sto
 
 // teamwire-launch: the fact pointer line after each brief copy, the
 // `facts_seen` event key, and
-pub fn fact_warnings(env: &ValidateEnv, members: &[PlannedMember], team: &TeamName) -> Vec<String>; // never refuses
+pub fn fact_warnings(env: &ValidateEnv, members: &[PlannedMember], team: Option<&Ulid>) -> Vec<String>; // never refuses; team is the running team's ULID, None at a first launch
 
 // teamwire-close
 pub fn plan_close(ctx: &Ctx, target: CloseTarget) -> ClosePlan;          // for --dry-run
