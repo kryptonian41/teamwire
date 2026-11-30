@@ -347,6 +347,36 @@ fn a_purge_leaves_no_copy_of_the_text_in_the_file() {
     assert_eq!(rows, 0, "a row still holds the secret");
 }
 
+#[test]
+fn a_check_of_a_purged_entry_is_refused() {
+    let home = TestHome::new().unwrap();
+    let mut store = FactStore::open(home.path()).unwrap();
+    let added = store
+        .write(|tx| tx.add_entry(at(1), &entry("x", None)))
+        .unwrap();
+    store
+        .write(|tx| tx.purge(at(2), added.ulid(), "a secret", &Actor::User))
+        .unwrap();
+    let late = NewCheck {
+        entry: *added.ulid(),
+        n: 1,
+        commit_sha: None,
+        exit_code: 0,
+        seconds: 0,
+        output: "late output".to_owned(),
+        anchor_blobs: BTreeMap::new(),
+        run_by: Actor::User,
+        run_by_team_ulid: None,
+    };
+    let refused = store.write(|tx| tx.add_check(at(3), &late));
+    assert!(
+        matches!(refused, Err(StoreError::Constraint(_))),
+        "{refused:?}"
+    );
+    let checks = store.read(|tx| tx.entry("f001")).unwrap().unwrap().checks;
+    assert!(checks.is_empty());
+}
+
 /// Whether the file at `path`, if any, holds `marker` anywhere in its bytes.
 fn file_holds(path: &std::path::Path, marker: &str) -> bool {
     let Ok(bytes) = std::fs::read(path) else {

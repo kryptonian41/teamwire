@@ -172,9 +172,21 @@ impl FactTx<'_> {
         )
     }
 
-    /// Stores one check of revision `n`, as `entry.checked`.
+    /// Stores one check of revision `n`, as `entry.checked`. A purged entry
+    /// takes no check, so a check that ends after the purge cannot store
+    /// its output back.
     pub fn add_check(&self, at: Timestamp, check: &NewCheck) -> Result<Ulid, StoreError> {
         let shown = self.shown(&check.entry)?;
+        let state: String = self.conn.query_row(
+            "SELECT state FROM entries WHERE ulid = ?1",
+            [check.entry.to_string()],
+            |r| r.get(0),
+        )?;
+        if state == State::Purged.as_str() {
+            return Err(StoreError::Constraint(format!(
+                "entry {shown} is purged and takes no check"
+            )));
+        }
         let (kind, role) = columns(&check.run_by)?;
         let ulid = fresh_ulid(at);
         self.conn.execute(

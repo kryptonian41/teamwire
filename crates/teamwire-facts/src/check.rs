@@ -282,6 +282,12 @@ pub fn check(
         let at = env.clock.now();
         FactStore::open(env.home)?.write(|tx| {
             for row in &rows {
+                // The user may have purged the entry while its recheck ran;
+                // its output must not come back after the purge.
+                let entry = tx.reader().entry(&row.entry.to_string())?;
+                if entry.is_some_and(|e| e.state == State::Purged) {
+                    continue;
+                }
                 tx.add_check(at, row)?;
             }
             Ok(())

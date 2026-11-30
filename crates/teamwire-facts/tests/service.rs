@@ -16,8 +16,10 @@ pub mod bed;
 use std::time::Duration;
 
 use bed::Bed;
-use teamwire_core::fact::{DecidedBy, FactEventType, FactEvidence, Grade, Kind, Scope, Status};
-use teamwire_core::{TeamName, TeamState, Ulid};
+use teamwire_core::fact::{
+    DecidedBy, FactEventType, FactEvidence, Grade, Kind, Scope, State, Status,
+};
+use teamwire_core::{Actor, TeamName, TeamState, Ulid};
 use teamwire_facts::{
     AddRequest, Caller, CheckOutcome, CheckRequest, EntryChange, FactError, ListQuery, Select,
     TeamInfo, WriteReport, accept, add, check, export_team, list, proposals_of_team, purge, reject,
@@ -585,6 +587,42 @@ fn a_write_that_names_a_closing_team_is_refused() {
 }
 
 // ---- re-check ----
+
+#[test]
+fn a_check_that_ends_after_a_purge_stores_no_output() {
+    let bed = Bed::new(FILES);
+    let (env, shell) = (bed.env(), bed.shell());
+    let f = add(&env, &shell, &anchored("leaky", Some("printf LEAK-555"))).unwrap();
+    let home = bed.home.path().to_path_buf();
+    let ulid = f.ulid;
+    // The user purges the fact while its recheck runs.
+    bed.platform.before_next_run("sh", move || {
+        let mut store = FactStore::open(&home).unwrap();
+        store
+            .write(|tx| tx.purge(bed::start(), &ulid, "a leaked secret", &Actor::User))
+            .unwrap();
+    });
+    let _report = check(
+        &env,
+        &shell,
+        &CheckRequest {
+            select: Select::Id(f.display_id.clone()),
+            dir: Some(bed.repo.path().to_path_buf()),
+            pinned: None,
+            timeout: Duration::from_secs(10),
+            worktrees: Vec::new(),
+        },
+    )
+    .unwrap();
+    let view = show(&env, &shell, &f.display_id, true);
+    let entry = &view.entries.first().unwrap().entry;
+    assert_eq!(entry.state, State::Purged);
+    let outputs: Vec<&str> = entry.checks.iter().map(|c| c.output.as_str()).collect();
+    assert!(
+        outputs.iter().all(|o| !o.contains("LEAK-555")),
+        "a check stored its output after the purge: {outputs:?}"
+    );
+}
 
 #[test]
 fn a_check_skips_a_fact_with_no_recheck_and_refuses_it_by_id() {

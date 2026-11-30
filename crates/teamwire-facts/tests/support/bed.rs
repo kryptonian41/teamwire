@@ -10,6 +10,7 @@
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::sync::Mutex;
 use std::time::Duration;
 
 use teamwire_core::{
@@ -22,6 +23,25 @@ use teamwire_fakes::{FakeClock, FakePlatform, TestHome};
 #[derive(Debug)]
 pub struct RealRun {
     inner: FakePlatform,
+    before_next: Mutex<Option<(String, BeforeRun)>>,
+}
+
+/// Work a test does while the service waits for a command, such as a
+/// change to the store from another connection.
+pub struct BeforeRun(Box<dyn FnOnce() + Send>);
+
+impl std::fmt::Debug for BeforeRun {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("BeforeRun")
+    }
+}
+
+impl RealRun {
+    /// Calls `work` once, when the next command of `program` starts and
+    /// before it runs.
+    pub fn before_next_run(&self, program: &str, work: impl FnOnce() + Send + 'static) {
+        *self.before_next.lock().unwrap() = Some((program.to_owned(), BeforeRun(Box::new(work))));
+    }
 }
 
 impl Platform for RealRun {
@@ -34,6 +54,17 @@ impl Platform for RealRun {
     }
 
     fn run(&self, cmd: &Command, _timeout: Duration) -> Result<RunOutput, PlatformError> {
+        let hook = {
+            let mut slot = self.before_next.lock().unwrap();
+            if slot.as_ref().is_some_and(|(p, _)| *p == cmd.program) {
+                slot.take()
+            } else {
+                None
+            }
+        };
+        if let Some((_, BeforeRun(work))) = hook {
+            work();
+        }
         let mut process = std::process::Command::new(&cmd.program);
         process
             .args(&cmd.args)
@@ -164,6 +195,7 @@ impl Bed {
             home: TestHome::new().unwrap(),
             platform: RealRun {
                 inner: FakePlatform::new(),
+                before_next: Mutex::new(None),
             },
             clock: FakeClock::starting_at(start()),
             repo: Repo::init(files),
