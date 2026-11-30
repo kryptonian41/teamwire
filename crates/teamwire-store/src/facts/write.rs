@@ -3,6 +3,7 @@
 //! states, grades, codes and actors, and never an entry's text, evidence,
 //! recheck or output, so a purge leaves no copy behind.
 
+use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
@@ -92,6 +93,8 @@ pub struct NewCheck {
 pub struct FactTx<'a> {
     pub(super) conn: &'a Connection,
     writer_version: &'a str,
+    /// Set by `purge`, so `FactStore::write` checkpoints after the commit.
+    pub(super) purged: &'a Cell<bool>,
 }
 
 pub(super) fn columns(actor: &Actor) -> Result<(AuthorKind, Option<Role>), StoreError> {
@@ -104,10 +107,15 @@ pub(super) fn json_error(e: &serde_json::Error) -> StoreError {
 }
 
 impl<'a> FactTx<'a> {
-    pub(crate) fn new(conn: &'a Connection, writer_version: &'a str) -> Self {
+    pub(crate) fn new(
+        conn: &'a Connection,
+        writer_version: &'a str,
+        purged: &'a Cell<bool>,
+    ) -> Self {
         Self {
             conn,
             writer_version,
+            purged,
         }
     }
 

@@ -9,6 +9,7 @@ mod moves;
 mod read;
 mod write;
 
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
 
 use rusqlite::OpenFlags;
@@ -34,6 +35,7 @@ static FACTS_SCHEMA: Schema = Schema {
     application_id: FACTS_APPLICATION_ID,
     migrations: &FACTS_MIGRATIONS,
     older_columns: false,
+    secure_delete: true,
 };
 
 /// The fact store's file: `<home>/facts/facts.db`.
@@ -82,12 +84,20 @@ impl FactStore {
     }
 
     /// Runs `f` inside BEGIN IMMEDIATE; commits on Ok, rolls back on Err.
+    /// After a write that purged an entry, the `-wal` file is checkpointed
+    /// and emptied, so the purged text is left in neither file (FCT-8).
     pub fn write<T>(
         &mut self,
         f: impl FnOnce(&FactTx<'_>) -> Result<T, StoreError>,
     ) -> Result<T, StoreError> {
-        self.db
-            .write(|tx| f(&FactTx::new(tx.connection(), tx.writer_version())))
+        let purged = Cell::new(false);
+        let out = self
+            .db
+            .write(|tx| f(&FactTx::new(tx.connection(), tx.writer_version(), &purged)))?;
+        if purged.get() {
+            self.db.checkpoint_truncate()?;
+        }
+        Ok(out)
     }
 
     /// Runs `f` inside one read transaction.

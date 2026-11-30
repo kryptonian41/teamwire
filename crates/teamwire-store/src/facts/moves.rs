@@ -142,6 +142,7 @@ impl FactTx<'_> {
     ) -> Result<(), StoreError> {
         let (kind, role) = columns(by)?;
         let ulid = entry.to_string();
+        self.purged.set(true);
         self.conn.execute(
             "UPDATE revisions SET text = '', evidence = '{}', recheck = ''
              WHERE entry_ulid = ?1",

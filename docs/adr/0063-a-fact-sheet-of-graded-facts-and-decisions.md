@@ -88,7 +88,9 @@ and that every step of a run reads or writes.
    replacement id. Purge, for a secret, is the user's alone from the CLI:
    it empties the text, evidence and recheck of every revision and the
    output of every check, and keeps who purged it, when and why. Event data
-   never copies text, evidence, recheck or output, so no copy is left.
+   never copies text, evidence, recheck or output. The store sets
+   `secure_delete`, and a purge checkpoints and empties the `-wal` file
+   after it commits, so no old page keeps the bytes either.
 8. **Idempotent adds.** `add` takes an optional `key`. A second add with
    the same key by the same author returns the first entry and writes
    nothing, as `teamwire send`'s client key does.

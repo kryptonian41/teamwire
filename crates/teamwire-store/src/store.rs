@@ -62,6 +62,10 @@ pub(crate) struct Schema {
     /// Whether a read-only open of an older file shows each column a later
     /// version added as NULL (`older.rs`, the team store only).
     pub(crate) older_columns: bool,
+    /// Whether every read-write connection sets `secure_delete`, so a
+    /// removed or shrunk row leaves no old bytes in the file (the fact
+    /// store only: a purge must leave no copy of a secret).
+    pub(crate) secure_delete: bool,
 }
 
 impl Schema {
@@ -75,6 +79,7 @@ pub(crate) static TEAM_SCHEMA: Schema = Schema {
     application_id: APPLICATION_ID,
     migrations: &MIGRATIONS,
     older_columns: true,
+    secure_delete: false,
 };
 
 /// One teamwire database: a team's `team.db`, or the fact store, which
@@ -311,6 +316,9 @@ impl Store {
             Found::Fresh | Found::Ours(_) => {}
         }
         apply_pragmas(conn)?;
+        if schema.secure_delete {
+            conn.pragma_update(None, "secure_delete", true)?;
+        }
         migrate(conn, schema)
     }
 
@@ -434,6 +442,22 @@ impl Store {
         let mut dst = Connection::open(path)?;
         let backup = rusqlite::backup::Backup::new(&self.conn, &mut dst)?;
         backup.run_to_completion(64, Duration::from_millis(20), None)?;
+        Ok(())
+    }
+
+    /// Copies every page of the `-wal` file into the database and empties
+    /// the `-wal` file, so no older copy of a page is left in it. A reader
+    /// that holds the file past the busy timeout makes it an error.
+    pub(crate) fn checkpoint_truncate(&self) -> Result<(), StoreError> {
+        let busy: i64 = self
+            .conn
+            .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |r| r.get(0))?;
+        if busy != 0 {
+            return Err(StoreError::Io(format!(
+                "{} is busy: the change is saved, but another process is reading the file, so its -wal file may hold older pages until the next checkpoint",
+                self.conn.path().unwrap_or("the database")
+            )));
+        }
         Ok(())
     }
 

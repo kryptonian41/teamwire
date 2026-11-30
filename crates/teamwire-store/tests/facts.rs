@@ -346,3 +346,37 @@ fn a_purge_leaves_no_copy_of_the_text_in_the_file() {
         .unwrap();
     assert_eq!(rows, 0, "a row still holds the secret");
 }
+
+/// Whether the file at `path`, if any, holds `marker` anywhere in its bytes.
+fn file_holds(path: &std::path::Path, marker: &str) -> bool {
+    let Ok(bytes) = std::fs::read(path) else {
+        return false;
+    };
+    bytes.windows(marker.len()).any(|w| w == marker.as_bytes())
+}
+
+#[test]
+fn a_purge_leaves_no_byte_of_the_text_in_the_database_or_its_log() {
+    // SQLite keeps a removed row's bytes in the page's free space unless
+    // secure_delete is on, and keeps the old page in the -wal file until a
+    // checkpoint. A long text makes sure the leftover space would hold it.
+    let marker = "LEAKED-SECRET-hunter2";
+    let text = format!("{marker} {}", "x".repeat(130));
+    let home = TestHome::new().unwrap();
+    let mut store = FactStore::open(home.path()).unwrap();
+    let mut new = entry(&text, None);
+    new.revision.recheck = Some(format!("echo {marker}"));
+    let added = store.write(|tx| tx.add_entry(at(1), &new)).unwrap();
+    store
+        .write(|tx| tx.purge(at(2), added.ulid(), "a secret", &Actor::User))
+        .unwrap();
+    let db = facts_path(home.path());
+    let wal = db.with_file_name("facts.db-wal");
+    assert!(!file_holds(&wal, marker), "the -wal file holds the secret");
+    assert!(!file_holds(&db, marker), "facts.db holds the secret");
+    drop(store);
+    assert!(
+        !file_holds(&db, marker),
+        "facts.db holds the secret after close"
+    );
+}
