@@ -1638,7 +1638,11 @@ refused for a single id and skipped for `--team` or `--repo`. It does not compar
 verify records, because one run covers many members. A member may leave out
 `--in` and runs in its own `cwd`; it may not name another directory. A
 closer re-checks with `--pinned-in` only. The user names `--in` or
-`--pinned-in`. An entry whose newest check of its newest revision passed
+`--pinned-in`. A member of a team that is `closing` or `closed` is refused
+with `refused.team_closed`, as for every other write, because its check
+row names its team. The user's `--team T` stays allowed after T closes: it
+only selects T's facts, and the user's rows name no team. An entry whose
+newest check of its newest revision passed
 shows the grade `checked`. A passing check in a member's checkout
 at its HEAD clears that member's `fact-stale` flag for the fact.
 

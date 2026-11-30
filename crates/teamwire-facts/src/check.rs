@@ -14,6 +14,7 @@ use teamwire_store::{FactStore, NewCheck};
 
 use crate::git::Git;
 use crate::read::Sheet;
+use crate::write::team_open;
 use crate::{Caller, FactError, FactsEnv};
 
 /// Which facts a check runs.
@@ -178,6 +179,12 @@ pub fn check(
         }
         other @ FactError::Store(_) => other,
     };
+    // A member's check writes a row of its team, so it refuses once the
+    // team is closing, as every other write does. The user's check names
+    // no team of its own and stays allowed after a team closes.
+    if !matches!(caller, Caller::Shell { .. }) {
+        team_open(caller).map_err(|r| refuse(r.into(), None))?;
+    }
     let (dir, pinned) = directory(caller, req).map_err(|e| refuse(e, None))?;
     let seat = caller.seat();
     let entries = targets(env, caller, &req.select).map_err(|e| refuse(e, None))?;

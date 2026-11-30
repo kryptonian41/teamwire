@@ -19,7 +19,10 @@ use bed::Bed;
 use teamwire_core::fact::{
     DecidedBy, FactEventType, FactEvidence, Grade, Kind, Scope, State, Status,
 };
-use teamwire_core::{Actor, TeamName, TeamState, Ulid};
+use teamwire_core::{
+    Actor, HarnessId, HostId, Member, MemberKind, MemberState, Mode, Role, TeamName, TeamState,
+    Ulid,
+};
 use teamwire_facts::{
     AddRequest, Caller, CheckOutcome, CheckRequest, EntryChange, FactError, ListQuery, Select,
     TeamInfo, WriteReport, accept, add, check, export_team, list, proposals_of_team, purge, reject,
@@ -590,6 +593,82 @@ fn a_write_that_names_a_closing_team_is_refused() {
 }
 
 // ---- re-check ----
+
+/// An implementer `api` of `team`, working in the bed's repository.
+fn implementer(bed: &Bed, team: TeamInfo) -> Caller {
+    Caller::Member {
+        member: Box::new(Member {
+            role: Role::parse("api").unwrap(),
+            title: "t".to_owned(),
+            kind: MemberKind::Implementer,
+            mode: Mode::Pane,
+            harness: HarnessId::from_static("pi"),
+            host: HostId::from_static("herdr"),
+            place: None,
+            session_id: None,
+            cwd: bed.repo.path().to_path_buf(),
+            repo: Some(bed.repo.path().to_path_buf()),
+            branch: None,
+            base: None,
+            base_sha: None,
+            check: None,
+            owns: Vec::new(),
+            deadline_s: 1800,
+            state: MemberState::Started,
+            generation: 1,
+            gen_started_at: bed::start(),
+            gate_told_generation: None,
+            removed_at: None,
+            removed_note: None,
+            quiet: false,
+            set: None,
+        }),
+        team,
+    }
+}
+
+#[test]
+fn a_member_of_a_closing_team_may_not_store_a_check() {
+    let bed = Bed::new(FILES);
+    let f = add(&bed.env(), &bed.shell(), &anchored("lib", Some("true"))).unwrap();
+    let mut closing = team("alpha");
+    closing.state = TeamState::Closing;
+    let member = implementer(&bed, closing);
+    let result = check(
+        &bed.env(),
+        &member,
+        &CheckRequest {
+            select: Select::Id(f.display_id.clone()),
+            dir: None,
+            pinned: None,
+            timeout: Duration::from_secs(10),
+            worktrees: Vec::new(),
+        },
+    );
+    let why = result.map(|r| r.lines).unwrap_err().to_string();
+    assert!(why.starts_with("refused.team_closed"), "{why}");
+    let entry = show(&bed.env(), &bed.shell(), &f.display_id, true, None);
+    assert!(entry.entries.first().unwrap().entry.checks.is_empty());
+    // The user's check stays allowed, even when it names that team.
+    let mut closed = team("alpha");
+    closed.state = TeamState::Closed;
+    let user = Caller::Shell {
+        team: Some(closed),
+        dir: Some(bed.repo.path().to_path_buf()),
+    };
+    let by_user = check(
+        &bed.env(),
+        &user,
+        &CheckRequest {
+            select: Select::Id(f.display_id.clone()),
+            dir: Some(bed.repo.path().to_path_buf()),
+            pinned: None,
+            timeout: Duration::from_secs(10),
+            worktrees: Vec::new(),
+        },
+    );
+    assert_eq!(by_user.unwrap().exit_code(), 0);
+}
 
 #[test]
 fn a_passing_check_after_an_anchored_file_is_deleted_makes_the_fact_current() {
