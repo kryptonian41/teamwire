@@ -159,7 +159,8 @@ fn the_skill_describes_set_and_quiet() {
 
 /// The closing section and the reference show the money line, with a
 /// made-up role and the model as `<vendor>/<model>`, and say that the
-/// `model` label is pi's string unchanged, with examples only.
+/// `model` label is pi's string unchanged, picked as pi picks it, with
+/// examples only.
 #[test]
 fn the_skill_and_the_reference_show_the_money_line() {
     let line = "teamwire.member.cost{team=myteam,role=revb,kind=reviewer,\
@@ -170,18 +171,26 @@ fn the_skill_and_the_reference_show_the_money_line() {
     assert!(closing.contains(line), "{closing}");
     assert!(flat(closing).contains("read a missing line as not recorded, never as zero"));
     assert!(reference.contains(line));
-    // The `model` label is pi's string unchanged. Its shape does not tell
-    // the provider: the direct Groq provider records `openai/gpt-oss-120b`,
-    // and OpenRouter's router records `auto`. So the docs give shapes as
-    // examples only, and the lead finds money by the role. The pi reader
-    // counts every line pi counts toward its session totals, and puts the
-    // work of tools and summaries under the fixed key `summaries`.
+    // The `model` label is pi's string unchanged. For a reply it is the
+    // `responseModel` when that is a string, else the `model`, as pi keys
+    // its own totals. Its shape does not tell the provider: the Amazon
+    // Bedrock provider records `us.anthropic.claude-opus-5-5`, and an
+    // OpenRouter reply to the alias `~openai/gpt-astra-latest` records
+    // `openai/gpt-6.2-astra`. So the docs give shapes as examples only, and
+    // the lead finds money by the role. The pi reader counts every line pi
+    // counts toward its session totals, and puts the work of tools and
+    // summaries under the fixed key `summaries`. OpenRouter's `auto` router
+    // is gone as an example, because pi records the model that answered it
+    // as the reply's `responseModel`.
     for phrase in [
         "The `model` label is the model string exactly as pi's session file records it, \
          unchanged.",
         "The `<vendor>/<model>` in the line above is only an example of that string.",
-        "Other examples are `openai/gpt-oss-120b` from the direct Groq provider and `auto` \
-         from OpenRouter.",
+        "An assistant message counts under its `responseModel` when that is a string, and \
+         under its `model` otherwise.",
+        "The `responseModel` is the model that answered, such as `openai/gpt-6.2-astra` for a \
+         reply that asked for the alias `~openai/gpt-astra-latest`.",
+        "Another example is `us.anthropic.claude-opus-5-5` from the Amazon Bedrock provider.",
         "Find a member's money by its `role` label, not by a `model` label you guessed.",
         "A pi member's money and tokens include every line that pi counts toward its own \
          session totals.",
@@ -198,7 +207,12 @@ fn the_skill_and_the_reference_show_the_money_line() {
     let reference_flat = flat(&reference);
     for phrase in [
         "its `model` is the model string exactly as pi's session file records it, unchanged, \
-         such as `openai/gpt-oss-120b` from the direct Groq provider or `auto` from OpenRouter.",
+         such as `us.anthropic.claude-opus-5-5` from the Amazon Bedrock provider or \
+         `openai/gpt-6.2-astra` from OpenRouter.",
+        "An assistant message counts under its `responseModel` when that is a string, and \
+         under its `model` otherwise.",
+        "The `responseModel` is the model that answered, such as `openai/gpt-6.2-astra` for a \
+         reply that asked for the alias `~openai/gpt-astra-latest`.",
         "Find a member's money by its `role` label, not by a guessed `model` label.",
         "A pi member's money and tokens include pi's `usage` lines, such as cache warming.",
         "Money and tokens from a tool result or a summary appear under `model=summaries`, \
@@ -215,6 +229,8 @@ fn the_skill_and_the_reference_show_the_money_line() {
             "a bare name such as `gpt-5` for a direct provider",
             "For an OpenRouter model that string is",
             "`<vendor>/<model>` for an OpenRouter model",
+            "`auto` from OpenRouter",
+            "`openai/gpt-oss-120b` from the direct Groq provider",
         ] {
             assert!(
                 !text.contains(gone),
@@ -532,7 +548,10 @@ fn the_metrics_doc_states_which_pi_lines_count() {
     let tokens = row("teamwire.member.tokens");
     for phrase in [
         "The reading counts each line that pi counts toward its own session totals, once.",
-        "An assistant message counts under its model.",
+        "An assistant message counts under its `responseModel` when that is a string, and \
+         under its `model` otherwise.",
+        "The `responseModel` is the model that answered, such as `openai/gpt-6.2-astra` for a \
+         reply that asked for the alias `~openai/gpt-astra-latest`.",
         "A `usage` line, which pi writes for work such as cache warming, counts under its own \
          model.",
         "A tool result, a compaction or a branch summary that holds a `usage` counts under \
@@ -545,6 +564,7 @@ fn the_metrics_doc_states_which_pi_lines_count() {
         "A pi member's money is `usage.cost.total` of each line that its pi session file \
          counts, the same lines as for tokens, rounded per line to the nearest millionth.",
         "Money from a tool result or a summary appears under `model=summaries`.",
+        "Each line's money counts under the same `model` as its tokens.",
         "The reader skips a line of any other type.",
     ] {
         assert!(cost.contains(phrase), "the cost row lacks: {phrase}");
@@ -554,6 +574,7 @@ fn the_metrics_doc_states_which_pi_lines_count() {
             "every assistant message once",
             "of each assistant message in its pi session file",
             "Only `message` lines hold a `cost` in real pi files",
+            "An assistant message counts under its model.",
         ] {
             assert!(!text.contains(gone), "the {place} still says: {gone}");
         }

@@ -1304,10 +1304,13 @@ teamwire.member.cost{team=myteam,role=revb,kind=reviewer,model=<vendor>/<model>,
 ```
 
 The `model` label is the model string exactly as pi's session file records
-it, unchanged. The `<vendor>/<model>` in the line above is only an example
-of that string. Other examples are `openai/gpt-oss-120b` from the direct
-Groq provider and `auto` from OpenRouter. Find a member's money by its
-`role` label, not by a `model` label you guessed. A pi member's money and
+it, unchanged. An assistant message counts under its `responseModel` when
+that is a string, and under its `model` otherwise. The `responseModel` is
+the model that answered, such as `openai/gpt-6.2-astra` for a reply that
+asked for the alias `~openai/gpt-astra-latest`. The `<vendor>/<model>` in
+the line above is only an example of that string. Another example is
+`us.anthropic.claude-opus-5-5` from the Amazon Bedrock provider. Find a
+member's money by its `role` label, not by a `model` label you guessed. A pi member's money and
 tokens include every line that pi counts toward its own session totals.
 Those lines are pi's replies, pi's `usage` lines such as cache warming, and
 the model work of tools and summaries. Money and tokens from a tool result
