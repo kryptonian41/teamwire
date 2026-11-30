@@ -490,8 +490,10 @@ optional replacement id. Accept moves `proposed` to `active`. Reject moves
 `proposed` to `rejected`, with the reason.
 
 With a `key` this author already used, the add writes nothing and returns
-the first entry with `duplicate_of_key: true`. A key is unique per author,
-and for a member also per team.
+the first entry with `duplicate_of_key: true`. A key is unique per author
+kind and role, and for a member also per team. The key is looked up before
+the evidence is checked, so a retry gets its entry back after the
+repository moved on.
 
 Output: `{"display_id": "f014", "ulid": "01J9…", "state": "active",
 "duplicate_of_key": false, "revision": 1}`. `revision` is there only for an

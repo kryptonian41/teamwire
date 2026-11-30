@@ -13,7 +13,7 @@ use std::collections::BTreeMap;
 
 use rusqlite::Connection;
 use teamwire_core::fact::{Anchor, FactEventType, FactEvidence, Grade, Kind, Scope, State};
-use teamwire_core::{Actor, Role, Timestamp};
+use teamwire_core::{Actor, Role, Timestamp, Ulid};
 use teamwire_fakes::TestHome;
 use teamwire_store::{
     Added, FACTS_APPLICATION_ID, FACTS_SCHEMA_V1_SQL, FACTS_SCHEMA_VERSION, FactStore, NewCheck,
@@ -296,6 +296,29 @@ fn a_second_add_with_the_same_key_by_the_same_author_writes_nothing() {
     let lead = store.write(|tx| tx.add_entry(at(3), &by_lead)).unwrap();
     assert!(matches!(lead, Added::New { .. }));
     assert_eq!(kinds(&store), [FactEventType::EntryAdded; 2]);
+    // A key is unique per author kind, role and, for a member, team.
+    let member = |role: &str, team: u128| {
+        let mut new = entry("d", Some("memwire:1"));
+        new.revision.author = Actor::Member(Role::parse(role).unwrap());
+        new.revision.author_team_ulid = Some(Ulid::from_parts(at(0), team));
+        new
+    };
+    let api_a = store
+        .write(|tx| tx.add_entry(at(4), &member("api", 1)))
+        .unwrap();
+    let web_a = store
+        .write(|tx| tx.add_entry(at(5), &member("web", 1)))
+        .unwrap();
+    let api_b = store
+        .write(|tx| tx.add_entry(at(6), &member("api", 2)))
+        .unwrap();
+    let api_a_again = store
+        .write(|tx| tx.add_entry(at(7), &member("api", 1)))
+        .unwrap();
+    assert!(matches!(api_a, Added::New { .. }));
+    assert!(matches!(web_a, Added::New { .. }), "{web_a:?}");
+    assert!(matches!(api_b, Added::New { .. }), "{api_b:?}");
+    assert_eq!(api_a_again.ulid(), api_a.ulid());
 }
 
 #[test]

@@ -95,7 +95,11 @@ and that every step of a run reads or writes.
    after it commits, so no old page keeps the bytes either.
 8. **Idempotent adds.** `add` takes an optional `key`. A second add with
    the same key by the same author returns the first entry and writes
-   nothing, as `teamwire send`'s client key does.
+   nothing, as `teamwire send`'s client key does. A key is unique per
+   author kind, role and, for a member, team: the user, the lead, and each
+   member role of each team has its own keys. The key is looked up before
+   the evidence is checked, so a retry gets its entry back after the
+   repository moved on.
 9. **The store.** `facts.db` has its own `application_id` (`0x54574654`,
    `TWFT`) and its own migration list, opened by the team store's code
    generalized to a path, an id and a list. Every write runs in one

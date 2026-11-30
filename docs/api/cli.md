@@ -1585,7 +1585,10 @@ needs one. `--repo PATH` names the repository whose sheet the entry joins.
 `--propose` (the user only) stores the entry `proposed`. `--key KEY` (at
 most 64 characters, no white space) makes the add idempotent: a second add
 with the same key by the same author writes nothing and prints
-`<id> already holds this key; nothing was written`. `--check-now --in DIR`
+`<id> already holds this key; nothing was written`. A key is unique per
+author kind, role and, for a member, team, as `docs/api/mcp.md` says. The
+key is looked up before the evidence is checked, so a retry returns its
+entry even after an anchored file is gone. `--check-now --in DIR`
 stores the entry, then runs its recheck as `facts check` does. A failing
 check keeps the entry, which then shows `contradicted`, prints the check
 line, and exits 0. A check that is refused prints a warning and exits 2,
