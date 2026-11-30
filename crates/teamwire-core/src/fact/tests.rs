@@ -241,6 +241,12 @@ fn changes_follow_the_write_table() {
         may_change(&s, WriteOp::Check { pinned: false }, &lead_wrote),
         Ok(())
     );
+    // An implementer re-checks in its own cwd; only the user and the closer
+    // pin a check to another directory.
+    assert_eq!(
+        code(may_change(&s, WriteOp::Check { pinned: true }, &lead_wrote)),
+        Err("invalid.argument")
+    );
     assert_eq!(
         code(may_change(&seat(&other), WriteOp::Edit, &mine)),
         Err("refused.fact_owner")
@@ -399,10 +405,12 @@ fn a_quiet_reader_sees_the_newest_revision_and_checks_by_the_user_the_lead_or_be
             revision(3, AuthorKind::Member, Some("api"), 200),
         ],
     );
+    // Each check names the revision it checked.
+    let of = |n: u32, c: Check| Check { n, ..c };
     e.checks = vec![
-        check(AuthorKind::Member, Some("old"), 60, 0),
-        check(AuthorKind::User, None, 160, 0),
-        check(AuthorKind::Member, Some("api"), 210, 1),
+        of(1, check(AuthorKind::Member, Some("old"), 60, 0)),
+        of(2, check(AuthorKind::User, None, 160, 0)),
+        of(3, check(AuthorKind::Member, Some("api"), 210, 1)),
     ];
     let seen = view(&seat(&reviewer), &e).unwrap();
     let ns: Vec<u32> = seen.revisions.iter().map(|r| r.n).collect();
@@ -450,4 +458,49 @@ fn checked_shows_only_when_the_newest_check_passed_at_or_after_the_newest_revisi
     assert_eq!(e.shown_grade(), Some(Grade::Checked));
     e.revisions.push(revision(2, AuthorKind::User, None, 201));
     assert_eq!(e.shown_grade(), Some(Grade::Reported));
+}
+
+fn anchor(path: &str, blob: &str) -> Anchor {
+    Anchor {
+        path: path.to_owned(),
+        blob: blob.to_owned(),
+        commit: "c0ffee".to_owned(),
+    }
+}
+
+fn blobs(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
+    pairs
+        .iter()
+        .map(|(p, b)| ((*p).to_owned(), (*b).to_owned()))
+        .collect()
+}
+
+#[test]
+fn a_check_keeps_the_revisions_blob_for_an_anchor_it_could_not_read() {
+    let mut first = revision(1, AuthorKind::User, None, 100);
+    first.anchors = vec![anchor("a.rs", "a1"), anchor("b.rs", "b1")];
+    let mut e = entry(Scope::Repository, State::Active, vec![first]);
+    let mut passed = check(AuthorKind::User, None, 150, 0);
+    // The blob of b.rs could not be read during the check.
+    passed.anchor_blobs = blobs(&[("a.rs", "a2")]);
+    e.checks.push(passed);
+    assert_eq!(e.live_anchors(), blobs(&[("a.rs", "a2"), ("b.rs", "b1")]));
+}
+
+#[test]
+fn a_check_of_an_older_revision_never_counts_for_the_newest() {
+    let mut first = revision(1, AuthorKind::User, None, 100);
+    first.anchors = vec![anchor("a.rs", "a1")];
+    let mut second = revision(2, AuthorKind::User, None, 200);
+    second.anchors = vec![anchor("a.rs", "a3")];
+    let mut e = entry(Scope::Repository, State::Active, vec![first, second]);
+    // A check of revision 1 that finished after revision 2 was written.
+    let mut overlapping = check(AuthorKind::User, None, 250, 0);
+    overlapping.anchor_blobs = blobs(&[("a.rs", "a-old")]);
+    e.checks.push(overlapping);
+    assert_eq!(e.shown_grade(), Some(Grade::Reported));
+    assert_eq!(e.check_of_newest(), None);
+    assert_eq!(e.live_anchors(), blobs(&[("a.rs", "a3")]));
+    e.checks.push(check(AuthorKind::User, None, 260, 1));
+    assert_eq!(e.check_of_newest(), None, "a failing check of revision 1");
 }

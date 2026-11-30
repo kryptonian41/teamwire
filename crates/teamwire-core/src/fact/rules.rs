@@ -165,7 +165,11 @@ pub fn may_change(seat: &Seat<'_>, op: WriteOp, entry: &Entry) -> Result<(), Fac
         (Seat::Member { member, team, .. }, op) => match (class(member), op) {
             (Class::Quiet, _) | (Class::Closer, WriteOp::Edit) => Err(FactRefusal::Quiet),
             (Class::Closer, WriteOp::Check { pinned: true })
-            | (Class::Writer, WriteOp::Check { .. }) => Ok(()),
+            | (Class::Writer, WriteOp::Check { pinned: false }) => Ok(()),
+            (Class::Writer, WriteOp::Check { pinned: true }) => Err(FactRefusal::Invalid(
+                "a member re-checks in its own cwd; only the user and the closer use --pinned-in"
+                    .to_owned(),
+            )),
             (Class::Closer, WriteOp::Check { pinned: false }) => Err(FactRefusal::Invalid(
                 "a closer re-checks with --pinned-in DIR only".to_owned(),
             )),

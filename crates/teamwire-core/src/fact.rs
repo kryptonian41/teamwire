@@ -280,11 +280,15 @@ impl Entry {
         self.revisions.last()
     }
 
-    /// The newest check, when it ran at or after the newest revision: the
-    /// one time rule for checks (ADR 0063 decision 4).
+    /// The newest check of the newest revision that ran at or after it was
+    /// written: the one time rule for checks (ADR 0063 decision 4). A check
+    /// of an older revision that finished later never counts for the newest.
     pub fn check_of_newest(&self) -> Option<&Check> {
         let newest = self.newest()?;
-        self.checks.last().filter(|c| c.at >= newest.written_at)
+        self.checks
+            .iter()
+            .rev()
+            .find(|c| c.n == newest.n && c.at >= newest.written_at)
     }
 
     /// The newest passing check, of any revision.
@@ -292,23 +296,29 @@ impl Entry {
         self.checks.iter().rev().find(|c| c.passed())
     }
 
-    /// The anchors a status compares: the blobs the newest passing check
-    /// saw, when it ran at or after the newest revision, else the newest
-    /// revision's anchors.
+    /// The anchors a status compares: the newest revision's paths, each
+    /// with the blob the newest passing check of that revision saw, when it
+    /// ran at or after the revision. A path the check could not read keeps
+    /// the revision's blob, so a git error never drops an anchor.
     pub fn live_anchors(&self) -> BTreeMap<String, String> {
         let Some(newest) = self.newest() else {
             return BTreeMap::new();
         };
-        match self.newest_passing_check() {
-            Some(check) if check.at >= newest.written_at && !check.anchor_blobs.is_empty() => {
-                check.anchor_blobs.clone()
-            }
-            _ => newest
-                .anchors
-                .iter()
-                .map(|a| (a.path.clone(), a.blob.clone()))
-                .collect(),
-        }
+        let check = self
+            .checks
+            .iter()
+            .rev()
+            .find(|c| c.passed() && c.n == newest.n && c.at >= newest.written_at);
+        newest
+            .anchors
+            .iter()
+            .map(|a| {
+                let blob = check
+                    .and_then(|c| c.anchor_blobs.get(&a.path))
+                    .unwrap_or(&a.blob);
+                (a.path.clone(), blob.clone())
+            })
+            .collect()
     }
 
     /// The grade shown: `checked` when the newest check passed at or after
