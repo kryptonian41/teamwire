@@ -119,12 +119,14 @@ pub fn read_archive_sums(dest: &Path, name: &str) -> Result<ArchiveSums, String>
     Ok(sums)
 }
 
-/// Checks the archive's files by their own content and returns its list.
-/// The list must name `team.db`. Every file `SHA256SUMS` names must hash to
-/// what it says, and the archive
-/// must hold nothing else besides close's own files. While close's second
-/// backup replaces `team.db`, the archive may hold a `SHA256SUMS.next`;
-/// `team.db` then may match either list.
+/// Checks the archive's files by their own content and returns the hash
+/// each listed file had: its line in the list, or for `team.db` the line of
+/// `SHA256SUMS.next` it matched. A restore compares the bytes it copies
+/// with these. The list must name `team.db`. Every file `SHA256SUMS` names
+/// must hash to what it says, and the archive must hold nothing else
+/// besides close's own files. While close's second backup replaces
+/// `team.db`, the archive may hold a `SHA256SUMS.next`; `team.db` then may
+/// match either list.
 pub fn check_archive_files(dest: &Path) -> Result<ArchiveSums, String> {
     let sums = read_archive_sums(dest, ARCHIVE_SUMS)?;
     // The hash loop checks only the files the list names, and `integrity_check`
@@ -140,6 +142,7 @@ pub fn check_archive_files(dest: &Path) -> Result<ArchiveSums, String> {
     } else {
         None
     };
+    let mut seen = ArchiveSums::new();
     for (path, want) in &sums {
         let file = dest.join(path);
         let bytes = std::fs::read(&file)
@@ -154,6 +157,7 @@ pub fn check_archive_files(dest: &Path) -> Result<ArchiveSums, String> {
                 "archived file {path} does not match {ARCHIVE_SUMS}: the archive is not trusted"
             ));
         }
+        seen.insert(path.clone(), got);
     }
     let archived = archive_tree(dest)?;
     let extra: Vec<String> = archived
@@ -169,7 +173,7 @@ pub fn check_archive_files(dest: &Path) -> Result<ArchiveSums, String> {
             extra.join(", ")
         ));
     }
-    Ok(sums)
+    Ok(seen)
 }
 
 /// Opens the archived `team.db` read-only and runs `integrity_check` on it.

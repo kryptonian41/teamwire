@@ -22,8 +22,8 @@ use teamwire_core::{
     Role, SessionKind, TeamName, TeamState, Timestamp,
 };
 use teamwire_store::{
-    ARCHIVE_SUMS, NO_DATABASE_HINT, Store, TeamRow, archive_name_ok, check_archive, database_path,
-    restore_lock_path, sha256_hex,
+    ARCHIVE_SUMS, ArchiveSums, NO_DATABASE_HINT, Store, TeamRow, archive_name_ok, check_archive_db,
+    check_archive_files, database_path, restore_lock_path, sha256_hex,
 };
 use thiserror::Error;
 
@@ -147,10 +147,13 @@ pub fn restore(
     })?;
     // An archive is checked before its database is first read: a damaged
     // `team.db` is then named as damaged.
-    let sums = match &source {
-        Source::Archive(dir) => Some(check_whole_archive(dir)?),
-        Source::Copied(_, note) => Some(note.sums_sha256.clone()),
-        Source::Kept(_) => None,
+    let (sums, seen) = match &source {
+        Source::Archive(dir) => {
+            let (sums, seen) = check_whole_archive(dir)?;
+            (Some(sums), seen)
+        }
+        Source::Copied(_, note) => (Some(note.sums_sha256.clone()), ArchiveSums::new()),
+        Source::Kept(_) => (None, ArchiveSums::new()),
     };
     let found = read_source(&source, team)?;
     // A role the team never had is refused before anything changes: once
@@ -204,8 +207,8 @@ pub fn restore(
             ));
         }
         let sums = sums.as_deref().unwrap_or_default();
-        let state =
-            copy_back(env.platform, env.home, team, dir, sums).map_err(RestoreError::Failed)?;
+        let state = copy_back(env.platform, env.home, team, dir, (sums, &seen))
+            .map_err(RestoreError::Failed)?;
         report.lines.push(format!("copied to {}", state.display()));
     }
     let data = match (source.archive(), &sums) {
@@ -376,18 +379,22 @@ fn team_row(store: &Result<Store, teamwire_store::StoreError>) -> Result<TeamRow
         .ok_or_else(|| RestoreError::Refused("the database has no team row".to_owned()))
 }
 
-/// The archive's whole check (`check_archive`), and the hash of its
-/// `SHA256SUMS`, which `team.restored` records.
-fn check_whole_archive(dir: &Path) -> Result<String, RestoreError> {
-    check_archive(dir).map_err(|why| {
+/// The archive's whole check (`check_archive_files`, then
+/// `check_archive_db`). Returns the hash of its `SHA256SUMS`, which
+/// `team.restored` records, and the hash each listed file had, which the
+/// copy compares its bytes with.
+fn check_whole_archive(dir: &Path) -> Result<(String, ArchiveSums), RestoreError> {
+    let refused = |why: String| {
         RestoreError::Refused(format!(
             "the archive {} failed its check: {why}",
             dir.display()
         ))
-    })?;
+    };
+    let seen = check_archive_files(dir).map_err(refused)?;
+    check_archive_db(dir).map_err(refused)?;
     let bytes = std::fs::read(dir.join(ARCHIVE_SUMS))
         .map_err(|e| RestoreError::Refused(format!("cannot read {ARCHIVE_SUMS}: {e}")))?;
-    Ok(sha256_hex(&bytes))
+    Ok((sha256_hex(&bytes), seen))
 }
 
 /// The source's team row, close times and roles, read only.

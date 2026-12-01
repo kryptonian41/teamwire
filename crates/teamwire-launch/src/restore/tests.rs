@@ -14,7 +14,7 @@ use teamwire_core::{
     TeamName,
 };
 use teamwire_fakes::{FakeClock, FakeHarness, FakeHost, FakePlatform, TestHome};
-use teamwire_store::{ARCHIVE_SUMS, CloseEnd, NewTeam, Store, sha256_hex};
+use teamwire_store::{ARCHIVE_SUMS, CloseEnd, NewTeam, Store, check_archive_files, sha256_hex};
 
 use super::*;
 use crate::restore_copy::copy_back;
@@ -84,12 +84,13 @@ fn bed() -> Bed {
 impl Bed {
     /// The copy step alone: what a restore killed after its rename leaves.
     fn copied(&self) {
+        let seen = check_archive_files(&self.archive).unwrap();
         copy_back(
             &self.platform,
             self.home.path(),
             &alpha(),
             &self.archive,
-            &self.sums,
+            (&self.sums, &seen),
         )
         .unwrap();
         assert!(self.home.path().join("teams/alpha/team.db").is_file());
@@ -184,6 +185,80 @@ fn a_note_the_folder_no_longer_matches_is_removed_and_the_folder_is_kept_state()
     bed.restore(None).unwrap();
     assert_eq!(bed.restored_event(), json!({ "source": "kept_state" }));
     assert!(!bed.note().exists());
+}
+
+/// Adds `brief.md` to the bed's archive and to its `SHA256SUMS`.
+fn with_brief(bed: &mut Bed) {
+    std::fs::write(bed.archive.join("brief.md"), "the brief\n").unwrap();
+    let db = std::fs::read(bed.archive.join("team.db")).unwrap();
+    let list = format!(
+        "{}  brief.md\n{}  team.db\n",
+        sha256_hex(b"the brief\n"),
+        sha256_hex(&db)
+    );
+    std::fs::write(bed.archive.join(ARCHIVE_SUMS), &list).unwrap();
+    bed.sums = sha256_hex(list.as_bytes());
+}
+
+/// The copy compares every file it copies with the hash the archive's check
+/// saw. A file changed or removed after the check stops the copy, and no
+/// `teams/alpha` appears.
+#[test]
+fn an_archive_that_changed_after_its_check_is_not_copied() {
+    for change in ["brief.md", "team.db", "gone"] {
+        let mut bed = bed();
+        with_brief(&mut bed);
+        let seen = check_archive_files(&bed.archive).unwrap();
+        let (file, named) = match change {
+            "brief.md" => {
+                std::fs::write(bed.archive.join("brief.md"), "changed\n").unwrap();
+                (
+                    "brief.md",
+                    "archived file brief.md is not what the check saw",
+                )
+            }
+            "team.db" => {
+                // Still alpha's database, with one more event.
+                let teams = bed.home.path().join("teams/alpha");
+                std::fs::create_dir_all(&teams).unwrap();
+                std::fs::copy(bed.archive.join("team.db"), teams.join("team.db")).unwrap();
+                let mut store = Store::open_existing(bed.home.path(), &alpha()).unwrap();
+                let now = bed.clock.now();
+                store
+                    .write(|tx| {
+                        tx.record_event(now, EventType::TeamClosed, None, None, &json!({}))
+                            .map(|_| ())
+                    })
+                    .unwrap();
+                std::fs::remove_file(bed.archive.join("team.db")).unwrap();
+                store.backup_to(&bed.archive.join("team.db")).unwrap();
+                drop(store);
+                std::fs::remove_dir_all(&teams).unwrap();
+                ("team.db", "archived file team.db is not what the check saw")
+            }
+            _ => {
+                std::fs::remove_file(bed.archive.join("brief.md")).unwrap();
+                ("brief.md", "a file the check saw is gone from the archive")
+            }
+        };
+        let result = copy_back(
+            &bed.platform,
+            bed.home.path(),
+            &alpha(),
+            &bed.archive,
+            (&bed.sums, &seen),
+        );
+        assert!(
+            result.is_err(),
+            "{change}: the copy went through: {result:?}"
+        );
+        let err = result.unwrap_err();
+        assert!(
+            err.starts_with(named) && err.contains("the archive changed during the restore"),
+            "{file} {change}: {err}"
+        );
+        assert!(!bed.home.path().join("teams/alpha").exists(), "{change}");
+    }
 }
 
 fn refused(result: Result<RestoreReport, RestoreError>) -> String {

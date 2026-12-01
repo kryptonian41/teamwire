@@ -153,9 +153,15 @@ fn during_the_second_backup_team_db_may_match_either_list() {
         ARCHIVE_SUMS_NEXT,
         &["brief.md", "reports/api.md", "team.db"],
     );
-    check_archive_files(&dest).unwrap();
+    let seen = check_archive_files(&dest).unwrap();
+    assert_eq!(
+        seen.get("team.db"),
+        Some(&sha256_hex(b"a newer database")),
+        "the hash team.db had, from the list it matched"
+    );
     std::fs::write(&path, &old).unwrap();
-    check_archive_files(&dest).unwrap();
+    let seen = check_archive_files(&dest).unwrap();
+    assert_eq!(seen.get("team.db"), Some(&sha256_hex(&old)));
     // A database that matches neither list is refused.
     std::fs::write(&path, b"damaged").unwrap();
     let err = check_archive_files(&dest).err().unwrap();
