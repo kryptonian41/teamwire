@@ -3,7 +3,7 @@
 
 use std::process::ExitCode;
 
-use teamwire_core::TeamName;
+use teamwire_core::{DecisionsReader, TeamName};
 use teamwire_report::{DecisionsError, DecisionsQuery, DecisionsView, read_decisions};
 
 use crate::cmd::shared::{REFUSED, fail, home_or_refuse, say, warn};
@@ -35,6 +35,7 @@ pub(crate) fn run(args: &DecisionsArgs, global: &Global, _wiring: &Wiring) -> Ex
         reference: reference.clone(),
         // The person at the terminal reads every team.
         scope: None,
+        reader: DecisionsReader::User,
     };
     let view = match read_decisions(&home, &query) {
         Ok(view) => view,

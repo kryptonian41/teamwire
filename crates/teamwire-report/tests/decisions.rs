@@ -95,6 +95,7 @@ fn query(team: Option<&str>, role: Option<&str>, grep: Option<&str>) -> Decision
         grep: grep.map(str::to_owned),
         reference: None,
         scope: None,
+        ..DecisionsQuery::default()
     }
 }
 

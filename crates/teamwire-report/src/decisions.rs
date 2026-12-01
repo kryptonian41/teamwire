@@ -1,6 +1,7 @@
 //! Reads the "Decisions I made" blocks of members' reports, for one team,
 //! for the teams with a ticket ref, or for every block that matches a text.
-//! Nothing is written.
+//! Nothing is written. Which blocks the reader may see is
+//! `teamwire_core::sees_decisions`'s answer (ADR 0064), never this file's.
 
 mod find;
 mod repos;
@@ -9,8 +10,13 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use serde::Serialize;
-use teamwire_core::{Member, MemberKind, TeamName, TicketRef, has_ref};
-use teamwire_store::{Store, TeamDb, TeamRow, database_path, newest_archive, team_databases};
+use teamwire_core::{
+    Completion, DecisionsReader, EventType, Member, MemberKind, Role, TeamName, TicketRef, has_ref,
+    sees_decisions,
+};
+use teamwire_store::{
+    ReadTx, Store, StoreError, TeamDb, TeamRow, database_path, newest_archive, team_databases,
+};
 use thiserror::Error;
 
 pub use find::{Block, find_blocks};
@@ -30,6 +36,9 @@ pub struct DecisionsQuery {
     pub reference: Option<String>,
     /// Read only teams that share a repository with the caller.
     pub scope: Option<RepoScope>,
+    /// Who reads. A member the reader may not see a block of is left out,
+    /// as `role` leaves out the others.
+    pub reader: DecisionsReader,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
@@ -105,6 +114,29 @@ struct Loaded {
     db: TeamDb,
     team: TeamRow,
     members: Vec<Member>,
+    /// Read only for a reader that does not see every block.
+    completions: Vec<Completion>,
+}
+
+/// The member `role` of the team whose store `tx` reads, as a reader of
+/// decisions: its row as it stands now, and its launch, the time of its
+/// newest `member.creating` event. A relaunch after a failed start writes a
+/// new one, since the failed attempt never started; a reprompt, a wake, a
+/// handoff and a reopen write none. `None` when the team has no such member.
+pub fn decisions_reader(
+    tx: &ReadTx<'_>,
+    role: &Role,
+) -> Result<Option<DecisionsReader>, StoreError> {
+    let Some(member) = tx.member(role)? else {
+        return Ok(None);
+    };
+    let launched_at = tx
+        .latest_event(Some(role), EventType::MemberCreating)?
+        .map(|e| e.time);
+    Ok(Some(DecisionsReader::Member {
+        member: Box::new(member),
+        launched_at,
+    }))
 }
 
 pub fn read_decisions(
@@ -119,12 +151,12 @@ pub fn read_decisions(
         Some(team) => {
             let db = of_team(home, team, &mut errors)
                 .ok_or_else(|| DecisionsError::NoSuchTeam(team.to_string()))?;
-            load(db, &mut errors).into_iter().collect()
+            load(db, &query.reader, &mut errors).into_iter().collect()
         }
         None => one_copy_of_each_team(
             team_databases(home, &mut errors)
                 .into_iter()
-                .filter_map(|db| load(db, &mut errors))
+                .filter_map(|db| load(db, &query.reader, &mut errors))
                 .collect(),
         ),
     };
@@ -147,7 +179,13 @@ pub fn read_decisions(
         {
             continue;
         }
-        let members = members_of(&item, query.role.as_deref(), grep.as_deref(), &mut errors);
+        let members = members_of(
+            &item,
+            &query.reader,
+            query.role.as_deref(),
+            grep.as_deref(),
+            &mut errors,
+        );
         if grep.is_some() && members.is_empty() {
             continue;
         }
@@ -179,25 +217,45 @@ fn of_team(home: &Path, team: &TeamName, errors: &mut Vec<String>) -> Option<Tea
     newest_archive(home, team, errors)
 }
 
-fn load(db: TeamDb, errors: &mut Vec<String>) -> Option<Loaded> {
+fn load(db: TeamDb, reader: &DecisionsReader, errors: &mut Vec<String>) -> Option<Loaded> {
     let read = Store::open_read_only_at(&db.path).and_then(|store| {
         store.read(|tx| {
             let members = tx.members()?;
-            Ok((tx.team()?, members))
+            let completions = if reader.sees_all() {
+                None
+            } else {
+                Some(tx.completions()?)
+            };
+            Ok((tx.team()?, members, completions))
         })
     });
     match read {
-        Ok((Some(team), members)) => {
+        Ok((Some(team), members, completions)) => {
             for bad in &members.bad {
                 errors.push(format!("{}: {bad:?}", db.path.display()));
             }
+            let completions = match completions {
+                None => Vec::new(),
+                Some(listing) if listing.bad.is_empty() => {
+                    listing.items.into_iter().map(|r| r.completion).collect()
+                }
+                // A damaged row may be any member's newest completion, so
+                // no report of this team can be tied to a time.
+                Some(listing) => {
+                    for bad in &listing.bad {
+                        errors.push(format!("{}: {bad:?}", db.path.display()));
+                    }
+                    Vec::new()
+                }
+            };
             Some(Loaded {
                 db,
                 team,
                 members: members.items,
+                completions,
             })
         }
-        Ok((None, _)) => {
+        Ok((None, ..)) => {
             errors.push(format!(
                 "{}: the database has no team row",
                 db.path.display()
@@ -233,6 +291,7 @@ fn one_copy_of_each_team(loaded: Vec<Loaded>) -> Vec<Loaded> {
 
 fn members_of(
     item: &Loaded,
+    reader: &DecisionsReader,
     role: Option<&str>,
     grep: Option<&str>,
     errors: &mut Vec<String>,
@@ -246,6 +305,9 @@ fn members_of(
     members.sort_by(|a, b| a.role.as_str().cmp(b.role.as_str()));
     let mut out = Vec::new();
     for member in members {
+        if !sees_decisions(reader, member, &item.completions) {
+            continue;
+        }
         let path = teamwire_verify::report_path(dir, &member.role);
         let (report, mut blocks) = match std::fs::read_to_string(&path) {
             Ok(text) => (Some(path.display().to_string()), find_blocks(&text)),
