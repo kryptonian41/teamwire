@@ -78,8 +78,9 @@ fn state_columns_use_the_documented_values() {
 
 #[test]
 fn event_types_are_the_names_in_core_md() {
-    let documented = "team.created team.closing team.closed team.lead_adopted team.refs_added \
+    let documented = "team.created team.closing team.closed team.lead_adopted team.refs_added team.restored \
         member.creating member.started member.failed member.refused member.replaced member.removed member.reprompted member.woken member.handoff \
+        member.worktree_readded \
         member.completed member.completion_refused member.held \
         dialog.opened dialog.answered dialog.closed \
         message.sent message.refused \

@@ -61,6 +61,26 @@ test("a dialog row is labelled with the member and the tool", () => {
   }
 });
 
+test("a restored team and a worktree added again are labelled", () => {
+  // teamwire ADR 0065: `teamwire reopen --restore` and reopen's worktree re-add.
+  const [archived, kept, readded, accepted, plain] = describeRows([
+    ev("team.restored", null, { source: "archive", archive: "/h/archive/alpha-2026-12-01", sums_sha256: "ab".repeat(32) }, null, 1),
+    ev("team.restored", null, { source: "kept_state" }, null, 2),
+    ev("member.worktree_readded", "api", { branch: "api", moved: 0, accepted_moved: false }, null, 3),
+    ev("member.worktree_readded", "web", { branch: "feat/web", moved: 2, accepted_moved: true }, null, 4),
+    ev("team.restored", null, {}, null, 5),
+  ]);
+  expect([archived!.label, archived!.details]).toEqual(["team restored", "from alpha-2026-12-01"]);
+  expect([kept!.label, kept!.details]).toEqual(["team restored", "from the state folder close kept"]);
+  expect([readded!.label, readded!.details]).toEqual(["api's worktree added again", "api"]);
+  expect([accepted!.label, accepted!.details]).toEqual(["web's worktree added again", "feat/web · 2 later commits accepted"]);
+  expect([plain!.label, plain!.details]).toEqual(["team restored", null]);
+  for (const t of ["team.restored", "member.worktree_readded"] as const) {
+    expect(EventType.parse(t)).toBe(t);
+    expect(isProblem(ev(t, "api"))).toBe(false);
+  }
+});
+
 test("a result row names the completion before it", () => {
   expect(line(38).label).toBe("ledger's result #2 being delivered");
   expect(line(21).label).toBe("ledger's result #1 being delivered");

@@ -133,6 +133,15 @@ export function describe(row: EventRow, resultN: number | null = null): { label:
       const added = refs(d, "added");
       return { label: added.length > 0 ? "team ticket refs added" : null, details: added.join(", ") };
     }
+    // A closed team came back with `teamwire reopen --restore`, from an
+    // archive or from the folder `close --keep-state` kept (teamwire ADR 0065).
+    case "team.restored": {
+      const archive = str(d, "archive");
+      return {
+        label: "team restored",
+        details: str(d, "source") === "kept_state" ? "from the state folder close kept" : archive && `from ${archive.split("/").pop() ?? archive}`,
+      };
+    }
     case "member.creating":
       return { label: who && `${who} being created`, details: join([str(d, "kind"), str(d, "mode")]) };
     case "member.started": {
@@ -174,6 +183,15 @@ export function describe(row: EventRow, resultN: number | null = null): { label:
       return {
         label: who && `${who} got a fresh session`,
         details: join([g === null ? null : `generation ${g}`, was === null && now === null ? null : `${was ?? "no session"} → ${now ?? "chosen by the harness"}`]),
+      };
+    }
+    // Reopen added a member's worktree again on its recorded branch
+    // (teamwire ADR 0065). `moved` counts later commits the lead accepted.
+    case "member.worktree_readded": {
+      const moved = num(d, "moved");
+      return {
+        label: who && `${who}'s worktree added again`,
+        details: join([str(d, "branch"), moved === null || moved === 0 ? null : `${plural(moved, "later commit")} accepted`]),
       };
     }
     case "member.completed": {

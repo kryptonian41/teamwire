@@ -209,7 +209,7 @@ fn a_version_12_database_keeps_every_member_and_every_row_that_names_one() {
     let children_before = children(&path);
 
     let store = Store::open(home.path(), &team()).unwrap();
-    assert_eq!(store.schema_version().unwrap(), 13);
+    assert_eq!(store.schema_version().unwrap(), 14);
     let read: Vec<(String, bool, Option<String>)> = store_members(&store)
         .into_iter()
         .map(|m| (m.role.as_str().to_owned(), m.quiet, m.set))

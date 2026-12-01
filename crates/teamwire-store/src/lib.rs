@@ -61,7 +61,7 @@ pub use verify::{NewVerifyRecord, VerifyRow, Waiver};
 pub use watch::{Announcement, LeaseOutcome, WatchLease};
 
 /// The schema version this binary writes.
-pub const SCHEMA_VERSION: u32 = 13;
+pub const SCHEMA_VERSION: u32 = 14;
 
 /// The DDL of schema version 1.
 pub const SCHEMA_V1_SQL: &str = include_str!("schema/v1.sql");
@@ -117,6 +117,11 @@ pub const SCHEMA_V12_SQL: &str = include_str!("schema/v12.sql");
 /// columns. Every row is kept, and the foreign keys of other tables still
 /// name `members`.
 pub const SCHEMA_V13_SQL: &str = include_str!("schema/v13.sql");
+
+/// The DDL that takes version 13 to 14: `events` rebuilt with
+/// `team.restored` and `member.worktree_readded` in its type list
+/// (ADR 0065). Every row is kept.
+pub const SCHEMA_V14_SQL: &str = include_str!("schema/v14.sql");
 
 #[cfg(test)]
 mod tests {
