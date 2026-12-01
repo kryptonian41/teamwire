@@ -69,3 +69,34 @@ fn the_new_lead_keeps_its_model_thinking_and_session_folder_and_nothing_else() {
     assert!(!all.contains("s3cret"), "{all}");
     assert!(!all.contains(OLD), "{all}");
 }
+
+#[test]
+fn a_pi_lead_reads_no_caller_variable_and_its_start_ignores_the_remote_control_one() {
+    // pi has no remote control: a Claude Code variable in the caller's
+    // environment changes nothing, and pi prints no remote control note.
+    assert!(pi().lead_start_env().is_empty());
+    let old = "/opt/bin/pi --provider anthropic --rc --remote-control --no-tools";
+    let plain = pi().lead_start(&request(old)).unwrap();
+    let set = pi()
+        .lead_start(&LeadStart {
+            caller_env_set: vec!["CLAUDE_CODE_BRIDGE_SESSION_ID".to_owned()],
+            ..request(old)
+        })
+        .unwrap();
+    assert_eq!(set, plain);
+    assert_eq!(
+        plain.argv,
+        [
+            "pi",
+            "--session-id",
+            NEW,
+            "--provider",
+            "anthropic",
+            "--",
+            PROMPT
+        ]
+    );
+    assert_eq!(plain.dropped, ["--rc", "--remote-control", "--no-tools"]);
+    assert!(plain.warnings.is_empty(), "{:?}", plain.warnings);
+    assert!(plain.notes.is_empty(), "{:?}", plain.notes);
+}
