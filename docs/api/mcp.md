@@ -305,7 +305,9 @@ be read is left out of the list.
 
 The "Decisions I made" blocks of members' reports, read-only. The same result as
 `teamwire decisions --json`. Every kind of member and the lead may call it. A caller
-reads only teams that worked in a repository its own team works in (below). Input:
+reads only teams that worked in a repository its own team works in (below). A
+quiet member other than the closer sees only the blocks recorded before it
+launched (below, ADR 0064). Input:
 
 ```json
 {
@@ -350,6 +352,32 @@ runs. A search (`grep` or `ref` without `of`) skips every team that shares no
 repository. `of` naming such a team is `refused.other_repo`. The caller's own
 team is always readable. `teamwire decisions` on the command line has no such
 rule: it reads every team.
+
+Which blocks a caller sees is one rule, `teamwire_core::sees_decisions`, which
+`teamwire decisions` also applies (ADR 0064). The lead, the closer and a member
+that is not quiet see every block. Any other quiet member sees a member's
+blocks only when they were recorded before it launched. Quiet means
+`Member::is_quiet`: a reviewer, plan reviewer or reconciler, or a member whose
+spec set `"quiet": true`, read from the member row at the call. The rule holds
+for the caller's own team, other running teams and archives alike.
+
+- **Launch** is the start of the quiet member's first generation, the time of
+  its newest `member.creating` event. A reprompt, a wake, a handoff or a reopen
+  does not move it.
+- **Recorded** is the time the completion that delivered the report was
+  stored: the author's newest completion, when that completion is in the
+  author's current generation. An author whose current generation has no
+  completion yet may be rewriting its report, so its blocks are hidden. An
+  author that reported before the launch and works again after shows nothing.
+- A hidden member is left out of `members`, as `role` leaves out the others.
+  The output's shape does not change.
+- A completion row that cannot be read hides every block of its team from a
+  quiet caller, and is listed in `errors`.
+
+So a reviewer launched after the implementer's result sees the implementer's
+blocks, readers of one set launched together never see each other's, and a
+reconciler launched after its readers reported sees theirs. A quiet member
+also does not see its own blocks here; it reads its report file.
 
 ## `team_facts`
 

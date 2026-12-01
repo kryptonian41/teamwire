@@ -1522,6 +1522,16 @@ cannot be read is named on stderr and listed in `errors`; the rest still
 prints. Exit 0 when anything printed (or nothing matched and nothing failed),
 1 when only errors came back.
 
+A process that carries a member variable (`TEAMWIRE_TEAM`, `TEAMWIRE_ROLE`,
+`TEAMWIRE_TOKEN`) or `TEAMWIRE_TOKEN_FILE` reads as that member. It proves
+itself by its token in its own team's store, as `teamwire facts` does; a
+failed proof prints `refused.identity` and exits 1, with nothing printed on
+stdout. A proven quiet member other than the closer then sees only the blocks
+recorded before it launched, the rule of the `team_decisions` tool (ADR 0064).
+A member whose blocks are hidden is left out, as `--role` leaves out the
+others. Any other process is the user and sees every block. The command reads
+every team for a member too, with no repository rule.
+
 ## Fact sheet commands
 
 `teamwire facts` reads and writes the fact sheet (ADR 0063): graded facts

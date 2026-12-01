@@ -491,7 +491,10 @@ Nobody has measured what a third reader adds. The sources are in
 6. Give every reader the same brief, and no reader a special focus. A
    reviewer with a special focus is a separate member outside the set.
 7. Launch the reconciler only after every reader has reported. Launch warns
-   when you do not.
+   when you do not. `team_decisions` and `teamwire decisions` show a quiet
+   member other than the closer only the blocks recorded before it launched
+   (ADR 0064). So readers launched together never see each other's
+   decisions, and a reconciler launched early sees none of its readers'.
 8. The reconciler reads the reports under role names. Do not tell it which
    model wrote which report.
 9. Read the reconciler's summary and its "Questions for the parent". For a
