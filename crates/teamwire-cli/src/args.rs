@@ -7,6 +7,13 @@ use std::time::Duration;
 
 use clap::{ArgGroup, Args, Parser, Subcommand};
 
+mod facts;
+
+pub(crate) use facts::{
+    FactsAcceptArgs, FactsAddArgs, FactsArgs, FactsCheckArgs, FactsCommand, FactsListArgs,
+    FactsReasonArgs, FactsRetireArgs, FactsShowArgs, FactsUpdateArgs, RevisionFlags, WriteFlags,
+};
+
 #[derive(Parser)]
 #[command(
     name = "teamwire",
@@ -65,6 +72,8 @@ pub(crate) enum Command {
     Log(LogArgs),
     /// The "Decisions I made" blocks of members' reports. Reads only.
     Decisions(DecisionsArgs),
+    /// The fact sheet: graded facts and dated decisions, kept across teams.
+    Facts(FactsArgs),
     /// Record this session as the team's lead, or hand this lead's teams to
     /// a fresh lead session.
     Lead(LeadArgs),
@@ -665,7 +674,7 @@ pub(crate) struct HookTarget {
 }
 
 #[derive(Args)]
-#[command(group(ArgGroup::new("caller").required(true).args(["team", "lead"])))]
+#[command(group(ArgGroup::new("caller").required(true).args(["team", "lead", "facts"])))]
 pub(crate) struct McpArgs {
     #[arg(long, requires = "role")]
     pub(crate) team: Option<String>,
@@ -678,6 +687,10 @@ pub(crate) struct McpArgs {
     /// Serve the lead, proven by its harness session.
     #[arg(long, conflicts_with_all = ["team", "role", "token"])]
     pub(crate) lead: bool,
+    /// Serve only `team_facts` and `team_fact`, for the user, with no team.
+    /// The working directory is the repository a call names no `repo` for.
+    #[arg(long, conflicts_with_all = ["team", "role", "token", "lead"])]
+    pub(crate) facts: bool,
 }
 
 #[derive(Args)]

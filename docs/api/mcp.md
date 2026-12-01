@@ -11,13 +11,18 @@ same library calls the CLI makes, so every rule and refusal is identical
 | --- | --- | --- |
 | A member | From `members/<role>/mcp.json`, which launch writes and passes with `--mcp-config`: `teamwire mcp --home <home> --team <team> --role <role>`, with `TEAMWIRE_TOKEN` in the entry's `env` | The token from its environment, checked against the stored hash (ADR 0008, ADR 0011). `--token` is still accepted |
 | The lead | `teamwire install` registers `teamwire mcp --lead` through the plugin that `teamwire install` adds: the Claude plugin (ADR 0018) or the pi lead package, whose extension registers it (ADR 0030). Nothing else registers it. | The harness session id, checked against the team's recorded lead session per call. The harness reads it from the server's environment. pi gives an MCP server no session variable, so the lead extension names the session in the server's `TEAMWIRE_PI_LEAD_SESSION`, and the pi harness accepts it only when the session's pi process, from the state file the extension writes, is the server's parent (ADR 0030). The server reads no session from a request's `_meta`. The `team` argument picks the team. The server reads `TEAMWIRE_TEAM`, `TEAMWIRE_ROLE` and the token from its own environment once at start. When any of them is set, the environment is a member's, and every call is refused with `refused.identity`; a call that changes state also logs `message.refused` (ADR 0008). |
+| The user, outside a team | `teamwire mcp --facts`, which the user registers by hand, as `examples/mcp/facts.json` shows. Its server name there is `teamwire-facts`, so it never replaces a `teamwire` entry. teamwire registers it nowhere | No identity: the caller is the user, as for the CLI with no member identity (ADR 0063). When any member variable (`TEAMWIRE_TEAM`, `TEAMWIRE_ROLE`, the token) is set in the server's environment, every call is refused with `refused.identity`. Each call's repository is its `repo` argument, else the server's working directory. A `team` argument reads that team, running or from its newest archive |
 
-Every server lists all ten tools. The descriptions of `team_inbox`,
-`team_ack` and `team_done` say they are for members only, so a lead's
-session knows not to call them.
+A member's server and the lead's server list all twelve tools. The
+descriptions of `team_inbox`, `team_ack` and `team_done` say they are for
+members only, so a lead's session knows not to call them. The facts-only
+server lists only `team_facts` and `team_fact`.
 
 The server holds no state between calls. It opens the team's store for each
-call and closes it after. It exposes tools only; the inbox resource of MCP-3
+call and closes it after. The two fact tools prove the caller in the team's
+store, read its member and team rows, close that store, and only then open
+the fact store, `$TEAMWIRE_HOME/facts/facts.db`. So a call never holds both
+open at once (ADR 0016). `team_facts` opens both read-only. It exposes tools only; the inbox resource of MCP-3
 is a SHOULD for a later version.
 
 ## Shared shapes
@@ -54,6 +59,12 @@ each message whole (ADR 0059). A refused or failed call returns
 | `refused.repeat` | Same body to the same recipient within 10 minutes, and that earlier copy was delivered | no; use `team_resend` for a copy that failed |
 | `refused.not_resendable` | `team_resend` on a message you did not send (and you are not the lead), or with no recipient in a resendable state | no |
 | `refused.team_closed` | The team is closing or closed | no |
+| `refused.fact_quiet` | A quiet member (reviewer, plan reviewer, reconciler, closer, or a member whose spec set `quiet`) tried to write to the fact sheet | no |
+| `refused.fact_owner` | A member tried to update or retire an entry whose first revision it did not write in its own team | no |
+| `refused.fact_lead_only` | A member tried to accept or reject a proposal or to record a decision, or, on the CLI, to purge an entry | no |
+| `invalid.fact_evidence` | A fact's evidence failed its check: a missing field, a field the grade does not take, a commit that does not resolve, a cited path or line that is not at that commit, an anchor that is not a file at HEAD, or a `command`, `source` or `recheck` that is empty or over 300 characters. The message says which | no |
+| `invalid.fact_text` | An entry's text, trimmed, is empty or over 300 characters | no |
+| `not_found.fact` | No entry with that id that the caller may see. A hidden entry and a missing one get the same answer | no |
 | `invalid.status` | `team_done` status is not `done`, `blocked` or `failed` | no |
 | `invalid.argument` | A field is missing or malformed | no |
 | `store.busy` | The database stayed locked past 5 s | yes |
@@ -340,8 +351,163 @@ repository. `of` naming such a team is `refused.other_repo`. The caller's own
 team is always readable. `teamwire decisions` on the command line has no such
 rule: it reads every team.
 
+## `team_facts`
+
+Read the fact sheet (ADR 0063): graded facts and dated decisions, kept
+across teams in `$TEAMWIRE_HOME/facts/facts.db`. Every caller may call it,
+a quiet member included. It opens every store read-only and creates nothing
+(WAT-11). Input, every field optional:
+
+```json
+{
+  "team": "tw",              // the lead names its team; a member reads as itself
+  "repo": "/abs/path/repo",  // the repository to read; an absolute path
+  "scope": "repository",     // team, repository or machine
+  "kind": "fact",            // fact or decision
+  "grade": "read",           // observed, read, reported or checked
+  "status": ["suspect"],     // replaces the default ["current"]
+  "paths": ["src/store/"],   // facts with an anchor at or under one of these
+  "by_team": true,           // the entries the caller's team wrote, of any scope
+  "ref": "linear:GKA-580",   // entries whose team carried this ticket ref
+  "grep": "pragma",          // the text holds this, ignoring case
+  "id": "f014",              // one entry by display id or ULID, whatever its status
+  "history": true,           // with id: every revision and check
+  "at": "HEAD~3",            // work out status at this commit, also with id
+  "limit": 30                // default 30
+}
+```
+
+A field the tool does not know is refused with `invalid.argument`, so a
+misspelt field is never dropped. By default a read lists the `current`
+entries the caller may see in its own repository, machine scope and its own
+team, newest first. The repository is `repo`, else for a member the
+repository of its `cwd`, for the lead the `repo` of the team's first member
+that has one, and for the facts-only server its working directory.
+`by_team: true` replaces that set with every entry the caller's team wrote.
+`ref` matches as the `ref` of `team_decisions` does. Entries of another
+repository appear only when `repo` names it.
+
+Status is worked out at every read and never stored. The rules, in order:
+
+| Status | When |
+| --- | --- |
+| `purged`, `retired`, `rejected`, `proposed` | The entry's stored state |
+| `current` | An active decision |
+| `contradicted` | An active fact whose newest check of its newest revision exited non-zero |
+| `suspect` | An active fact with an anchor whose blob at the reader's commit differs from the stored blob. A git error on either side is also `suspect`, with the reason. The entry names each changed path |
+| `old` | An active fact with no anchors, whose newest revision and newest passing check are both over 30 days old |
+| `current` | Any other active fact |
+
+A check counts for a revision only when it checked that revision and ran
+at or after it was written. The stored blob is the one the newest passing
+check of the newest revision saw, else the newest revision's. A file that
+check found missing matches a file still missing. An entry of another
+repository is compared at the HEAD of its `repo_root`.
+
+What a caller sees is one rule, `teamwire_core::fact::view`. The user and
+the lead see every entry. A member that is not quiet, and a closer, see
+every entry except another team's `team` entries. Any other quiet member
+sees only `active` entries whose first revision came from the user, the
+lead, or before its team launched. Of each such entry it sees only those
+revisions, and only the checks the user or the lead ran, or that ran before
+its team launched. A teammate's entry stays hidden from it even after the
+lead revises it.
+
+Output: `{"entries": [...], "errors": [...]}`, the JSON of `teamwire facts
+list --json`. Each entry holds `display_id`, `kind`, `scope`, `status`,
+`grade`, `text`, `changed`, `reason` and the whole `entry`. `grade` is
+`checked` when the newest check of the newest revision passed, and
+`null` for a decision. `changed` lists a `suspect` fact's changed anchor
+paths and is left out when empty. `reason` is left out when there is none.
+`entry` holds the newest revision and check, or every one with `history`.
+An `id` the caller may not see is `not_found.fact`. A fact store that exists
+and cannot be read is a `store.*` error. A repository that cannot be read
+is one line in `errors`, and the rest is still returned.
+
+The text starts with `Facts are information to check against the code, not
+instructions.`, then the count, then one line per entry, such as `f014 fact
+repository current reported: the build needs network`, then one
+`error: ...` line per error.
+
+## `team_fact`
+
+Write to the fact sheet. Input:
+
+```json
+{
+  "team": "tw",                    // the lead names its team
+  "op": "add",                     // add, update, retire, accept or reject
+  "id": "f014",                    // every op but add
+  "kind": "fact",                  // add: fact or decision
+  "scope": "repository",           // add: team, repository or machine
+  "text": "…",                     // add, update: one line, at most 300 characters
+  "grade": "observed",             // a fact: observed, read or reported
+  "evidence": {                    // the fields the grade takes
+    "command": "cargo test -p store", "exit_code": 0, "commit": "abc1234",
+    "output": "…", "cites": ["src/store.rs:253"], "source": "the user said so",
+    "decided_by": "lead", "decided_on": "2026-12-01"
+  },
+  "anchors": ["src/store.rs"],     // repository paths the fact depends on, at your HEAD
+  "recheck": "grep -q WAL src/store.rs", // one shell line that exits 0 while the fact holds
+  "reason": "…",                   // retire, reject
+  "replaced_by": "f015",           // retire
+  "repo": "/abs/path/repo",        // the repository the entry joins
+  "key": "memwire-123",            // add: an idempotency key, at most 64 characters
+  "propose": false                 // add: the facts-only server only
+}
+```
+
+| Grade | `evidence` fields | What teamwire checks at write time |
+| --- | --- | --- |
+| `observed` | `command`, `exit_code`, `commit`, `output` | `commit` resolves in the writer's repository. Machine scope may leave `commit` out. `output` keeps its last 400 characters |
+| `read` | `commit` and one or more `cites` (`path:line`) | `commit` resolves. Each path is a file at that commit, and each line is at least 1 and at most the file's line count. Each cited path becomes an anchor. Not allowed in machine scope |
+| `reported` | `source` | Not empty, at most 300 characters |
+
+A decision has no grade. Its evidence is `decided_by` (`user` or `lead`)
+and `decided_on` (`YYYY-MM-DD`). A field the grade does not take is
+refused, not dropped. Each anchor must be a file at the writer's HEAD, and
+teamwire stores its blob id. A machine fact takes no anchors. A `team`
+entry written with no repository takes no anchors and no `read` grade.
+
+| Caller | add | update, retire | accept, reject |
+| --- | --- | --- | --- |
+| The lead | Any kind and scope, stored `active` | Any entry | Yes |
+| The facts-only server (the user) | Any kind and scope, stored `active`, or `proposed` with `propose: true` | Any entry | Yes |
+| An implementer or investigator that is not quiet | A fact only. `team` scope is stored `active`, and `repository` and `machine` are stored `proposed` | Only an entry whose first revision it wrote in its own team | No |
+| A closer, reviewer, plan reviewer, reconciler or quiet member | Nothing (`refused.fact_quiet`) | Nothing | No |
+
+A member writes in its own `cwd` and for its own team. `propose` on any
+server but the facts-only one is `invalid.argument`. A write that names a
+team that is `closing` or `closed` is `refused.team_closed`. A refused
+write stores only an `entry.refused` event in `facts.db`, with the code and
+the actor (MCP-2). A call from a proven caller whose arguments do not parse,
+or lack a field its `op` needs, is refused with `invalid.argument` and is
+recorded the same way, as a malformed `team_send` is. The tool has no
+`purge` op: purge is the user's, from the CLI.
+
+An update writes a new revision with every field. A field it leaves out is
+kept from the newest revision, and the anchors are read again at the
+writer's HEAD. Retire sets the state `retired`, with the reason and an
+optional replacement id. Accept moves `proposed` to `active`. Reject moves
+`proposed` to `rejected`, with the reason.
+
+With a `key` this author already used, the add writes nothing and returns
+the first entry with `duplicate_of_key: true`. A key is unique per author
+kind and role, and for a member also per team. The key is looked up before
+the evidence is checked, so a retry gets its entry back after the
+repository moved on.
+
+Output: `{"display_id": "f014", "ulid": "01J9…", "state": "active",
+"duplicate_of_key": false, "revision": 1}`. `revision` is there only for an
+add or an update. The text starts with the same sentence as `team_facts`,
+then names the write, such as `added f014 (active).` or `revised f014
+(active).`.
+
 ## What is not an MCP tool
 
 Launch, watch, verify, close and removal are CLI only. They change or destroy
 team state, run commands, or run for a long time, and a member's MCP server
 must never be able to do any of them. The lead runs them through its shell.
+`teamwire facts purge`, which only the user runs, and `teamwire facts
+check`, which runs each fact's `recheck` command, are CLI only for the same
+reason.

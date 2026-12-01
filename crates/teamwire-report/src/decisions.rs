@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use serde::Serialize;
-use teamwire_core::{Member, MemberKind, TeamName, TicketRef};
+use teamwire_core::{Member, MemberKind, TeamName, TicketRef, has_ref};
 use teamwire_store::{Store, TeamDb, TeamRow, database_path, newest_archive, team_databases};
 use thiserror::Error;
 
@@ -164,26 +164,6 @@ pub fn read_decisions(
         });
     }
     Ok(DecisionsView { teams, errors })
-}
-
-/// Whether `refs` holds `wanted`. `provider:id` needs that provider (when the
-/// part before the first colon is a valid provider name, else the whole text
-/// is an id); a bare id matches under any provider.
-fn has_ref(refs: &[TicketRef], wanted: &str) -> bool {
-    let (provider, id) = match wanted.split_once(':') {
-        Some((p, id)) if is_provider_name(p) => (Some(p), id),
-        _ => (None, wanted),
-    };
-    refs.iter()
-        .any(|r| r.id.eq_ignore_ascii_case(id) && provider.is_none_or(|p| r.provider == p))
-}
-
-/// `^[a-z][a-z0-9_]{0,15}$`.
-fn is_provider_name(text: &str) -> bool {
-    let mut chars = text.chars();
-    chars.next().is_some_and(|c| c.is_ascii_lowercase())
-        && text.len() <= 16
-        && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
 }
 
 /// The running team's database, else its newest archive.

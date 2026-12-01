@@ -216,6 +216,15 @@ close.step close.refused
 store.error
 ```
 
+The fact sheet's events are a separate closed enum, `FactEventType`
+(section 6c). They live in `facts.db`, not in a team's `events` table, so
+the list above and the dashboard do not change.
+
+The data of `member.creating`, `member.refused` and `member.failed` holds
+`facts_seen: {"facts": n, "decisions": m}`, the counts of the member's fact
+pointer line (ADR 0063). The key is left out when the fact store could not
+be read.
+
 Some `data` keys are read back by `teamwire reopen` or `teamwire metrics`. They live in event data,
 so they need no schema change:
 
@@ -876,6 +885,118 @@ Result types of the service calls (`SendReport`, `InboxItem`, `DoneReport`,
 `MetricsView`, `ExportReport`) carry exactly the fields of the matching JSON
 outputs in `docs/api/mcp.md` and `docs/api/cli.md`.
 
+## 6c. The fact sheet (`teamwire_core::fact`, ADR 0063)
+
+An entry is a graded `fact` or a dated `decision`, in a `team`, `repository`
+or `machine` scope, with every revision and every check kept. Status needs
+git, so the `teamwire-facts` service works it out (section 8).
+
+```rust
+pub enum Kind { Fact, Decision }                      // "fact", "decision"
+pub enum Scope { Team, Repository, Machine }
+pub enum Grade { Observed, Read, Reported, Checked }  // Checked is shown, never written
+pub enum State { Active, Proposed, Retired, Rejected, Purged }  // stored
+pub enum Status { Current, Suspect, Contradicted, Old, Proposed, Retired, Rejected, Purged } // worked out at each read
+pub enum FactEventType { EntryAdded, EntryRevised, EntryRetired, EntryAccepted,
+                         EntryRejected, EntryPurged, EntryChecked, EntryRefused }  // "entry.added", ...
+pub enum AuthorKind { User, Lead, Member }  // its own column, so a role named "user" is never the user
+pub enum DecidedBy { User, Lead }
+pub const OLD_AFTER_DAYS: u64 = 30;
+
+pub struct FactEvidence {            // stored as JSON; unknown keys refused
+    pub command: Option<String>, pub exit_code: Option<i32>, pub commit: Option<String>,
+    pub output: Option<String>, pub cites: Vec<String>,   // "path:line"
+    pub source: Option<String>, pub decided_by: Option<DecidedBy>, pub decided_on: Option<String>,
+}
+pub struct Anchor { pub path: String, pub blob: String, pub commit: String }
+pub struct Revision {
+    pub n: u32, pub text: String, pub grade: Option<Grade>,  // None for a decision
+    pub evidence: FactEvidence, pub recheck: Option<String>,
+    pub author_kind: AuthorKind, pub author_role: Option<Role>,
+    pub author_team_ulid: Option<Ulid>, pub author_generation: Option<u32>,
+    pub written_at: Timestamp, pub anchors: Vec<Anchor>,
+}
+pub struct Check {
+    pub ulid: Ulid, pub n: u32, pub commit_sha: Option<String>, pub exit_code: i32,
+    pub seconds: u64, pub output: String, pub anchor_blobs: BTreeMap<String, String>,
+    pub run_by_kind: AuthorKind, pub run_by_role: Option<Role>,
+    pub run_by_team_ulid: Option<Ulid>, pub at: Timestamp,
+}
+pub struct Purge { pub by_kind: AuthorKind, pub by_role: Option<Role>, pub at: Timestamp, pub reason: String }
+pub struct Entry {
+    pub ulid: Ulid, pub display_id: String, pub kind: Kind, pub scope: Scope,
+    pub repo_key: Option<String>, pub repo_root: Option<PathBuf>,
+    pub team_ulid: Option<Ulid>, pub team_name: Option<TeamName>, pub refs: Vec<TicketRef>,
+    pub state: State, pub client_key: Option<String>,
+    pub created_at: Timestamp, pub updated_at: Timestamp,
+    pub retired_reason: Option<String>, pub replaced_by: Option<String>,
+    pub purge: Option<Purge>, pub revisions: Vec<Revision>, pub checks: Vec<Check>,
+}
+impl Entry {
+    pub fn first(&self) -> Option<&Revision>;
+    pub fn newest(&self) -> Option<&Revision>;
+    pub fn check_of_newest(&self) -> Option<&Check>;     // the newest check of the newest revision, run at or after it
+    pub fn newest_passing_check(&self) -> Option<&Check>;
+    pub fn live_anchors(&self) -> BTreeMap<String, String>; // path to blob: the newest passing check of the newest revision's, else the newest revision's
+    pub fn shown_grade(&self) -> Option<Grade>;           // Checked when the newest check of the newest revision passed
+    pub fn first_written_by(&self, actor: &Actor, team: Option<&Ulid>) -> bool;
+}
+pub fn display_id(n: u64) -> String;                     // "f001"
+pub fn parse_display_id(text: &str) -> Option<u64>;
+pub fn author_of(actor: &Actor) -> Option<(AuthorKind, Option<Role>)>;
+pub fn actor_of(kind: AuthorKind, role: Option<&Role>) -> Option<Actor>;
+```
+
+"At or after" is the one time rule for checks: a check whose `at` equals the
+revision's `written_at` counts as after it. A check counts only for the
+revision it checked (its `n`).
+
+The write rule and the read rule are two functions, and the CLI, the tools,
+launch and the service all ask them:
+
+```rust
+pub enum Seat<'a> { Shell, Lead,
+    Member { member: &'a Member, team: &'a Ulid, team_created_at: Timestamp } }
+pub enum WriteOp { Edit, Decide, Purge, Check { pinned: bool } }
+pub enum FactRefusal { Quiet, Owner, LeadOnly(String), Evidence(String), Text(String),
+                       NotFound(String), TeamClosed(String), Invalid(String) }
+impl FactRefusal { pub fn code(&self) -> &'static str; }
+// refused.fact_quiet, refused.fact_owner, refused.fact_lead_only, invalid.fact_evidence,
+// invalid.fact_text, not_found.fact, refused.team_closed, invalid.argument
+
+/// The state a new entry is stored in, or why the seat may not add it.
+pub fn add_state(seat: &Seat, kind: Kind, scope: Scope, propose: bool) -> Result<State, FactRefusal>;
+/// Whether the seat may make this change; the caller already checked it may see the entry.
+pub fn may_change(seat: &Seat, op: WriteOp, entry: &Entry) -> Result<(), FactRefusal>;
+/// The entry as `seat` may see it, or None.
+pub fn view(seat: &Seat, entry: &Entry) -> Option<Entry>;
+```
+
+`Seat::Shell` is the CLI or the facts-only server with no member identity,
+and writes as `Actor::User`. A member seat reads the member row at the time
+of the call, so a relaunch that made the member quiet counts at once. The
+tables of who may write and who may read are in `docs/api/mcp.md`
+(`team_fact`, `team_facts`).
+
+The text caps: check the length first, then clean, so a text is refused
+whole and never cut.
+
+```rust
+pub const TEXT_MAX: usize = 300;   // entry text, command, source, recheck
+pub const OUTPUT_MAX: usize = 400; // a check's or an observation's output, kept from its end
+pub const KEY_MAX: usize = 64;     // an idempotency key
+pub fn clean_text(text: &str) -> Result<String, FactRefusal>;              // invalid.fact_text
+pub fn clean_field(name: &str, text: &str) -> Result<String, FactRefusal>; // invalid.fact_evidence
+pub fn clean_reason(text: &str) -> Result<String, FactRefusal>;
+pub fn clean_output(text: &str) -> String;                                 // the last 400 characters, one line
+pub fn check_key(key: &str) -> Result<(), FactRefusal>;
+pub fn parse_cite(cite: &str) -> Result<(String, u32), FactRefusal>;      // the path is the text before the last ':'
+```
+
+`teamwire_core::has_ref(refs, wanted)` matches a ticket ref as `teamwire
+decisions --ref` does. It lives in `teamwire-core` so the decisions reader
+and the fact sheet share it.
+
 ## 7. Store (`teamwire-store`)
 
 ```rust
@@ -954,6 +1075,67 @@ impl ReadTx<'_> {
 /// Pure, newest first by seq, so the watch reuses its events_of_role rows.
 pub fn dialogs_from(events: &[Event], now: Timestamp) -> Vec<DialogRecord>;
 ```
+
+The fact sheet's store (ADR 0063) is one file for every team,
+`$TEAMWIRE_HOME/facts/facts.db`, with its own `application_id`
+(`0x54574654`) and its own migration list. It opens with the team store's
+code, which takes a schema (an id and a migration list), and with the same
+pragmas and busy timeout. It has no `store.error` row: a store error on a
+fact write goes back to the caller.
+
+```rust
+pub const FACTS_APPLICATION_ID: i32 = 0x5457_4654;
+pub const FACTS_SCHEMA_VERSION: u32 = 1;
+pub const FACTS_SCHEMA_V1_SQL: &str;      // crates/teamwire-store/src/facts/schema_v1.sql
+pub fn facts_path(home: &Path) -> PathBuf; // <home>/facts/facts.db
+
+pub struct FactStore { /* one connection, never kept across calls */ }
+impl FactStore {
+    pub fn open(home: &Path) -> Result<Self, StoreError>;                    // creates it on the first write
+    pub fn open_existing(home: &Path) -> Result<Option<Self>, StoreError>;   // never creates; close uses it
+    pub fn open_read_only(home: &Path) -> Result<Option<Self>, StoreError>;  // Ok(None) when missing; changes nothing
+    pub fn write<T>(&mut self, f: impl FnOnce(&FactTx) -> Result<T, StoreError>) -> Result<T, StoreError>;
+    pub fn read<T>(&self, f: impl FnOnce(&FactReadTx) -> Result<T, StoreError>) -> Result<T, StoreError>;
+    pub fn entries(&self) -> Result<Listing<Entry>, StoreError>;
+    pub fn schema_version(&self) -> Result<u32, StoreError>;
+    pub fn quick_check(&self) -> Result<String, StoreError>;
+}
+pub struct NewRevision { pub text: String, pub grade: Option<Grade>, pub evidence: FactEvidence,
+    pub recheck: Option<String>, pub author: Actor, pub author_team_ulid: Option<Ulid>,
+    pub author_generation: Option<u32>, pub anchors: Vec<Anchor> }
+pub struct NewEntry { pub kind: Kind, pub scope: Scope, pub repo_key: Option<String>,
+    pub repo_root: Option<PathBuf>, pub team_ulid: Option<Ulid>, pub team_name: Option<TeamName>,
+    pub refs: Vec<TicketRef>, pub state: State, pub client_key: Option<String>, pub revision: NewRevision }
+pub enum Added { New { ulid: Ulid, display_id: String }, Existing { ulid: Ulid, display_id: String } }
+pub struct NewCheck { pub entry: Ulid, pub n: u32, pub commit_sha: Option<String>, pub exit_code: i32,
+    pub seconds: u64, pub output: String, pub anchor_blobs: BTreeMap<String, String>,
+    pub run_by: Actor, pub run_by_team_ulid: Option<Ulid> }
+impl FactTx<'_> {   // each write stores its event in the same transaction
+    pub fn add_entry(&self, at: Timestamp, new: &NewEntry) -> Result<Added, StoreError>;  // a used key: Existing, nothing written
+    pub fn revise(&self, at: Timestamp, entry: &Ulid, rev: &NewRevision) -> Result<u32, StoreError>;
+    pub fn retire(&self, at: Timestamp, entry: &Ulid, reason: &str, replaced_by: Option<&str>, by: &Actor) -> Result<(), StoreError>;
+    pub fn accept(&self, at: Timestamp, entry: &Ulid, by: &Actor) -> Result<(), StoreError>;
+    pub fn reject(&self, at: Timestamp, entry: &Ulid, reason: &str, by: &Actor) -> Result<(), StoreError>;
+    pub fn purge(&self, at: Timestamp, entry: &Ulid, reason: &str, by: &Actor) -> Result<(), StoreError>;
+    pub fn add_check(&self, at: Timestamp, check: &NewCheck) -> Result<Ulid, StoreError>;
+    pub fn record_refused(&self, at: Timestamp, by: &Actor, op: &str, code: &str, entry: Option<&Ulid>) -> Result<Ulid, StoreError>;
+}
+impl FactReadTx<'_> {
+    pub fn entries(&self) -> Result<Listing<Entry>, StoreError>;      // by created_at, then display id
+    pub fn entry(&self, id: &str) -> Result<Option<Entry>, StoreError>; // display id or ULID
+    pub fn events(&self) -> Result<Vec<FactEvent>, StoreError>;
+    pub fn counter(&self, name: &str) -> Result<u64, StoreError>;
+}
+```
+
+Display ids come from the `counters` row, never from counting rows. No row
+is ever deleted. Purge empties the text, evidence (`{}`) and recheck of every
+revision and the output of every check, and keeps who purged it, when and
+why. Event `data` holds ids, kinds, scopes, states, grades, codes and the
+actor, never an entry's text, evidence, recheck or output, so a purge leaves
+no copy. A refused write stores only its `entry.refused` event (MCP-2). The
+`facts.db` CHECK list of event types equals `FactEventType::ALL`, and a test
+holds them equal. The tables are in `ARCHITECTURE.md`, "Data model".
 
 A command treats `NoDatabase` as "no such team", not as a broken store.
 `team_names(home)` lists every team that has a database, sorted by name; it
@@ -1112,9 +1294,55 @@ pub fn waive(ctx: &mut Ctx, role: &Role, flag: &FlagId, reason: &str) -> Result<
 // each record; when they changed while the check ran, the record gets the
 // flag `scope-changed`, which no waiver clears (ADR 0046).
 
+// `run` also raises `fact-stale:<id>:<path>` (ADR 0063), reading `facts.db`
+// read-only once per run with verify's own git calls; `VerifyReport.facts_note`
+// is the one line printed when `facts.db` is missing or cannot be read.
+
+// teamwire-facts (layer 3: core and store only; ADR 0063). It takes a
+// FactsEnv, not a Ctx, because it needs no team store.
+pub struct FactsEnv<'a> { pub home: &'a Path, pub platform: &'a dyn Platform, pub clock: &'a dyn Clock }
+pub enum Caller {
+    Shell { team: Option<TeamInfo>, dir: Option<PathBuf> },  // the CLI or the facts-only server
+    Lead { team: TeamInfo, dir: Option<PathBuf> },
+    Member { member: Box<Member>, team: TeamInfo },           // proven by its token, row read now
+}
+pub struct TeamInfo { pub ulid: Ulid, pub name: TeamName, pub state: TeamState,
+                      pub created_at: Timestamp, pub refs: Vec<TicketRef> }
+impl TeamInfo { pub fn find(home: &Path, name: &TeamName) -> Result<Option<Self>, StoreError>; } // running, else newest archive
+pub enum FactError { Refused(FactRefusal), Store(StoreError) }  // code(): the MCP error code
+pub fn add(env: &FactsEnv, caller: &Caller, req: &AddRequest) -> Result<WriteReport, FactError>;
+pub fn update(env: &FactsEnv, caller: &Caller, id: &str, change: &EntryChange) -> Result<WriteReport, FactError>;
+pub fn record_invalid(env: &FactsEnv, caller: &Caller, op: &str);   // entry.refused with invalid.argument, for a malformed tool call
+pub fn retire(env: &FactsEnv, caller: &Caller, id: &str, reason: &str, replaced_by: Option<&str>) -> Result<WriteReport, FactError>;
+pub fn accept(env: &FactsEnv, caller: &Caller, id: &str) -> Result<WriteReport, FactError>;
+pub fn reject(env: &FactsEnv, caller: &Caller, id: &str, reason: &str) -> Result<WriteReport, FactError>;
+pub fn purge(env: &FactsEnv, caller: &Caller, id: &str, reason: &str) -> Result<WriteReport, FactError>;
+pub fn check(env: &FactsEnv, caller: &Caller, req: &CheckRequest) -> Result<CheckReport, FactError>;
+pub fn list(env: &FactsEnv, caller: &Caller, query: &ListQuery) -> ListView;   // {"entries", "errors"}
+pub fn show(env: &FactsEnv, caller: &Caller, id: &str, history: bool, at: Option<&str>) -> ListView;
+pub fn status_with(entry: &Entry, now: Timestamp,
+    blob_at: &mut dyn FnMut(&str) -> Result<Option<String>, String>) -> StatusOf;  // the rule of ADR 0063 decision 4
+pub fn pointer_counts(env: &FactsEnv, seat: &Seat, team: Option<&Ulid>, dir: Option<&Path>,
+    at: Option<&str>, touches: Option<&dyn Fn(&str) -> bool>) -> Result<PointerCounts, StoreError>;
+pub fn export_team(env: &FactsEnv, team: &Ulid) -> Result<serde_json::Value, StoreError>;    // {"entries", "errors"}
+pub fn retire_team_entries(env: &FactsEnv, team: &Ulid, at: Timestamp) -> Result<usize, StoreError>; // never creates facts.db
+pub fn team_entries_to_retire(env: &FactsEnv, team: &Ulid) -> Result<Vec<String>, StoreError>;
+pub fn proposals_of_team(env: &FactsEnv, team: &Ulid) -> Result<Vec<String>, StoreError>;
+// Every git call runs through Platform::run with a 10 s bound, before the
+// write transaction begins. A write that names a team reads the team row in
+// its own read transaction first, and refuses a closing or closed team.
+
+// teamwire-launch: the fact pointer line after each brief copy, the
+// `facts_seen` event key, and
+pub fn fact_warnings(env: &ValidateEnv, members: &[PlannedMember], team: Option<&Ulid>) -> Vec<String>; // never refuses; team is the running team's ULID, None at a first launch
+
 // teamwire-close
 pub fn plan_close(ctx: &Ctx, target: CloseTarget) -> ClosePlan;          // for --dry-run
 pub fn close(ctx: &mut Ctx, target: CloseTarget, opts: CloseOpts) -> CloseReport;
+// The steps export_facts (before archive) and retire_team_facts (first after
+// finish) call export_team and retire_team_entries; a store error is a
+// skipped step and the close goes on. ClosePlan and CloseReport carry
+// `facts_warning`, the team's undecided proposals.
 
 // teamwire-watch
 pub fn poll(ctx: &mut Ctx, state: &mut WatchMemory) -> Option<OneLine>;  // at most one line

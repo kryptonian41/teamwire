@@ -102,7 +102,11 @@ fn archive_hash_mismatch_stops_close() {
         assert!(!report.steps.last().unwrap().ok, "{what}");
         // Nothing after the check ran.
         let names: Vec<&str> = report.steps.iter().map(|s| s.step.as_str()).collect();
-        assert_eq!(names, ["lock", "archive", "verify_archive"], "{what}");
+        assert_eq!(
+            names,
+            ["lock", "export_facts", "archive", "verify_archive"],
+            "{what}"
+        );
         assert_nothing_deleted(&rig, TeamState::Open);
         assert!(rig.platform.inner.hold_events().is_empty(), "{what}");
         // The damaged archive is named, so the lead can look at it.

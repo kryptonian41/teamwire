@@ -37,7 +37,9 @@ the OpenTelemetry naming rules (dot-separated, units in the unit field).
 | `close.step`, `close.refused` | each close step; a refusal | `step`, `outcome`, `reason` |
 | `store.error` | a failed transaction with code busy, full, corrupt or io (a write, or a read of a store opened for writing), written after the rollback by the command, hook, MCP tool or watch poll that hit it; never for a read-only store or a refused schema. A delivery to another team that opens that team's store records its failure there, with `op` `send` or `resend`. A failure while a store is being opened writes no row, because an open that fails has no connection, an unreadable header, or a file not yet at this binary's schema, which `record_failure` never writes to, and a busy header read means the database stayed locked past the 5 s busy timeout, so a second write would fail the same way; the failure is still reported where it happens | `op` (the command, MCP tool, `turn_end`, `post_tool`, `watch`, `send` or `resend`), `code` |
 
-The `close.step` rows in an archived database end at `finish`: `archive_final` and `delete_state` run after the archive is copied.
+The `close.step` rows in an archived database end at `retire_team_facts`, the first step after `finish`: `archive_final` copies `team.db` after it, and `delete_state` runs after that copy.
+
+The fact sheet's events are not in this table: they live in `$TEAMWIRE_HOME/facts/facts.db`, not in any `team.db` (ADR 0063). Their types are `entry.added`, `entry.revised`, `entry.retired`, `entry.accepted`, `entry.rejected`, `entry.purged`, `entry.checked` and `entry.refused`. Their data carries ids, kinds, scopes, states, grades, codes and actors, never an entry's text. No metric reads them yet, and `teamwire metrics` and `teamwire export` do not show them.
 
 ## 2. Metrics
 

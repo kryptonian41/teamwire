@@ -155,6 +155,7 @@ fn render(report: &VerifyReport, home: &Path, role_named: bool) -> String {
             lines.push(format!("message {id}: the body does not match its hash"));
         }
     }
+    lines.extend(report.facts_note.clone());
     lines.push(String::new());
     lines.push(
         if report.is_clean(role_named) {

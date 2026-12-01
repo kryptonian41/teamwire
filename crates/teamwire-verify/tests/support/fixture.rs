@@ -373,6 +373,12 @@ impl Fixture {
     }
 }
 
+/// Writes `text` at `path`, making its folder first.
+pub fn write_file(path: &Path, text: &str) {
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, text).unwrap();
+}
+
 /// An implementer in a worktree of `repo`, started from its first commit.
 pub fn implementer<'a>(
     role: &'a str,

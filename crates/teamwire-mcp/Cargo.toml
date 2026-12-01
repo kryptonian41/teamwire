@@ -12,6 +12,7 @@ schemars = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 teamwire-core = { workspace = true }
+teamwire-facts = { workspace = true }
 teamwire-msg = { workspace = true }
 teamwire-report = { workspace = true }
 teamwire-store = { workspace = true }

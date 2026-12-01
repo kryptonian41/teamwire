@@ -16,9 +16,16 @@ pub(crate) fn run(args: &McpArgs, global: &Global, _wiring: &Wiring) -> ExitCode
         role,
         token,
         lead,
+        facts,
     } = args;
     let caller = match (team, role, token, lead) {
         (_, _, _, true) => McpCaller::Lead,
+        // Each call is refused when this process carries a member's
+        // variables; the server itself starts so the refusal says why.
+        (_, _, _, false) if *facts => match std::env::current_dir() {
+            Ok(dir) => McpCaller::Facts { dir },
+            Err(e) => return fail("mcp", &format!("no working directory: {e}"), REFUSED),
+        },
         (Some(team), Some(role), token, false) => {
             // `mcp.json` passes the token in the server's environment, so it
             // never shows in the process list. `--token` still works for a
@@ -40,7 +47,8 @@ pub(crate) fn run(args: &McpArgs, global: &Global, _wiring: &Wiring) -> ExitCode
         _ => {
             return fail(
                 "mcp",
-                "name a member with --team and --role (token in TEAMWIRE_TOKEN), or serve the lead with --lead",
+                "name a member with --team and --role (token in TEAMWIRE_TOKEN), serve the lead \
+                 with --lead, or serve the fact tools with --facts",
                 USAGE,
             );
         }

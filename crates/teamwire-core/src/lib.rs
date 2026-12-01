@@ -17,6 +17,7 @@ pub mod config;
 pub mod dialog;
 pub mod event;
 pub mod exclude;
+pub mod fact;
 pub mod harness;
 pub mod host;
 pub mod lead_handoff;
@@ -84,7 +85,7 @@ pub use platform::{
 pub use registry::{Registry, RegistryError};
 pub use sanitize::{OneLine, one_line};
 pub use secret::{RedactedEnv, is_secret_name};
-pub use spec::{MemberSpec, REFS_MAX, TeamSpec, TicketRef};
+pub use spec::{MemberSpec, REFS_MAX, TeamSpec, TicketRef, has_ref};
 pub use split::SplitRequest;
 pub use strings::UnknownString;
 pub use team::{LeadRoute, TeamState};

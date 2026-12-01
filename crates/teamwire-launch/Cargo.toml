@@ -15,7 +15,9 @@ serde_json = { workspace = true }
 sha2 = { workspace = true }
 teamwire-core = { workspace = true }
 teamwire-deliver = { workspace = true }
+teamwire-facts = { workspace = true }
 teamwire-store = { workspace = true }
+teamwire-verify = { workspace = true }
 thiserror = { workspace = true }
 time = { workspace = true }
 tracing = { workspace = true }

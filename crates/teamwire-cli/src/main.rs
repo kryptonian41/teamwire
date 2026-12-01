@@ -27,6 +27,7 @@ mod cmd {
     pub(crate) mod done;
     pub(crate) mod events;
     pub(crate) mod export;
+    pub(crate) mod facts;
     pub(crate) mod handoff;
     pub(crate) mod hook;
     pub(crate) mod host_pick;
@@ -65,10 +66,12 @@ const USAGE: u8 = 3;
 pub(crate) use args::{
     AckArgs, AfkArgs, AfkCommand, AfkStartArgs, AmendArgs, Cli, CloseArgs, Command, DecisionsArgs,
     DialogAnswerArgs, DialogArgs, DialogCommand, DialogShowArgs, DoneArgs, EventsArgs, ExportArgs,
-    Global, HandoffArgs, HookArgs, HookCommand, HookTarget, InboxArgs, InstallArgs, LaunchArgs,
-    LeadArgs, LogArgs, McpArgs, MembersArgs, MetricsArgs, MetricsCommand, ModelsArgs, PrWatchArgs,
-    PresetArgs, ReceivedArgs, ReopenArgs, ResendArgs, SendArgs, SpeckitArgs, SpeckitCommand,
-    SpeckitDraftArgs, StatusArgs, TeamsArgs, UninstallArgs, VerifyArgs, WatchArgs,
+    FactsAcceptArgs, FactsAddArgs, FactsArgs, FactsCheckArgs, FactsCommand, FactsListArgs,
+    FactsReasonArgs, FactsRetireArgs, FactsShowArgs, FactsUpdateArgs, Global, HandoffArgs,
+    HookArgs, HookCommand, HookTarget, InboxArgs, InstallArgs, LaunchArgs, LeadArgs, LogArgs,
+    McpArgs, MembersArgs, MetricsArgs, MetricsCommand, ModelsArgs, PrWatchArgs, PresetArgs,
+    ReceivedArgs, ReopenArgs, ResendArgs, RevisionFlags, SendArgs, SpeckitArgs, SpeckitCommand,
+    SpeckitDraftArgs, StatusArgs, TeamsArgs, UninstallArgs, VerifyArgs, WatchArgs, WriteFlags,
 };
 
 fn main() -> ExitCode {
@@ -100,6 +103,7 @@ fn main() -> ExitCode {
         Command::Received(a) => cmd::received::run(a, global, &wiring),
         Command::Log(a) => cmd::log::run(a, global, &wiring),
         Command::Decisions(a) => cmd::decisions::run(a, global, &wiring),
+        Command::Facts(a) => cmd::facts::run(a, global, &wiring),
         Command::Lead(a) => cmd::lead::run(a, global, &wiring),
         Command::PrWatch(a) => cmd::pr_watch::run(a, global, &wiring),
         Command::Preset(a) => cmd::preset::run(a, global, &wiring),
@@ -206,6 +210,20 @@ mod tests {
             "send tw --to lead --type question --file q.md",
             "resend tw m014 --to api",
             "log tw --role api --json",
+            "facts list --scope repository --kind fact --status suspect --status old --path src/ --all --json",
+            "facts list --team tw --ref linear:ENG-1 --grep bun --grade observed --at HEAD~1 --repo /r",
+            "facts show f001 --history --json",
+            "facts add --kind fact --scope repository --text t --grade observed --command true --exit-code 0 --commit HEAD --output ok",
+            "facts add --kind fact --scope team --text t --grade read --commit HEAD --cite a.rs:3 --cite b.rs:1 --anchor c.rs --recheck true --check-now --in /w --team tw --json",
+            "facts add --kind decision --scope machine --text t --decided-by user --decided-on 2026-12-01 --propose --key k1 --repo /r",
+            "facts update f001 --text t --grade reported --source me --exit-code -1",
+            "facts retire f001 --reason r --replaced-by f002 --json",
+            "facts accept f001",
+            "facts reject f001 --reason r",
+            "facts purge f001 --reason r",
+            "facts check f001 --in /w",
+            "facts check --team tw --pinned-in /c --timeout 600",
+            "facts check --repo /r",
             "lead --adopt tw",
             "pr-watch -R o/r -i 30 123 124",
             "preset",
@@ -221,6 +239,7 @@ mod tests {
             "mcp --team tw --role api --token t",
             "mcp --team tw --role api",
             "mcp --lead",
+            "mcp --facts",
             "doctor",
             "doctor --base main",
             "install",
@@ -267,6 +286,8 @@ mod tests {
             "send tw --to api --type note --text a --file b",
             "mcp",
             "mcp --lead --team tw",
+            "mcp --facts --lead",
+            "mcp --facts --team tw --role api",
             "mcp --team tw",
             "verify tw --waive F",
             "pr-watch -R o/r",
@@ -282,6 +303,13 @@ mod tests {
             "afk start --team run --title Run --task t.md --budget +8h",
             "afk start --team run --title Run --task t.md --budget -2h",
             "afk start --team run --title Run",
+            "facts add --kind fact --scope team",
+            "facts add --kind fact --scope galaxy --text t",
+            "facts add --kind fact --scope team --text t --check-now",
+            "facts check --in /w",
+            "facts check f001 --in /w --pinned-in /c",
+            "facts check f001 --timeout 601",
+            "facts check f001 --timeout 0",
         ] {
             assert!(parse(line).is_err(), "{line}");
         }

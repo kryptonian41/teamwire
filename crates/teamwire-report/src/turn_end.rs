@@ -360,6 +360,7 @@ fn deliver(
     let report = report_file(ctx, &member.role);
     let rendered = Rendered {
         team: team.name.as_str(),
+        team_ulid: &team.ulid,
         team_dir: &dir,
         member,
         record: &record,

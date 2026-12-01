@@ -2,6 +2,7 @@
 //! retry can help.
 
 use serde_json::{Value, json};
+use teamwire_facts::FactError;
 use teamwire_msg::SendError;
 use teamwire_report::DoneError;
 use teamwire_store::StoreError;
@@ -89,6 +90,17 @@ impl From<DoneError> for ToolFailure {
             DoneError::UnknownRole(role) => Self::identity(format!("no member {role}")),
             DoneError::Store(e) => e.into(),
             DoneError::Internal(why) => Self::new("internal", why),
+        }
+    }
+}
+
+/// A fact refusal carries its own code (`refused.fact_quiet`,
+/// `invalid.fact_evidence`, ...); a store failure maps as every other one.
+impl From<FactError> for ToolFailure {
+    fn from(e: FactError) -> Self {
+        match e {
+            FactError::Refused(refusal) => Self::new(refusal.code(), refusal.to_string()),
+            FactError::Store(e) => e.into(),
         }
     }
 }

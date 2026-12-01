@@ -310,10 +310,13 @@ pub(crate) fn write_contract(
     .map_err(fail)
 }
 
+/// Writes the brief copy (and a worktree's `TASK.md`) from `brief`, the
+/// brief with launch's fact pointer line after it, then the harness's files.
 pub(crate) fn write_member_files(
     ctx: &Ctx<'_>,
     dirs: &Dirs,
     m: &PlannedMember,
+    brief: &str,
     launch: &MemberLaunch,
     files: &[teamwire_core::LaunchFile],
     made: &mut Progress,
@@ -327,12 +330,12 @@ pub(crate) fn write_member_files(
             std::fs::set_permissions(&launch.member_dir, std::fs::Permissions::from_mode(0o700))
         })
         .map_err(|e| fail(format!("cannot make {}: {e}", launch.member_dir.display())))?;
-    write_file(ctx.platform, &dirs.brief(role), m.brief.as_bytes(), 0o644).map_err(fail)?;
+    write_file(ctx.platform, &dirs.brief(role), brief.as_bytes(), 0o644).map_err(fail)?;
     if m.worktree.is_some() {
         write_file(
             ctx.platform,
             &m.cwd.join("TASK.md"),
-            m.brief.as_bytes(),
+            brief.as_bytes(),
             0o644,
         )
         .map_err(fail)?;

@@ -1,18 +1,18 @@
-//! The team's `SQLite` database: opening it with the required settings,
-//! migrating it, and one typed transaction method per operation (listed on
-//! `Tx` and `ReadTx`). It also holds `Ctx`, the handle every service takes.
+//! The team's `SQLite` database and the fact store (`facts.db`, ADR 0063):
+//! opening each with the required settings, migrating it, and one typed
+//! transaction method per operation (listed on `Tx`, `ReadTx`, `FactTx` and
+//! `FactReadTx`). It also holds `Ctx`, the handle every service takes.
 //!
 //! Never: hold a write transaction open during an external call; write
-//! outside `Store::write`; create or migrate from `open_read_only`; read
+//! outside `Store::write`; create or migrate from a read-only open; read
 //! the clock (event methods take `at: Timestamp` from `Clock::now`).
 //!
-//! Invariants: every write runs inside BEGIN IMMEDIATE; a `Tx` method that
-//! changes a row also writes its event row in the same transaction, except
-//! the bookkeeping writes named on `Tx`; display ids and per-sender `seq`
-//! come from `counters`, never from counting rows; `application_id` is
-//! `APPLICATION_ID`; a read-write open leaves `user_version` at
-//! `SCHEMA_VERSION`, a read-only open reads an older one as it is; a
-//! damaged row is reported in a `Listing`, never read as success.
+//! Invariants: every write runs inside BEGIN IMMEDIATE and writes its event
+//! row in the same transaction, except the bookkeeping writes named on `Tx`;
+//! display ids come from `counters`, never from counting rows; each file
+//! carries its own `application_id` and is left at its own schema version by
+//! a read-write open; a damaged row is reported in a `Listing`, never read as
+//! success.
 
 mod completion;
 mod ctx;
@@ -20,6 +20,7 @@ mod delivery;
 mod dialog;
 mod error;
 mod export;
+mod facts;
 mod member;
 mod message;
 mod older;
@@ -41,6 +42,10 @@ pub use delivery::{DeliveryRecord, DeliveryUpdate};
 pub use dialog::{AnswerOutcome, DialogRecord, dialogs_from};
 pub use error::{NO_DATABASE_HINT, StoreError};
 pub use export::{ExportClaim, ExportHolder, ExportMark};
+pub use facts::{
+    Added, FACTS_APPLICATION_ID, FACTS_SCHEMA_V1_SQL, FACTS_SCHEMA_VERSION, FactEvent, FactReadTx,
+    FactStore, FactTx, NewCheck, NewEntry, NewRevision, facts_path,
+};
 pub use member::NewMember;
 pub use message::{InboxEntry, MessageFilter, NewMessage, SentRecord, StoredMessage};
 pub use places::{TeamDb, newest_archive, team_databases};

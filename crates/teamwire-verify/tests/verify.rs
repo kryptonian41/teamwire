@@ -15,8 +15,9 @@ pub mod fixture;
 
 use fixture::{Fixture, Repo, implementer, implementer_without_repo, start_secs};
 use sha2::{Digest, Sha256};
-use teamwire_core::{CompletionStatus, FinalSource, Role, RunOutput};
-use teamwire_store::NewCompletion;
+use teamwire_core::fact::{Anchor, FactEvidence, Grade, Kind, Scope, State};
+use teamwire_core::{Actor, CompletionStatus, FinalSource, Role, RunOutput, Ulid};
+use teamwire_store::{FactStore, NewCheck, NewCompletion, NewEntry, NewRevision, facts_path};
 use teamwire_verify::{FlagId, Verdict, VerifyError, VerifyOpts, VerifyRecord, run, waive};
 
 const T0: i64 = 0;
@@ -623,6 +624,383 @@ fn an_uncommitted_path_waiver_ends_at_the_next_commit() {
         [("uncommitted:notes.txt", false)],
         "{record:?}"
     );
+}
+
+// ---- ADR 0063: a fact whose anchored file the branch changed ----
+
+/// One fact a test stores: its scope, its writer, its recheck, its state,
+/// and the one path it anchors, at the blob the repository's HEAD has now.
+struct TestFact<'a> {
+    scope: Scope,
+    author: Actor,
+    team_ulid: Option<Ulid>,
+    repo_key: String,
+    state: State,
+    recheck: Option<&'a str>,
+    anchor: &'a str,
+}
+
+impl<'a> TestFact<'a> {
+    /// A repository fact by the user, active, with no recheck.
+    fn on(repo: &Repo, anchor: &'a str) -> Self {
+        Self {
+            scope: Scope::Repository,
+            author: Actor::User,
+            team_ulid: None,
+            repo_key: repo_key(repo),
+            state: State::Active,
+            recheck: None,
+            anchor,
+        }
+    }
+}
+
+/// The key every fact of `repo` carries: the real path of its git directory.
+fn repo_key(repo: &Repo) -> String {
+    std::fs::canonicalize(repo.path().join(".git"))
+        .unwrap()
+        .display()
+        .to_string()
+}
+
+fn team_ulid(fx: &Fixture) -> Ulid {
+    fx.store
+        .read(|tx| Ok(tx.team()?.map(|t| t.ulid)))
+        .unwrap()
+        .unwrap()
+}
+
+/// Stores `fact` in `facts.db` and returns its display id.
+fn add_fact(fx: &Fixture, repo: &Repo, fact: &TestFact<'_>) -> String {
+    let commit = repo.head();
+    let blob = repo.git(&["rev-parse", &format!("HEAD:{}", fact.anchor)]);
+    let at = teamwire_core::Clock::now(&fx.clock);
+    let mut store = FactStore::open(fx.home.path()).unwrap();
+    let new = NewEntry {
+        kind: Kind::Fact,
+        scope: fact.scope,
+        repo_key: Some(fact.repo_key.clone()),
+        repo_root: Some(repo.path().to_path_buf()),
+        team_ulid: fact.team_ulid,
+        team_name: None,
+        refs: Vec::new(),
+        state: fact.state,
+        client_key: None,
+        revision: NewRevision {
+            text: format!("{} holds", fact.anchor),
+            grade: Some(Grade::Reported),
+            evidence: FactEvidence {
+                source: Some("a test".to_owned()),
+                ..FactEvidence::default()
+            },
+            recheck: fact.recheck.map(str::to_owned),
+            author: fact.author.clone(),
+            author_team_ulid: fact.team_ulid,
+            author_generation: None,
+            anchors: vec![Anchor {
+                path: fact.anchor.to_owned(),
+                blob,
+                commit,
+            }],
+        },
+    };
+    store
+        .write(|tx| tx.add_entry(at, &new))
+        .unwrap()
+        .display_id()
+        .to_owned()
+}
+
+/// The `fact-stale` flags of a record, with their details.
+fn stale_flags(record: &VerifyRecord) -> Vec<(&str, &str)> {
+    record
+        .flags
+        .iter()
+        .filter(|f| f.id.as_str().starts_with("fact-stale:"))
+        .map(|f| (f.id.as_str(), f.detail.as_str()))
+        .collect()
+}
+
+const FOUR_FILES: [(&str, &str); 4] = [
+    ("src/a.rs", "fn a() {}\n"),
+    ("src/b.rs", "fn b() {}\n"),
+    ("src/c.rs", "fn c() {}\n"),
+    ("src/d.rs", "fn d() {}\n"),
+];
+
+#[test]
+fn a_fact_whose_anchored_file_the_branch_changed_is_flagged_with_who_clears_it() {
+    let repo = repo_on_work(&FOUR_FILES);
+    let mut fx = Fixture::new();
+    fx.add_member(&implementer("api", &repo, Some("true"), &["src/"]));
+    let team = team_ulid(&fx);
+    let rechecked = add_fact(
+        &fx,
+        &repo,
+        &TestFact {
+            recheck: Some("true"),
+            ..TestFact::on(&repo, "src/a.rs")
+        },
+    );
+    let own = add_fact(
+        &fx,
+        &repo,
+        &TestFact {
+            scope: Scope::Team,
+            author: Actor::Member(role("api")),
+            team_ulid: Some(team),
+            ..TestFact::on(&repo, "src/b.rs")
+        },
+    );
+    let users = add_fact(&fx, &repo, &TestFact::on(&repo, "src/c.rs"));
+    add_fact(&fx, &repo, &TestFact::on(&repo, "src/d.rs"));
+    repo.commit(
+        &[
+            ("src/a.rs", "fn a() { 1 }\n"),
+            ("src/b.rs", "fn b() { 1 }\n"),
+            ("src/c.rs", "fn c() { 1 }\n"),
+        ],
+        "own work",
+        start_secs() + 5,
+    );
+    report_all_commits(&fx, &repo, "api");
+    let record = run_one(&mut fx, "api");
+    assert_eq!(record.verdict, Verdict::Flagged, "{record:?}");
+    let flags = stale_flags(&record);
+    assert_eq!(
+        flags.iter().map(|(id, _)| *id).collect::<Vec<_>>(),
+        [
+            format!("fact-stale:{rechecked}:src/a.rs"),
+            format!("fact-stale:{own}:src/b.rs"),
+            format!("fact-stale:{users}:src/c.rs"),
+        ],
+        "{record:?}"
+    );
+    let endings = [
+        format!("re-check with teamwire facts check {rechecked}"),
+        format!("update or retire {own}"),
+        format!("the lead updates, retires or waives {users}"),
+    ];
+    for ((_, detail), ending) in flags.iter().zip(&endings) {
+        assert!(detail.ends_with(ending.as_str()), "{detail} / {ending}");
+    }
+}
+
+#[test]
+fn only_live_facts_of_this_repository_and_this_team_are_flagged() {
+    let repo = repo_on_work(&FOUR_FILES);
+    let mut fx = Fixture::new();
+    fx.add_member(&implementer("api", &repo, Some("true"), &["src/"]));
+    let proposed = add_fact(
+        &fx,
+        &repo,
+        &TestFact {
+            state: State::Proposed,
+            ..TestFact::on(&repo, "src/a.rs")
+        },
+    );
+    add_fact(
+        &fx,
+        &repo,
+        &TestFact {
+            repo_key: "/elsewhere/.git".to_owned(),
+            ..TestFact::on(&repo, "src/a.rs")
+        },
+    );
+    add_fact(
+        &fx,
+        &repo,
+        &TestFact {
+            scope: Scope::Team,
+            team_ulid: Some(Ulid::from_parts(teamwire_core::Clock::now(&fx.clock), 7)),
+            ..TestFact::on(&repo, "src/a.rs")
+        },
+    );
+    add_fact(
+        &fx,
+        &repo,
+        &TestFact {
+            state: State::Rejected,
+            ..TestFact::on(&repo, "src/a.rs")
+        },
+    );
+    repo.commit(
+        &[("src/a.rs", "fn a() { 1 }\n")],
+        "own work",
+        start_secs() + 5,
+    );
+    report_all_commits(&fx, &repo, "api");
+    let record = run_one(&mut fx, "api");
+    assert_eq!(
+        stale_flags(&record)
+            .iter()
+            .map(|(id, _)| *id)
+            .collect::<Vec<_>>(),
+        [format!("fact-stale:{proposed}:src/a.rs")],
+        "{record:?}"
+    );
+}
+
+#[test]
+fn a_passing_check_at_head_or_a_retire_clears_fact_stale() {
+    let repo = repo_on_work(&FOUR_FILES);
+    let mut fx = Fixture::new();
+    fx.add_member(&implementer("api", &repo, Some("true"), &["src/"]));
+    let checked = add_fact(&fx, &repo, &TestFact::on(&repo, "src/a.rs"));
+    let retired = add_fact(&fx, &repo, &TestFact::on(&repo, "src/b.rs"));
+    repo.commit(
+        &[
+            ("src/a.rs", "fn a() { 1 }\n"),
+            ("src/b.rs", "fn b() { 1 }\n"),
+        ],
+        "own work",
+        start_secs() + 5,
+    );
+    report_all_commits(&fx, &repo, "api");
+    assert_eq!(stale_flags(&run_one(&mut fx, "api")).len(), 2);
+    let at = teamwire_core::Clock::now(&fx.clock);
+    let blob_now = repo.git(&["rev-parse", "HEAD:src/a.rs"]);
+    let mut store = FactStore::open(fx.home.path()).unwrap();
+    store
+        .write(|tx| {
+            let reader = tx.reader();
+            let checked = reader.entry(&checked)?.unwrap();
+            let retired = reader.entry(&retired)?.unwrap();
+            tx.add_check(
+                at,
+                &NewCheck {
+                    entry: checked.ulid,
+                    n: 1,
+                    commit_sha: Some(repo.head()),
+                    exit_code: 0,
+                    seconds: 1,
+                    output: String::new(),
+                    anchor_blobs: [("src/a.rs".to_owned(), blob_now)].into(),
+                    run_by: Actor::User,
+                    run_by_team_ulid: None,
+                },
+            )?;
+            tx.retire(at, &retired.ulid, "no longer holds", None, &Actor::User)
+        })
+        .unwrap();
+    let record = run_one(&mut fx, "api");
+    assert_eq!(stale_flags(&record), [], "{record:?}");
+}
+
+#[test]
+fn a_passing_check_after_the_branch_deleted_the_anchored_file_clears_fact_stale() {
+    let repo = repo_on_work(&FOUR_FILES);
+    let mut fx = Fixture::new();
+    fx.add_member(&implementer("api", &repo, Some("true"), &["src/"]));
+    let id = add_fact(&fx, &repo, &TestFact::on(&repo, "src/a.rs"));
+    repo.git(&["rm", "--quiet", "src/a.rs"]);
+    repo.commit(&[], "drop a", start_secs() + 5);
+    report_all_commits(&fx, &repo, "api");
+    assert_eq!(stale_flags(&run_one(&mut fx, "api")).len(), 1);
+    let at = teamwire_core::Clock::now(&fx.clock);
+    let mut store = FactStore::open(fx.home.path()).unwrap();
+    store
+        .write(|tx| {
+            let entry = tx.reader().entry(&id)?.unwrap();
+            tx.add_check(
+                at,
+                &NewCheck {
+                    entry: entry.ulid,
+                    n: 1,
+                    commit_sha: Some(repo.head()),
+                    exit_code: 0,
+                    seconds: 1,
+                    output: String::new(),
+                    // A check stores a file missing at its commit as "".
+                    anchor_blobs: [("src/a.rs".to_owned(), String::new())].into(),
+                    run_by: Actor::User,
+                    run_by_team_ulid: None,
+                },
+            )
+        })
+        .unwrap();
+    let record = run_one(&mut fx, "api");
+    assert_eq!(stale_flags(&record), [], "{record:?}");
+}
+
+#[test]
+fn a_fact_stale_waiver_holds_while_its_file_is_unchanged() {
+    let repo = repo_on_work(&FOUR_FILES);
+    let mut fx = Fixture::new();
+    fx.add_member(&implementer("api", &repo, Some("true"), &["src/"]));
+    let id = add_fact(&fx, &repo, &TestFact::on(&repo, "src/a.rs"));
+    let flag = format!("fact-stale:{id}:src/a.rs");
+    repo.commit(
+        &[("src/a.rs", "fn a() { 1 }\n")],
+        "own work",
+        start_secs() + 5,
+    );
+    report_all_commits(&fx, &repo, "api");
+    assert_eq!(run_one(&mut fx, "api").verdict, Verdict::Flagged);
+    waive(
+        &mut fx.ctx(),
+        &role("api"),
+        &FlagId::new(&flag),
+        "the fact is about the old shape",
+    )
+    .unwrap();
+    repo.commit(&[("src/e.rs", "fn e() {}\n")], "more", start_secs() + 7);
+    report_all_commits(&fx, &repo, "api");
+    let record = run_one(&mut fx, "api");
+    assert_eq!(record.verdict, Verdict::Pass, "{record:?}");
+    assert_eq!(
+        waived_of(&record, &[flag.as_str()]),
+        [(flag.as_str(), true)]
+    );
+    repo.commit(&[("src/a.rs", "fn a() { 2 }\n")], "again", start_secs() + 9);
+    report_all_commits(&fx, &repo, "api");
+    let record = run_one(&mut fx, "api");
+    assert_eq!(
+        waived_of(&record, &[flag.as_str()]),
+        [(flag.as_str(), false)],
+        "{record:?}"
+    );
+}
+
+#[test]
+fn a_missing_or_unreadable_fact_store_raises_no_flag_and_adds_one_note() {
+    let repo = repo_on_work(&FOUR_FILES);
+    let mut fx = Fixture::new();
+    fx.add_member(&implementer("api", &repo, Some("true"), &["src/"]));
+    repo.commit(
+        &[("src/a.rs", "fn a() { 1 }\n")],
+        "own work",
+        start_secs() + 5,
+    );
+    report_all_commits(&fx, &repo, "api");
+    let report = run(&mut fx.ctx(), None, VerifyOpts::default()).unwrap();
+    assert_eq!(
+        report.facts_note.as_deref(),
+        Some("fact-stale: not checked, the fact store does not exist yet")
+    );
+    assert_eq!(verdicts(&report), [Verdict::Pass], "{report:?}");
+    let path = facts_path(fx.home.path());
+    fixture::write_file(&path, "not a database");
+    let report = run(&mut fx.ctx(), None, VerifyOpts::default()).unwrap();
+    let note = report.facts_note.clone().unwrap_or_default();
+    assert!(
+        note.starts_with("fact-stale: not checked, the fact store could not be read ("),
+        "{note}"
+    );
+    assert_eq!(verdicts(&report), [Verdict::Pass], "{report:?}");
+    add_fact_after_repair(&fx, &repo, &path);
+    let report = run(&mut fx.ctx(), None, VerifyOpts::default()).unwrap();
+    assert_eq!(report.facts_note, None, "{report:?}");
+}
+
+fn verdicts(report: &teamwire_verify::VerifyReport) -> Vec<Verdict> {
+    report.records.iter().map(|r| r.verdict).collect()
+}
+
+/// Replaces a broken `facts.db` with a real one that holds one unchanged fact.
+fn add_fact_after_repair(fx: &Fixture, repo: &Repo, path: &std::path::Path) {
+    std::fs::remove_file(path).unwrap();
+    add_fact(fx, repo, &TestFact::on(repo, "src/d.rs"));
 }
 
 #[test]

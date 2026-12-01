@@ -73,6 +73,13 @@ impl<'a> Git<'a> {
         Ok(String::from_utf8_lossy(&out.stdout).into_owned())
     }
 
+    /// The git directory this checkout shares with its other worktrees,
+    /// with links resolved: the key the fact sheet names a repository by.
+    pub(crate) fn common_dir(&self) -> Option<std::path::PathBuf> {
+        let out = self.stdout(&["rev-parse", "--git-common-dir"]).ok()?;
+        std::fs::canonicalize(self.dir.join(out.trim())).ok()
+    }
+
     /// The full sha `HEAD` points at.
     pub(crate) fn head(&self) -> Result<String, VerifyError> {
         Ok(self.stdout(&["rev-parse", "HEAD"])?.trim().to_owned())

@@ -178,7 +178,9 @@ fn launch_member(
     if let Some(set) = &m.spec.set {
         put(&mut extra, "set", json!(set));
     }
-    let result = run_member(ctx, plan, dirs, m, &extra, &mut made, &mut steps, warnings);
+    let result = run_member(
+        ctx, plan, dirs, m, &mut extra, &mut made, &mut steps, warnings,
+    );
     match result {
         Ok(()) => LaunchOutcome::Started,
         Err(stop) => {
@@ -271,6 +273,26 @@ fn record_refused(
     }
 }
 
+/// The member's pointer line (ADR 0063 decision 9). A team row that cannot
+/// be read gives the "could not be read" line and a warning, never a stop.
+fn fact_pointer(ctx: &Ctx<'_>, m: &PlannedMember, new: &NewMember) -> crate::facts::Pointer {
+    let team = ctx
+        .store
+        .read(|tx| Ok(tx.team()?.map(|row| (row.ulid, row.created_at))));
+    match team {
+        Ok(Some((ulid, created_at))) => crate::facts::pointer(
+            ctx.home,
+            ctx.platform,
+            ctx.clock,
+            new,
+            m.spec.quiet.unwrap_or(false),
+            (&ulid, created_at),
+        ),
+        Ok(None) => crate::facts::unreadable(&new.role, "the team has no row"),
+        Err(e) => crate::facts::unreadable(&new.role, &e.to_string()),
+    }
+}
+
 /// Sets `key` on a JSON object.
 fn put(data: &mut Value, key: &str, value: Value) {
     if let Some(map) = data.as_object_mut() {
@@ -294,7 +316,7 @@ fn run_member(
     plan: &ValidPlan,
     dirs: &Dirs,
     m: &PlannedMember,
-    extra: &Value,
+    extra: &mut Value,
     made: &mut Progress,
     steps: &mut Steps,
     warnings: &mut Vec<String>,
@@ -339,6 +361,16 @@ fn run_member(
         deadline_s: m.deadline_s,
     };
     let hash = token_hash(&token);
+    // The pointer line and its counts, read before the member is recorded so
+    // `member.creating` carries them. The team's store holds no write here.
+    let pointer = fact_pointer(ctx, m, &new);
+    if let Some(seen) = pointer.seen {
+        put(extra, "facts_seen", json!(seen));
+    }
+    if let Some(warning) = &pointer.warning {
+        warnings.push(warning.clone());
+    }
+    let extra: &Value = extra;
     let at = ctx.clock.now();
     // The close lock is read inside the write that records the member, so a
     // close that took it after validation cannot be missed (CLS-3).
@@ -437,7 +469,8 @@ fn run_member(
             ),
         ));
     }
-    write_member_files(ctx, dirs, m, &launch, &spec.files, made)?;
+    let brief = crate::facts::with_pointer(&m.brief, &pointer.line);
+    write_member_files(ctx, dirs, m, &brief, &launch, &spec.files, made)?;
     steps.mark(ctx, "files");
 
     // 5. Spawn through the host.

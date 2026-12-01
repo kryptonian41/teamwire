@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "teamwire-facts": {
+      "command": "teamwire",
+      "args": ["mcp", "--facts"]
+    }
+  }
+}

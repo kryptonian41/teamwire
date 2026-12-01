@@ -55,6 +55,27 @@ pub struct TicketRef {
     pub id: String,
 }
 
+/// Whether `refs` holds `wanted`. `provider:id` needs that provider (when the
+/// part before the first colon is a valid provider name, else the whole text
+/// is an id); a bare id matches under any provider. `teamwire decisions
+/// --ref` and `teamwire facts list --ref` both match with it.
+pub fn has_ref(refs: &[TicketRef], wanted: &str) -> bool {
+    let (provider, id) = match wanted.split_once(':') {
+        Some((p, id)) if is_provider_name(p) => (Some(p), id),
+        _ => (None, wanted),
+    };
+    refs.iter()
+        .any(|r| r.id.eq_ignore_ascii_case(id) && provider.is_none_or(|p| r.provider == p))
+}
+
+/// `^[a-z][a-z0-9_]{0,15}$`.
+fn is_provider_name(text: &str) -> bool {
+    let mut chars = text.chars();
+    chars.next().is_some_and(|c| c.is_ascii_lowercase())
+        && text.len() <= 16
+        && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+}
+
 impl fmt::Display for TicketRef {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{}:{}", self.provider, self.id)

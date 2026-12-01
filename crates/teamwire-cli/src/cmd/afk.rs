@@ -8,7 +8,8 @@ use std::time::Duration;
 
 use teamwire_core::{Clock, Config, SessionId, TeamName, Timestamp};
 use teamwire_launch::{
-    LeadPlan, SpecError, ValidateEnv, check_title, ensure_hold, lead_process, new_team_lead,
+    LeadPlan, SpecError, ValidateEnv, check_title, ensure_hold, fact_warnings, lead_process,
+    new_team_lead,
 };
 use teamwire_store::{Ctx, NewTeam, Store, StoreError, database_path, open_teams};
 
@@ -94,6 +95,10 @@ fn start(args: &AfkStartArgs, global: &Global, wiring: &Wiring) -> ExitCode {
         Ok(title) => title,
         Err(e) => return refuse_spec(&e),
     };
+    // An AFK run has no members yet and is a new team, so the fact sheet's
+    // warnings name only the machine's proposals and a store that cannot be
+    // read (ADR 0063).
+    let fact_lines = fact_warnings(&env, &[], None);
     if database_path(&home, &team).is_file() {
         return refuse(
             "team_exists",
@@ -182,7 +187,13 @@ fn start(args: &AfkStartArgs, global: &Global, wiring: &Wiring) -> ExitCode {
             );
         }
     };
-    report(&home, &team, ends, args.budget, &warnings);
+    report(
+        &home,
+        &team,
+        ends,
+        args.budget,
+        &[fact_lines, warnings].concat(),
+    );
     ExitCode::SUCCESS
 }
 

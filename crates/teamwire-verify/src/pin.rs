@@ -239,10 +239,7 @@ fn clone_problems(
 /// The git directory that `dir`'s checkout shares with its other worktrees,
 /// with links resolved.
 fn common_dir(ctx: &Ctx<'_>, dir: &Path) -> Option<PathBuf> {
-    let out = Git::new(ctx.platform, dir)
-        .stdout(&["rev-parse", "--git-common-dir"])
-        .ok()?;
-    std::fs::canonicalize(dir.join(out.trim())).ok()
+    Git::new(ctx.platform, dir).common_dir()
 }
 
 /// The commit the member's checkout is on now. A worktree member's folder

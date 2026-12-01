@@ -1491,6 +1491,7 @@ dependencies = [
  "teamwire-close",
  "teamwire-core",
  "teamwire-deliver",
+ "teamwire-facts",
  "teamwire-fakes",
  "teamwire-harness-claude",
  "teamwire-harness-pi",
@@ -1521,6 +1522,7 @@ dependencies = [
  "sha2",
  "teamwire-core",
  "teamwire-deliver",
+ "teamwire-facts",
  "teamwire-fakes",
  "teamwire-store",
  "teamwire-verify",
@@ -1581,6 +1583,19 @@ dependencies = [
  "teamwire-fakes",
  "teamwire-store",
  "tempfile",
+]
+
+[[package]]
+name = "teamwire-facts"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "teamwire-core",
+ "teamwire-fakes",
+ "teamwire-store",
+ "tempfile",
+ "thiserror",
 ]
 
 [[package]]
@@ -1663,8 +1678,10 @@ dependencies = [
  "sha2",
  "teamwire-core",
  "teamwire-deliver",
+ "teamwire-facts",
  "teamwire-fakes",
  "teamwire-store",
+ "teamwire-verify",
  "tempfile",
  "thiserror",
  "time",
@@ -1682,6 +1699,7 @@ dependencies = [
  "serde",
  "serde_json",
  "teamwire-core",
+ "teamwire-facts",
  "teamwire-fakes",
  "teamwire-msg",
  "teamwire-report",

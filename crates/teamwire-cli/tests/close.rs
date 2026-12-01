@@ -249,11 +249,13 @@ fn dry_run_prints_the_plan_and_changes_nothing() {
     for step in [
         "check",
         "lock",
+        "export_facts",
         "archive",
         "remove_worktrees",
         "close_places",
         "release_hold",
         "finish",
+        "retire_team_facts",
         "delete_state",
     ] {
         assert!(
@@ -306,18 +308,20 @@ fn a_full_close_exits_zero_archives_and_names_the_branches_and_unpushed_work() {
         .out
         .lines()
         .filter_map(|l| l.split(':').next())
-        .take(9)
+        .take(11)
         .collect();
     assert_eq!(
         steps,
         [
             "lock",
+            "export_facts",
             "archive",
             "verify_archive",
             "remove_worktrees",
             "close_places",
             "release_hold",
             "finish",
+            "retire_team_facts",
             "archive_final",
             "delete_state"
         ]
@@ -327,6 +331,51 @@ fn a_full_close_exits_zero_archives_and_names_the_branches_and_unpushed_work() {
     let again = rig.teamwire(&["close", "alpha"], None);
     assert_eq!(again.code, 1, "{}{}", again.out, again.err);
     assert!(again.err.contains("no database"), "{}", again.err);
+}
+
+#[test]
+fn close_and_its_dry_run_warn_of_undecided_fact_proposals_and_close_anyway() {
+    let rig = Rig::new();
+    rig.launch(&pane_spec(rig.work.path()));
+    let add = rig.teamwire(
+        &[
+            "facts",
+            "add",
+            "--kind",
+            "fact",
+            "--scope",
+            "team",
+            "--team",
+            "alpha",
+            "--text",
+            "the cache is shared",
+            "--grade",
+            "reported",
+            "--source",
+            "the user",
+            "--propose",
+        ],
+        None,
+    );
+    assert_eq!(add.code, 0, "{}{}", add.out, add.err);
+    let warning = "warning: 1 fact proposals from this team are undecided: teamwire facts list \
+                   --team alpha --status proposed";
+    let dry = rig.teamwire(&["close", "alpha", "--dry-run"], None);
+    assert_eq!(dry.code, 0, "{}{}", dry.out, dry.err);
+    assert_eq!(
+        dry.err.lines().filter(|l| *l == warning).count(),
+        1,
+        "{}",
+        dry.err
+    );
+    let close = rig.teamwire(&["close", "alpha"], None);
+    assert_eq!(close.code, 0, "{}{}", close.out, close.err);
+    assert_eq!(
+        close.err.lines().filter(|l| *l == warning).count(),
+        1,
+        "{}",
+        close.err
+    );
 }
 
 #[test]

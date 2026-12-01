@@ -19,7 +19,7 @@ const L2: &[&str] = &[
     "teamwire-harness-claude",
     "teamwire-harness-pi",
 ];
-const L3: &[&str] = &["teamwire-deliver", "teamwire-verify"];
+const L3: &[&str] = &["teamwire-deliver", "teamwire-verify", "teamwire-facts"];
 const L4: &[&str] = &[
     "teamwire-msg",
     "teamwire-report",

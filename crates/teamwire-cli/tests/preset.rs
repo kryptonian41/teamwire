@@ -589,6 +589,21 @@ fn lead_json_registers_the_lead_mcp_server_with_arguments_the_binary_accepts() {
     assert!(help.out.contains("--lead"), "{}", help.out);
 }
 
+#[test]
+fn facts_json_registers_the_facts_only_server_beside_teamwire() {
+    let doc: Value = serde_json::from_str(&example("mcp/facts.json")).unwrap();
+    assert!(
+        doc["mcpServers"]["teamwire"].is_null(),
+        "the example never replaces a `teamwire` entry"
+    );
+    let server = &doc["mcpServers"]["teamwire-facts"];
+    assert_eq!(server["command"], "teamwire");
+    assert_eq!(server["args"], serde_json::json!(["mcp", "--facts"]));
+    let help = teamwire(&["mcp", "--help"]);
+    assert_eq!(help.code, 0, "{}", help.err);
+    assert!(help.out.contains("--facts"), "{}", help.out);
+}
+
 /// The word after `teamwire ` in every place the skill shows a command: text
 /// in backticks, and lines inside a fenced block.
 fn shown_commands(skill: &str) -> Vec<(String, String)> {
@@ -2015,6 +2030,26 @@ fn the_skill_reads_every_summary_prefix_and_agrees_with_itself() {
 
 /// Fix round 2. `teamwire close` archives the team in the same command, so
 /// an AFK lead has the reporter list a missing closer before it closes.
+/// `team_facts` lists only `current` entries by default, so the closer
+/// asks for every live status, or it never sees a suspect fact.
+#[test]
+fn the_closer_reads_its_teams_facts_of_every_live_status() {
+    let doc = preset_doc("closer");
+    let task = task_of(&doc, "closer");
+    let rules = doc["_rules"].as_array().unwrap();
+    let rule = rules
+        .iter()
+        .filter_map(Value::as_str)
+        .find(|r| r.starts_with("It reads every fact the team wrote"))
+        .unwrap();
+    let statuses = r#"`status: ["current", "suspect", "contradicted", "old", "proposed"]`"#;
+    for text in [task, rule] {
+        assert!(text.contains("`by_team: true`"), "{text}");
+        assert!(text.contains(statuses), "{text}");
+    }
+    assert!(task.contains("--status contradicted --status suspect"));
+}
+
 #[test]
 fn the_afk_skill_lists_a_missing_closer_before_the_close() {
     let afk = example("skills/afk/SKILL.md");

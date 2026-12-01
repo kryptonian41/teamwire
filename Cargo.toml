@@ -20,6 +20,7 @@ teamwire-harness-claude = { path = "crates/teamwire-harness-claude" }
 teamwire-harness-pi = { path = "crates/teamwire-harness-pi" }
 teamwire-deliver = { path = "crates/teamwire-deliver" }
 teamwire-verify = { path = "crates/teamwire-verify" }
+teamwire-facts = { path = "crates/teamwire-facts" }
 teamwire-msg = { path = "crates/teamwire-msg" }
 teamwire-report = { path = "crates/teamwire-report" }
 teamwire-launch = { path = "crates/teamwire-launch" }

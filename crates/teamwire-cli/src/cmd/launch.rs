@@ -6,7 +6,8 @@ use std::process::ExitCode;
 
 use teamwire_core::{Clock, Config};
 use teamwire_launch::{
-    LaunchOutcome, ValidPlan, ValidateEnv, launch, parse_spec, unknown_key_warnings, validate,
+    LaunchOutcome, ValidPlan, ValidateEnv, fact_warnings, launch, parse_spec, unknown_key_warnings,
+    validate,
 };
 use teamwire_store::{Ctx, Store};
 
@@ -101,7 +102,17 @@ pub(crate) fn run(args: &LaunchArgs, global: &Global, wiring: &Wiring) -> ExitCo
         return ExitCode::from(REFUSED);
     }
     // Unknown keys are warned about, never refused: the spec still launches.
-    for warning in unknown_key_warnings(&text).iter().chain(&plan.warnings) {
+    // So are the fact sheet's stale facts and waiting proposals (ADR 0063).
+    let fact_lines = fact_warnings(
+        &env,
+        &plan.members,
+        running_team(&home, &plan.spec.team).as_ref(),
+    );
+    for warning in unknown_key_warnings(&text)
+        .iter()
+        .chain(&plan.warnings)
+        .chain(&fact_lines)
+    {
         eprintln!("warning: {warning}");
     }
     if args.dry_run {
@@ -207,4 +218,18 @@ fn print_plan(plan: &ValidPlan) {
         );
     }
     println!("nothing was created");
+}
+
+/// The ULID of team `name` when its store already exists, as for `--add`.
+/// At a first launch there is none, so no fact can be this team's yet: an
+/// archived team of the same name is another team.
+fn running_team(
+    home: &std::path::Path,
+    name: &teamwire_core::TeamName,
+) -> Option<teamwire_core::Ulid> {
+    let store = Store::open_read_only(home, name).ok()?;
+    store
+        .read(|tx| Ok(tx.team()?.map(|row| row.ulid)))
+        .ok()
+        .flatten()
 }

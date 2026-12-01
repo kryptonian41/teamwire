@@ -207,14 +207,16 @@ use teamwire_core::{Clock, HoldInfo, Pid, ReleaseOutcome, Role, Timestamp};
 use teamwire_fakes::HoldEvent;
 use teamwire_store::{Ctx, Store};
 
-const ORDER: [&str; 9] = [
+const ORDER: [&str; 11] = [
     "lock",
+    "export_facts",
     "archive",
     "verify_archive",
     "remove_worktrees",
     "close_places",
     "release_hold",
     "finish",
+    "retire_team_facts",
     "archive_final",
     "delete_state",
 ];
@@ -307,7 +309,10 @@ fn a_full_close_runs_the_fixed_order_and_archives_everything() {
         assert_eq!(sha(&std::fs::read(dir.join(path)).unwrap()), hash, "{path}");
         listed.push(path);
     }
-    assert_eq!(listed, ["comms/m001.md", "reports/api.md", "team.db"]);
+    assert_eq!(
+        listed,
+        ["comms/m001.md", "facts.json", "reports/api.md", "team.db"]
+    );
     let db = Store::open_read_only_at(&dir.join("team.db")).unwrap();
     assert_eq!(db.integrity_check().unwrap(), "ok");
     let team = db.read(|tx| tx.team()).unwrap().unwrap();
@@ -329,17 +334,20 @@ fn a_full_close_runs_the_fixed_order_and_archives_everything() {
         })
         .collect();
     // The archive is copied before archive_final records itself, and it must
-    // be verified before delete_state runs, so the archived steps end at finish.
+    // be verified before delete_state runs, so the archived steps end at
+    // retire_team_facts, the first step after finish.
     assert_eq!(
         steps,
         [
             "lock",
+            "export_facts",
             "archive",
             "verify_archive",
             "remove_worktrees",
             "close_places",
             "release_hold",
-            "finish"
+            "finish",
+            "retire_team_facts"
         ]
     );
 }
@@ -1046,7 +1054,12 @@ fn keep_state_leaves_the_directory_marked_closed_and_a_rerun_can_finish_it() {
     assert_eq!(again.stopped_at, None, "{again:?}");
     assert_eq!(
         step_names(&again),
-        ["archive", "verify_archive", "delete_state"]
+        [
+            "retire_team_facts",
+            "archive",
+            "verify_archive",
+            "delete_state"
+        ]
     );
     assert!(!rig.team_dir().exists());
     assert_ne!(again.archive.unwrap(), first);

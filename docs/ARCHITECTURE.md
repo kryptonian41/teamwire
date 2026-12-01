@@ -23,6 +23,14 @@ It does five jobs:
 5. **Verify and close**: run each member's check, flag weakened tests and
    out-of-scope edits, then archive and tear down in a safe order.
 
+Beside the teams, teamwire keeps one fact sheet for the machine,
+`$TEAMWIRE_HOME/facts/facts.db` (ADR 0063): graded facts and dated
+decisions that outlive a team. Every step of a run reads it or writes it.
+Launch adds a pointer line with counts to each brief and warns about stale
+facts. Members read and record facts through two MCP tools. Verify flags a
+fact whose anchored file a member's diff changed. Close exports the team's
+entries into the archive and retires the team's working memory.
+
 The user's priorities decide every trade-off, in this order:
 
 | Priority | What it means here |
@@ -48,7 +56,7 @@ and no host (ADP-1).
 | Crate | What it does |
 | --- | --- |
 | `teamwire-core` | Shared types (team, member, message, completion, event), the error codes, the `Harness`, `LeadSetup`, `Host`, `Platform` and `Clock` traits, the lead setup's shared apply loop (ADR 0031), the capability record, the adapter registry keyed by string ids, the text sanitiser, and the lead handoff's point and file paths (`Fill::lead_handoff_at`, `HandoffFiles`, ADR 0051). No I/O. |
-| `teamwire-store` | Opens a team's SQLite database with the required settings, runs migrations, and offers typed transactions for every table. The only code that writes state. |
+| `teamwire-store` | Opens a team's SQLite database, and the fact sheet's `facts.db`, with the required settings, runs migrations, and offers typed transactions for every table. The open and migrate code takes a schema (an `application_id` and a migration list), so both stores share it. The only code that writes state. |
 | `teamwire-platform` | Operating-system facts: pid liveness, a process's environment and arguments, running a command in its own process group with a timeout, atomic file writes, creating and removing directories, file locks (`flock`, through `Platform::lock_file`), and the sleep hold (`caffeinate` on macOS). |
 | `teamwire-host-herdr` | The `Host` trait for herdr, through herdr's JSON CLI. Also sets herdr labels once at launch. |
 | `teamwire-host-tmux` | The `Host` trait for tmux. |
@@ -59,10 +67,11 @@ and no host (ADP-1).
 | `teamwire-report` | Completions (`done`), the report check, result files, delivery of results to the lead, and the harness-neutral part of the turn-end and in-turn hooks. It also words the lead's handoff note and held stop, and lists what `teamwire lead --missed` shows (ADR 0051). |
 | `teamwire-launch` | Spec validation, worktrees, setup, the contract text (data files, one per member kind), spawning members, the sleep hold. It runs the order of `teamwire handoff` in `hand_off` (ADR 0032), with close's checks and place close passed in by the CLI, and the order of `teamwire lead --handoff` in `lead_hand_off` (ADR 0051). |
 | `teamwire-verify` | Runs checks, diffs from the start commit, applies the per-language rules, writes verify records and waivers. |
+| `teamwire-facts` | The fact sheet's service (ADR 0063): writes to `$TEAMWIRE_HOME/facts/facts.db` with their evidence checked in git, the status of each entry worked out at every read, re-checks of a fact's `recheck` command, launch's pointer counts, and close's export and retire of a team's entries. Layer 3: it depends on core and store only. |
 | `teamwire-close` | Whole-team close and single-member removal, in the fixed order, with the archive. |
 | `teamwire-watch` | The watch loop and the status view. Both derive each member's state the same way, except that status reads an idle `"dispatch": false` member quiet at once (WAT-3) and measures ages in wall time, because only a running watch measures sleeps. |
 | `teamwire-otel` | Local metrics queries and the OpenTelemetry export. |
-| `teamwire-mcp` | The stdio MCP server (`rmcp`), a thin front for `msg`, `report` and `watch`. |
+| `teamwire-mcp` | The stdio MCP server (`rmcp`), a thin front for `msg`, `report`, `watch` and `facts`. `teamwire mcp --facts` serves only the two fact tools, for the user, with no team. |
 | `teamwire-cli` | The `teamwire` binary: argument parsing, wiring concrete adapters, exit codes. For `teamwire handoff` (ADR 0027, ADR 0032), `teamwire-launch` and `teamwire-close` may not depend on each other, so `cmd/handoff.rs` passes close's checks and place close to launch's `hand_off`. |
 | `tests/fakes` (`teamwire-fakes`) | The fake host, harness and platform, the fake `herdr` and `claude` binaries, and the contract-test suites every adapter must pass. |
 
@@ -103,6 +112,8 @@ All state for a team sits in `$TEAMWIRE_HOME/teams/<team>/`:
 | `outbox/<role>.md` | report | Result file for the newest completion, marked generated |
 | `reports/<role>.md` | the member | The member's own long report |
 | `verify/<role>.log` | verify | Full check output |
+| `facts.json` | close (`export_facts`) | Every fact sheet entry of this team, of any scope, with its revisions and checks, as `{"entries": [...], "errors": [...]}`, written right before the archive so the archive holds it (ADR 0063) |
+| `$TEAMWIRE_HOME/facts/facts.db` (with `-wal`, `-shm`) | teamwire only | The fact sheet, one store for every team (ADR 0063). Its tables are below |
 | `$TEAMWIRE_HOME/handoffs/<session id>/` | the old lead, the lead's hooks | `handoff.md`, the document an old lead writes for the new lead; `noted` and `held`, two empty marker files the lead's tool hook and Stop hook write with `Platform::write_atomic`, so the note and the held stop each come once (ADR 0051). A session id that is not a safe folder name has no folder. Nothing deletes it |
 | `$TEAMWIRE_HOME/locks/exclude-<sha256>.lock` | launch, close | An empty file, made if missing and never deleted. Launch and close hold the kernel's `flock` on it, through `Platform::lock_file`, while they rewrite `info/exclude`, waiting at most 10 s. The lock ends with the holder's open file, so a killed holder leaves nothing held |
 | `$TEAMWIRE_HOME/locks/worktree-<sha256>.lock` | launch, close | An empty file, made if missing and never deleted. The hash names a repository's git common directory. Launch and close hold the kernel's `flock` on it, through `Platform::lock_file`, around each `git worktree add`, `remove` and `prune` they run in that repository, waiting at most 300 s. The lock ends with the holder's open file, so a killed holder leaves nothing held |
@@ -125,6 +136,29 @@ crate and listed in `docs/api/core.md`):
 | `counters` | named counter | `name` (`display_id`, `seq:<sender>`, `completion:<role>`, `watch.stalls_ended`), `value` |
 | `events` | state change | `seq` (autoincrement), `ulid`, `time`, `type`, `role`, `subject`, `data` (JSON), `writer_version` (`<crate version>+<12 hex commit>` or `+unknown`; compared as text, never parsed) |
 | `metric_export` | exporter | `last_event_seq`, `claimed_to`, `claimed_by`, `claimed_by_started_at`, `claimed_at` |
+
+The fact sheet's database, `$TEAMWIRE_HOME/facts/facts.db`, is not per
+team, so it changes STO-1 (ADR 0063). It has its own `application_id`
+(`0x54574654`) and its own `user_version`, 1, with its own migration list.
+Its pragmas and busy timeout are those of `team.db`. The first write creates
+it, and a read-only open of a missing file creates nothing (WAT-11). No
+command holds `team.db` and `facts.db` open for writing at once (ADR 0016):
+it reads the team row first, closes that transaction, then writes
+`facts.db`. Its tables (exact DDL in `crates/teamwire-store/src/facts/schema_v1.sql`):
+
+| Table | One row per | Key columns |
+| --- | --- | --- |
+| `entries` | fact or decision, never deleted | `ulid`, `display_id` (`f001`, unique), `kind` (`fact`, `decision`), `scope` (`team`, `repository`, `machine`), `repo_key` (the real path of the repository's git common directory), `repo_root`, `team_ulid` and `team_name` (a `team` entry needs them), `refs` (the team's ticket refs at the add), `state` (`active`, `proposed`, `retired`, `rejected`, `purged`), `client_key` (unique with the first revision's author), `created_at`, `updated_at`, `retired_reason`, `replaced_by`, `purged_by_kind`, `purged_by_role`, `purged_at`, `purged_reason` |
+| `revisions` | revision of an entry | `entry_ulid` and `n` (key), `text`, `grade` (`observed`, `read`, `reported`; NULL for a decision), `evidence` (JSON), `recheck`, `author_kind` (`user`, `lead`, `member`), `author_role` (set only for a member), `author_team_ulid`, `author_generation`, `written_at` |
+| `anchors` | anchored path of a revision | `entry_ulid`, `n`, `path` (key), `blob`, `commit_sha` |
+| `checks` | run of a fact's recheck | `ulid`, `entry_ulid`, `n` (the revision checked), `commit_sha`, `exit_code`, `seconds`, `output` (the last 400 characters), `anchor_blobs` (JSON path to blob), `run_by_kind`, `run_by_role`, `run_by_team_ulid`, `at` |
+| `counters` | named counter | `name` (`display_id`), `value` |
+| `events` | change | as a team's `events`, with the types `entry.added`, `entry.revised`, `entry.retired`, `entry.accepted`, `entry.rejected`, `entry.purged`, `entry.checked`, `entry.refused`. Its `data` never holds an entry's text, evidence, recheck or output |
+
+An entry's status (`current`, `suspect`, `contradicted`, `old`, or its
+state) is worked out at every read and never stored. Purge empties the text,
+evidence and recheck of every revision and the output of every check, and
+keeps the row.
 
 Rules that hold across the model:
 
@@ -267,6 +301,13 @@ Principles, each with the requirement it serves:
 - **Two versions at once.** Both open the same database. The older one
   refuses when the schema is newer than it knows. Every event row records the
   writer's version.
+- **The fact sheet never stops a run.** A `facts.db` that is missing or
+  cannot be read gives launch a line in each brief and a warning, gives
+  verify one note line and no `fact-stale` flag, makes close's two fact
+  steps record a skipped outcome and go on, and gives the result file one
+  line in `## Facts written` (ADR 0063). `teamwire doctor` reports it on its
+  `facts store` line. Every git call of the fact sheet's service is bounded
+  by 10 s.
 - **Full disk.** SQLite rolls the transaction back and teamwire exits 6 with
   a message that names the database file. Hooks still exit 0. `launch` refuses
   when the state directory's disk has less than 200 MB free, and `doctor`

@@ -1,4 +1,4 @@
-//! The ten tools through a real `rmcp` client on an in-process pipe: what
+//! The twelve tools through a real `rmcp` client on an in-process pipe: what
 //! each returns on success and on refusal, and that a refusal stores only
 //! its own event.
 #![expect(
@@ -18,7 +18,7 @@ use teamwire_msg::CallerEnv;
 use rig::{Rig, call, ok, refused, sid, token_of, two_members};
 
 #[tokio::test]
-async fn tool_list_is_the_ten_tools_of_the_doc() {
+async fn tool_list_is_the_twelve_tools_of_the_doc() {
     let rig = Rig::new();
     let client = rig.member_client("api", "x").await;
     let mut snapshot = Vec::new();
@@ -61,6 +61,8 @@ async fn tool_list_is_the_ten_tools_of_the_doc() {
             "team_log(limit, role, team)",
             "team_teams(team)",
             "team_decisions(grep, limit, of, ref, role, team)",
+            "team_facts(at, by_team, grade, grep, history, id, kind, limit, paths, ref, repo, scope, status, team)",
+            "team_fact(anchors, evidence, grade, id, key, kind, op*, propose, reason, recheck, replaced_by, repo, scope, team, text)",
         ]
     );
     // A 2026 client requires the cache fields on the listing itself.

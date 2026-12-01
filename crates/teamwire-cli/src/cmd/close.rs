@@ -249,16 +249,16 @@ fn removal_stopped_message(
     }
 }
 
-/// A whole-team close while no closer has reported. It is said first, and
-/// the close goes on.
-fn show_closer_warning(warning: Option<&String>) {
-    if let Some(text) = warning {
+/// A whole-team close while no closer has reported, or with fact proposals
+/// no lead decided. Each is said first, and the close goes on.
+fn show_warnings(warnings: [Option<&String>; 2]) {
+    for text in warnings.into_iter().flatten() {
         warn(&format!("warning: {text}"));
     }
 }
 
 fn show_plan(plan: &ClosePlan) -> ExitCode {
-    show_closer_warning(plan.closer_warning.as_ref());
+    show_warnings([plan.closer_warning.as_ref(), plan.facts_warning.as_ref()]);
     for CloseStep { step, detail } in &plan.steps {
         say_line(&format!("[dry-run] {step}: {detail}"));
     }
@@ -277,7 +277,10 @@ fn show_report(
     team: &TeamName,
     lock: Lock,
 ) -> ExitCode {
-    show_closer_warning(report.closer_warning.as_ref());
+    show_warnings([
+        report.closer_warning.as_ref(),
+        report.facts_warning.as_ref(),
+    ]);
     for StepOutcome { step, ok, detail } in &report.steps {
         if *ok {
             say_line(&format!("{step}: {detail}"));
