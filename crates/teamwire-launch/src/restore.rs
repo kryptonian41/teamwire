@@ -133,14 +133,18 @@ pub fn restore(
 ) -> Result<RestoreReport, RestoreError> {
     let mut report = RestoreReport::default();
     let source = pick_source(env.home, team, opts)?;
-    if let Source::Archive(dir) = &source {
-        refuse_odd_files(dir, true).map_err(|why| {
-            RestoreError::Refused(format!(
-                "the archive {} failed its check: {why}",
-                dir.display()
-            ))
-        })?;
-    }
+    let is_archive = matches!(source, Source::Archive(_));
+    refuse_odd_files(source.dir(), is_archive).map_err(|why| {
+        let what = if is_archive {
+            "archive"
+        } else {
+            "state folder"
+        };
+        RestoreError::Refused(format!(
+            "the {what} {} failed restore's check: {why}",
+            source.dir().display()
+        ))
+    })?;
     let found = read_source(&source)?;
     // A role the team never had is refused before anything changes: once
     // the store write opened the team, `--restore` cannot run again.
@@ -281,6 +285,14 @@ fn pick_source(home: &Path, team: &TeamName, opts: &RestoreOpts) -> Result<Sourc
     if db.is_file() {
         let store = Store::open_read_only(home, team);
         let row = team_row(&store)?;
+        if row.name != *team {
+            return Err(RestoreError::Refused(format!(
+                "{} holds team {}, not {team}; restore brings a team back only under its own \
+                 name, so move that folder away",
+                state_dir.display(),
+                row.name
+            )));
+        }
         if row.state != TeamState::Closed {
             let role = opts
                 .role

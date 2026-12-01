@@ -185,3 +185,37 @@ fn a_note_the_folder_no_longer_matches_is_removed_and_the_folder_is_kept_state()
     assert_eq!(bed.restored_event(), json!({ "source": "kept_state" }));
     assert!(!bed.note().exists());
 }
+
+fn refused(result: Result<RestoreReport, RestoreError>) -> String {
+    match result {
+        Err(RestoreError::Refused(why)) => why,
+        other => unreachable!("expected a refusal, got {other:?}"),
+    }
+}
+
+/// An archive folder that is a symbolic link is refused: its target can be
+/// another home's archive, whose per-run files name that other home.
+#[test]
+fn an_archive_folder_that_is_a_symbolic_link_is_refused() {
+    let bed = bed();
+    let elsewhere = bed.home.path().join("elsewhere");
+    std::fs::rename(&bed.archive, &elsewhere).unwrap();
+    std::os::unix::fs::symlink(&elsewhere, &bed.archive).unwrap();
+    let why = refused(bed.restore(None));
+    assert!(why.contains("is a symbolic link"), "{why}");
+    assert!(!bed.home.path().join("teams/alpha").exists());
+}
+
+/// An archived `team.db` that is a symbolic link is refused, even when its
+/// target has the same bytes, so its hash still matches.
+#[test]
+fn an_archived_team_db_that_is_a_symbolic_link_is_refused() {
+    let bed = bed();
+    let db = bed.archive.join("team.db");
+    let copy = bed.home.path().join("team.db.copy");
+    std::fs::rename(&db, &copy).unwrap();
+    std::os::unix::fs::symlink(&copy, &db).unwrap();
+    let why = refused(bed.restore(None));
+    assert!(why.contains("team.db is not a regular file"), "{why}");
+    assert!(!bed.home.path().join("teams/alpha").exists());
+}

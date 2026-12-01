@@ -4,6 +4,10 @@
 //! `crates/teamwire-cli/tests/reopen_restore.rs`.
 
 #![expect(
+    clippy::disallowed_methods,
+    reason = "a test stands in for a person who moves, renames or links a team's folder by hand"
+)]
+#![expect(
     clippy::unwrap_used,
     clippy::panic,
     clippy::redundant_closure_for_method_calls,
@@ -45,13 +49,18 @@ fn at(n: i64) -> Timestamp {
 /// Team `alpha`, led by `old-lead` on the fake harness, in its state folder.
 /// With `closed`, it was closed with `--keep-state`.
 fn team(rig: &Rig, closed: bool) {
-    let mut store = Store::open(rig.home.path(), &alpha()).unwrap();
+    team_named(rig, &alpha(), closed);
+}
+
+/// [`team`], under the name `name`.
+fn team_named(rig: &Rig, name: &TeamName, closed: bool) {
+    let mut store = Store::open(rig.home.path(), name).unwrap();
     store
         .write(|tx| {
             tx.create_team(
                 at(0),
                 &NewTeam {
-                    name: alpha(),
+                    name: name.clone(),
                     title: "Alpha".to_owned(),
                     lead_harness: HarnessId::from_static(FakeHarness::ID),
                     lead_host: HostId::from_static(FakeHost::ID),
@@ -306,4 +315,61 @@ fn a_state_folder_deleted_while_restore_waited_for_the_lock_is_refused() {
         matches!(&result, Err(RestoreError::Refused(_))),
         "{result:?}"
     );
+}
+
+/// A kept folder whose database records another team is refused: a closed
+/// team beta's folder renamed to `teams/alpha` would open beta's row under
+/// alpha's name.
+#[test]
+fn a_kept_folder_that_holds_another_team_is_refused() {
+    let rig = Rig::new();
+    let beta = TeamName::parse("beta").unwrap();
+    team_named(&rig, &beta, true);
+    let teams = rig.home.path().join("teams");
+    std::fs::rename(teams.join("beta"), teams.join("alpha")).unwrap();
+    rig.harness.set_interactive_caller(sid("new-lead"));
+    let why = refusal(run(&rig, &RestoreOpts::default()));
+    assert!(why.contains("holds team beta, not alpha"), "{why}");
+    let row = Store::open_read_only(rig.home.path(), &alpha())
+        .unwrap()
+        .read(|tx| tx.team())
+        .unwrap()
+        .unwrap();
+    assert_eq!(row.state, TeamState::Closed, "nothing was opened");
+}
+
+/// A symbolic link in a kept folder is refused: teamwire never writes one
+/// there, and its target can be another home's files.
+#[test]
+fn a_kept_folder_with_a_symbolic_link_is_refused() {
+    let rig = Rig::new();
+    team(&rig, true);
+    let outside = rig.work.path().join("outside.md");
+    std::fs::write(&outside, "elsewhere\n").unwrap();
+    let briefs = rig.home.path().join("teams/alpha/briefs");
+    std::fs::create_dir_all(&briefs).unwrap();
+    std::os::unix::fs::symlink(&outside, briefs.join("api.md")).unwrap();
+    rig.harness.set_interactive_caller(sid("new-lead"));
+    let why = refusal(run(&rig, &RestoreOpts::default()));
+    assert!(
+        why.contains("symbolic link") && why.contains("briefs/api.md"),
+        "{why}"
+    );
+    assert_eq!(team_row(&rig).state, TeamState::Closed);
+}
+
+/// `teams/alpha` that is itself a symbolic link is refused: restore would
+/// write its migration and its open into the link's target.
+#[test]
+fn a_kept_folder_that_is_a_symbolic_link_is_refused() {
+    let rig = Rig::new();
+    team(&rig, true);
+    let state = rig.home.path().join("teams/alpha");
+    let elsewhere = rig.work.path().join("alpha-elsewhere");
+    std::fs::rename(&state, &elsewhere).unwrap();
+    std::os::unix::fs::symlink(&elsewhere, &state).unwrap();
+    rig.harness.set_interactive_caller(sid("new-lead"));
+    let why = refusal(run(&rig, &RestoreOpts::default()));
+    assert!(why.contains("is a symbolic link"), "{why}");
+    assert_eq!(team_row(&rig).state, TeamState::Closed);
 }
