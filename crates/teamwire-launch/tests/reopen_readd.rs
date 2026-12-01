@@ -196,7 +196,7 @@ fn an_unchanged_branch_comes_back_with_task_md_and_its_exclude_line() {
         readded(&store),
         [json!({
             "path": worktree.to_string_lossy(), "branch": "api", "tip": tip,
-            "accepted_moved": false, "setup": "",
+            "accepted_moved": false, "moved": false, "setup": "",
             "excluded": [{ "file": file.to_string_lossy(), "lines": ["/TASK.md"] }],
         })]
     );
@@ -239,6 +239,19 @@ fn a_moved_branch_is_refused_with_its_commits_unless_accept_moved() {
         "{:?}",
         report.warnings
     );
+    assert_eq!(readded(&store)[0]["accepted_moved"], json!(true));
+    assert_eq!(readded(&store)[0]["moved"], json!(true));
+}
+
+/// `--accept-moved` on a branch that did not move lets nothing through, so
+/// the event says the branch had not moved.
+#[test]
+fn accept_moved_on_an_unchanged_branch_records_that_nothing_moved() {
+    let rig = Rig::new();
+    let Closed { mut store, .. } = closed(&rig, None, None);
+    let report = run(&rig, &mut store, &opts(true));
+    assert_eq!(api(&report), &ReopenOutcome::Reopened, "{report:?}");
+    assert_eq!(readded(&store)[0]["moved"], json!(false));
     assert_eq!(readded(&store)[0]["accepted_moved"], json!(true));
 }
 

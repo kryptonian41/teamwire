@@ -186,12 +186,12 @@ export function describe(row: EventRow, resultN: number | null = null): { label:
       };
     }
     // Reopen added a member's worktree again on its recorded branch
-    // (teamwire ADR 0065). `moved` counts later commits the lead accepted.
+    // (teamwire ADR 0065). `moved` is true when the branch had commits past
+    // its recorded tip and the lead let them through with --accept-moved.
     case "member.worktree_readded": {
-      const moved = num(d, "moved");
       return {
         label: who && `${who}'s worktree added again`,
-        details: join([str(d, "branch"), moved === null || moved === 0 ? null : `${plural(moved, "later commit")} accepted`]),
+        details: join([str(d, "branch"), d["moved"] === true ? "moved since its recorded tip, accepted" : null]),
       };
     }
     case "member.completed": {

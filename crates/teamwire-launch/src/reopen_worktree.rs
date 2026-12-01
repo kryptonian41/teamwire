@@ -40,10 +40,13 @@ struct Recorded<'m> {
     path: &'m Path,
 }
 
-/// What the branch rules found: the tip to add at, and whether git still
-/// lists the member's own worktree after its folder was deleted by hand.
+/// What the branch rules found: the tip to add at, whether the branch had
+/// moved past its recorded tip (so `--accept-moved` let it through), and
+/// whether git still lists the member's own worktree after its folder was
+/// deleted by hand.
 struct Checked {
     tip: String,
+    moved: bool,
     stale_record: bool,
 }
 
@@ -200,19 +203,19 @@ fn branch_rules(
                 rec.branch,
                 short(tip)
             ));
-            Ok(listed.checked(now))
+            Ok(listed.checked(now, false))
         }
         (Some(why), _) if opts.accept_moved => {
             said.warnings.push(format!(
                 "{role}: {why}\n--accept-moved: teamwire verify will count those commits as {role}'s own"
             ));
-            Ok(listed.checked(now))
+            Ok(listed.checked(now, true))
         }
         (Some(why), _) => Err(ReopenOutcome::refused(format!(
             "{why}\nto add the worktree back anyway, run reopen again with --accept-moved; \
              teamwire verify will then count those commits as this member's own"
         ))),
-        (None, None) => Ok(listed.checked(now)),
+        (None, None) => Ok(listed.checked(now, false)),
     }
 }
 
@@ -253,9 +256,10 @@ impl Listed {
         listed
     }
 
-    fn checked(&self, tip: String) -> Checked {
+    fn checked(&self, tip: String, moved: bool) -> Checked {
         Checked {
             tip,
+            moved,
             stale_record: self.stale_own,
         }
     }
@@ -389,6 +393,7 @@ fn add_back(
         "branch": rec.branch,
         "tip": tip,
         "accepted_moved": opts.accept_moved,
+        "moved": checked.moved,
         "setup": setup,
         "excluded": excluded
             .iter()

@@ -241,7 +241,7 @@ so they need no schema change:
 | `team.restored` | `source`, `archive`, `sums_sha256` | Where `reopen --restore` took the team's state from: `archive`, with the archive's path and the SHA-256 of its `SHA256SUMS` file, or `kept_state` (ADR 0065). |
 | `member.creating` | `setup` | The setup command launch runs for the member, or `""` for none. Reopen runs it again when it adds the member's worktree back. A missing key means an older build launched the member (ADR 0065). |
 | `close.step` (`remove_worktrees`) | `tips`, `rescues` | Role to the commit the member's branch pointed at when close removed its worktree, and role to the rescue branch close made. Reopen reads them to tell new commits from the member's own (ADR 0065). |
-| `member.worktree_readded` | `path`, `branch`, `tip`, `accepted_moved`, `setup`, `excluded` | The worktree reopen added back, the commit it was added at, whether `--accept-moved` let commits through, the setup that ran (`""` for none), and the `info/exclude` lines it added, in the shape of `member.started`. Close takes those lines back (ADR 0065). |
+| `member.worktree_readded` | `path`, `branch`, `tip`, `accepted_moved`, `moved`, `setup`, `excluded` | The worktree reopen added back, the commit it was added at, whether `--accept-moved` was given, whether the branch had moved past its recorded tip so that `--accept-moved` let it through, the setup that ran (`""` for none), and the `info/exclude` lines it added, in the shape of `member.started`. Close takes those lines back (ADR 0065). |
 
 `ReadTx::lead_cwd` returns the `lead_cwd` of the newest `team.created` or
 `team.lead_adopted` event, even when that event holds none, because an older
