@@ -489,7 +489,7 @@ into its own `$TEAMWIRE_HOME` (ADR 0065). The steps run in this order:
    folder `teams/<team>` that `close --keep-state` left is used in place,
    with no archive check and no copy. `--archive DIR` names a folder under
    `$TEAMWIRE_HOME/archive/` by its plain name, as `teamwire events
-   --archive` does. A value with `/` or `..` is refused. Otherwise restore
+   --archive` does. A value with a `/`, or that is `.` or `..`, is refused. Otherwise restore
    uses the newest archive of the team. `--archive` together with a kept
    folder is refused, and the refusal names both.
 2. **The caller.** Restore makes the calling session the team's lead. So
