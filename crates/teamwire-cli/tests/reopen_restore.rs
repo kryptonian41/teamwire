@@ -165,11 +165,21 @@ impl Rig {
     /// once on its branch, and returns the repository and the member's
     /// session id.
     fn launch(&self) -> (PathBuf, String) {
+        self.launch_with_setup(None)
+    }
+
+    /// [`Rig::launch`], with the spec's `setup` command when given.
+    fn launch_with_setup(&self, setup: Option<&str>) -> (PathBuf, String) {
         let repo = self.repo();
         self.lead_session_file();
-        let spec = json!({"team": "alpha", "title": "Alpha", "children": [
+        let mut spec = json!({"team": "alpha", "title": "Alpha", "children": [
             {"role": "api", "title": "API work", "mode": "worktree", "repo": repo,
              "task": "build", "check": "true", "owns": ["src/"]}]});
+        if let Some(cmd) = setup {
+            spec.as_object_mut()
+                .unwrap()
+                .insert("setup".to_owned(), json!(cmd));
+        }
         let run = self.teamwire(&["launch"], OLD_LEAD, Some(&spec.to_string()));
         assert_eq!(run.code, 0, "launch: {}", run.both());
         self.wait_for_first_turns();
@@ -411,4 +421,84 @@ fn a_leftover_staging_copy_is_never_listed_and_the_next_restore_removes_it() {
         .output()
         .unwrap();
     assert!(sums.status.success());
+}
+
+/// The lines of the repository's `.git/info/exclude`.
+fn exclude_lines(repo: &Path) -> Vec<String> {
+    std::fs::read_to_string(repo.join(".git/info/exclude"))
+        .unwrap_or_default()
+        .lines()
+        .map(str::to_owned)
+        .collect()
+}
+
+/// A restored team closes again in full. The second close takes a second
+/// archive whose `SHA256SUMS` check passes, deletes the state folder again,
+/// and takes back the `info/exclude` lines that the re-added worktree's
+/// setup added, including a line only the second setup run made.
+#[test]
+fn a_restored_team_closes_again_in_full() {
+    let rig = Rig::new();
+    let marker = rig.work.path().join("restored");
+    // The setup run on the re-add makes a file the launch's run did not, so
+    // only reopen's own record names its exclude line.
+    let setup = format!(
+        "touch made.txt; if test -e {}; then touch again.txt; fi",
+        marker.display()
+    );
+    let (repo, _) = rig.launch_with_setup(Some(&setup));
+    let close = rig.teamwire(&["close", "alpha"], OLD_LEAD, None);
+    assert_eq!(close.code, 0, "close: {}", close.both());
+    let first = rig.archive();
+    let ours = ["/TASK.md", "/made.txt", "/again.txt"];
+    assert!(
+        exclude_lines(&repo)
+            .iter()
+            .all(|l| !ours.contains(&l.as_str())),
+        "{:?}",
+        exclude_lines(&repo)
+    );
+
+    std::fs::write(&marker, "").unwrap();
+    let run = rig.teamwire(
+        &["reopen", "alpha", "--restore", "--role", "api"],
+        NEW_LEAD,
+        None,
+    );
+    assert_eq!(run.code, 0, "restore: {}", run.both());
+    let worktree = repo.join(".worktrees/api");
+    assert!(worktree.join("again.txt").is_file(), "{}", run.both());
+    for line in ours {
+        assert!(
+            exclude_lines(&repo).iter().any(|l| l == line),
+            "{line} missing: {:?}",
+            exclude_lines(&repo)
+        );
+    }
+
+    let again = rig.teamwire(&["close", "alpha"], NEW_LEAD, None);
+    assert_eq!(again.code, 0, "second close: {}", again.both());
+    assert!(!rig.home.path().join("teams/alpha").exists());
+    assert!(!worktree.exists());
+    let archives: Vec<PathBuf> = std::fs::read_dir(rig.home.path().join("archive"))
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .collect();
+    assert_eq!(archives.len(), 2, "{archives:?}");
+    let second = archives.iter().find(|a| **a != first).unwrap();
+    let sums = std::process::Command::new("shasum")
+        .args(["-a", "256", "-c", "SHA256SUMS"])
+        .current_dir(second)
+        .output()
+        .unwrap();
+    assert!(
+        sums.status.success(),
+        "{}",
+        String::from_utf8_lossy(&sums.stdout)
+    );
+    let left = exclude_lines(&repo);
+    assert!(
+        left.iter().all(|l| !ours.contains(&l.as_str())),
+        "the second close left {left:?}"
+    );
 }
