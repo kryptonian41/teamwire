@@ -73,6 +73,15 @@ pub(crate) fn session_file(sessions_dir: &Path, session: &SessionId) -> Option<P
     })
 }
 
+/// Whether `session_file` finds the session's file: `None` when the
+/// sessions folder exists and cannot be read.
+pub(crate) fn saved(sessions_dir: &Path, session: &SessionId) -> Option<bool> {
+    match std::fs::read_dir(sessions_dir) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => None,
+        _ => Some(session_file(sessions_dir, session).is_some()),
+    }
+}
+
 fn lines(file: &Path) -> impl Iterator<Item = String> {
     std::fs::File::open(file)
         .ok()

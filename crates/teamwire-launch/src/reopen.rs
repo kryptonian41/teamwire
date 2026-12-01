@@ -247,6 +247,22 @@ fn reopen_member<'r>(
             ));
         }
     }
+    // Before anything is added back: a resume of a session whose saved file
+    // is gone fails later, or starts an empty session under the old id.
+    match harness.session_saved(session) {
+        Some(true) => {}
+        Some(false) => {
+            return ReopenOutcome::refused(format!(
+                "its saved session {session} is gone, so it cannot be resumed; add a new member \
+                 in its seat with teamwire launch --add"
+            ));
+        }
+        None => warnings.push(format!(
+            "{}: the harness cannot tell whether session {session} is still saved; reopen \
+             resumes it anyway",
+            member.role
+        )),
+    }
     if !member.cwd.is_dir() {
         return ReopenOutcome::refused(format!(
             "its working directory {} is gone",

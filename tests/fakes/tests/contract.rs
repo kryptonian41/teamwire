@@ -188,6 +188,14 @@ fn harness_contract_fails_when_a_dialog_is_not_recognised() {
 }
 
 #[test]
+#[should_panic(expected = "an unknown session is never saved")]
+fn harness_contract_fails_when_an_unknown_session_reads_saved() {
+    let harness = FakeHarness::new();
+    harness.set_session_saved(sid("never-heard-of"), Some(true));
+    harness_contract(&harness_setup(&harness));
+}
+
+#[test]
 #[should_panic(expected = "a running session is alive")]
 fn harness_contract_fails_when_a_running_session_reads_dead() {
     let harness = FakeHarness::new();

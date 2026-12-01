@@ -68,6 +68,9 @@ struct State {
     detects_pending: bool,
     pushed: Vec<(SessionId, String)>,
     cwds: HashMap<SessionId, PathBuf>,
+    /// What `session_saved` answers per session: the sessions this fake
+    /// built a start for are saved; of any other it cannot tell.
+    saved: HashMap<SessionId, Option<bool>>,
     setup_missing: Option<String>,
     models: Option<Result<ModelCatalog, HarnessError>>,
     fills: HashMap<SessionId, Result<Fill, HarnessError>>,
@@ -124,6 +127,7 @@ impl FakeHarness {
                 detects_pending: true,
                 pushed: Vec::new(),
                 cwds: HashMap::new(),
+                saved: HashMap::new(),
                 setup_missing: None,
                 models: None,
                 fills: HashMap::new(),
@@ -204,6 +208,12 @@ impl FakeHarness {
     /// The folder `session_cwd` reports for `id`.
     pub fn set_session_cwd(&self, id: SessionId, cwd: impl Into<PathBuf>) {
         lock(&self.state).cwds.insert(id, cwd.into());
+    }
+
+    /// What `session_saved` reports for `id`: `Some(false)` is a session
+    /// whose saved file is gone, `None` one the harness cannot tell about.
+    pub fn set_session_saved(&self, id: SessionId, saved: Option<bool>) {
+        lock(&self.state).saved.insert(id, saved);
     }
 
     /// What `models` returns. Until this is called, `models` returns
@@ -308,6 +318,10 @@ impl Harness for FakeHarness {
     fn launch_spec(&self, m: &MemberLaunch) -> Result<LaunchSpec, HarnessError> {
         self.log
             .record("launch_spec", CallKind::Read, m.address.as_str());
+        lock(&self.state)
+            .saved
+            .entry(m.session_id.clone())
+            .or_insert(Some(true));
         self.spec(m, None)
     }
 
@@ -337,6 +351,11 @@ impl Harness for FakeHarness {
     fn session_cwd(&self, s: &SessionId) -> Result<Option<PathBuf>, HarnessError> {
         self.log.record("session_cwd", CallKind::Read, s.as_str());
         Ok(lock(&self.state).cwds.get(s).cloned())
+    }
+
+    fn session_saved(&self, s: &SessionId) -> Option<bool> {
+        self.log.record("session_saved", CallKind::Read, s.as_str());
+        lock(&self.state).saved.get(s).copied().unwrap_or(None)
     }
 
     fn caller_session(&self, _get: &dyn Fn(&str) -> Option<String>) -> Option<CallerSession> {
