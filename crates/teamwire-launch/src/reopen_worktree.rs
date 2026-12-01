@@ -1,0 +1,364 @@
+//! Reopen's step for a worktree member whose folder is gone, after a close
+//! removed it (ADR 0065): the branch rules, then the worktree at its
+//! recorded path on its recorded branch, `TASK.md` and its `info/exclude`
+//! line, the setup command, and `member.worktree_readded` with the exclude
+//! lines that close takes back.
+//!
+//! Never: add a worktree on a branch with commits after its recorded tip
+//! unless `--accept-moved` said so; add one detached at a rescue branch;
+//! write anything on a dry run; force any git command.
+
+use std::path::Path;
+
+use serde_json::{Value, json};
+use teamwire_core::{EventType, Member, Role};
+use teamwire_store::{ClosedBranch, Ctx, TeamRow};
+
+use crate::WorktreePlan;
+use crate::git::{run, stdout_of};
+use crate::member_parts::Dirs;
+use crate::member_steps::{run_setup_script, write_file};
+use crate::plan_worktree::checked_out;
+use crate::reopen::{ReopenOpts, ReopenOutcome};
+use crate::worktree::{self, Excluded};
+
+/// How many commits a refusal lists before it gives only a count.
+const SHOWN_COMMITS: usize = 10;
+
+/// What reopen says about one member besides its outcome: notes on its
+/// session and branch, and warnings, each already naming the member.
+#[derive(Debug, Default)]
+pub(crate) struct Said {
+    pub(crate) notes: Vec<String>,
+    pub(crate) warnings: Vec<String>,
+}
+
+/// What a re-add needs from the member's record.
+struct Recorded<'m> {
+    repo: &'m Path,
+    branch: &'m str,
+    path: &'m Path,
+}
+
+/// Re-adds the worktree of `member` when its folder is gone and it worked in
+/// one. `Ok` with nothing to do for any other member. On a dry run it only
+/// checks, and says in `notes` what it would do. A refusal changes nothing.
+pub(crate) fn readd(
+    ctx: &mut Ctx<'_>,
+    team: &TeamRow,
+    member: &Member,
+    opts: &ReopenOpts,
+    said: &mut Said,
+) -> Result<(), ReopenOutcome> {
+    if member.mode != teamwire_core::Mode::Worktree || member.cwd.is_dir() {
+        return Ok(());
+    }
+    let (Some(repo), Some(branch)) = (&member.repo, &member.branch) else {
+        return Err(ReopenOutcome::refused(format!(
+            "its worktree {} is gone, and no repository or branch is recorded to add it back",
+            member.cwd.display()
+        )));
+    };
+    let rec = Recorded {
+        repo,
+        branch,
+        path: &member.cwd,
+    };
+    let tip = branch_rules(ctx, member, &rec, opts, said)?;
+    if opts.dry_run {
+        said.notes.push(format!(
+            "would add the worktree back at {} on branch {branch}",
+            rec.path.display()
+        ));
+        return Ok(());
+    }
+    add_back(ctx, team, member, &rec, &tip, opts, said)
+}
+
+/// The branch rules: a rescue branch, a deleted branch, a taken path, a
+/// branch checked out elsewhere, and commits after the recorded tip each
+/// refuse. Returns the branch's tip now.
+fn branch_rules(
+    ctx: &Ctx<'_>,
+    member: &Member,
+    rec: &Recorded<'_>,
+    opts: &ReopenOpts,
+    said: &mut Said,
+) -> Result<String, ReopenOutcome> {
+    let role = &member.role;
+    let platform = ctx.platform;
+    let store_error = |e: teamwire_store::StoreError| {
+        ReopenOutcome::failed(format!("the store could not be read: {e}"))
+    };
+    let closed = ctx
+        .store
+        .read(|tx| tx.closed_branch(role))
+        .map_err(store_error)?;
+    if let Some(ClosedBranch {
+        rescue: Some(rescue),
+        ..
+    }) = &closed
+    {
+        return Err(ReopenOutcome::refused(format!(
+            "close kept this member's newest work on the rescue branch {rescue}, not on {}; \
+             add a new member on {rescue} with teamwire launch --add",
+            rec.branch
+        )));
+    }
+    let head = format!("refs/heads/{}", rec.branch);
+    let now = stdout_of(
+        platform,
+        rec.repo,
+        &["rev-parse", "--verify", "--quiet", &head],
+    )
+    .ok()
+    .filter(|sha| !sha.is_empty())
+    .ok_or_else(|| {
+        ReopenOutcome::refused(format!(
+            "its branch {} is gone from {}, so its worktree cannot be added back",
+            rec.branch,
+            rec.repo.display()
+        ))
+    })?;
+    if rec.path.symlink_metadata().is_ok() {
+        return Err(ReopenOutcome::refused(format!(
+            "{} already exists. Save or delete what it holds and run `git worktree remove {}`, \
+             then run reopen again",
+            rec.path.display(),
+            rec.path.display()
+        )));
+    }
+    if checked_out(platform, rec.repo, &head) {
+        return Err(ReopenOutcome::refused(format!(
+            "branch {} is already checked out in another worktree of {}; git allows one \
+             checkout per branch",
+            rec.branch,
+            rec.repo.display()
+        )));
+    }
+    let recorded = match closed.and_then(|c| c.tip) {
+        Some(tip) => Some((tip, "close's record")),
+        None => ctx
+            .store
+            .read(|tx| tx.newest_verified_head(role))
+            .map_err(store_error)?
+            .map(|sha| {
+                (
+                    sha,
+                    "the newest teamwire verify record, as close recorded no tip",
+                )
+            }),
+    };
+    let moved = match &recorded {
+        Some((tip, _)) if *tip == now => None,
+        Some((tip, _)) if is_ancestor(ctx, rec.repo, tip, &now) => Some(format!(
+            "branch {} has commits after its recorded tip {}:\n{}",
+            rec.branch,
+            short(tip),
+            commits_since(ctx, rec.repo, tip, &now)
+        )),
+        Some((tip, _)) => Some(format!(
+            "branch {} was rewritten: its tip {} does not come after its recorded tip {}",
+            rec.branch,
+            short(&now),
+            short(tip)
+        )),
+        None => Some(format!(
+            "no tip of branch {} is recorded, so commits made after the close cannot be told \
+             from the member's own",
+            rec.branch
+        )),
+    };
+    match (moved, &recorded) {
+        (None, Some((tip, source))) => {
+            said.notes.push(format!(
+                "branch {} is at its recorded tip {} ({source})",
+                rec.branch,
+                short(tip)
+            ));
+            Ok(now)
+        }
+        (Some(why), _) if opts.accept_moved => {
+            said.warnings.push(format!(
+                "{role}: {why}\n--accept-moved: teamwire verify will count those commits as {role}'s own"
+            ));
+            Ok(now)
+        }
+        (Some(why), _) => Err(ReopenOutcome::refused(format!(
+            "{why}\nto add the worktree back anyway, run reopen again with --accept-moved; \
+             teamwire verify will then count those commits as this member's own"
+        ))),
+        (None, None) => Ok(now),
+    }
+}
+
+fn add_back(
+    ctx: &mut Ctx<'_>,
+    team: &TeamRow,
+    member: &Member,
+    rec: &Recorded<'_>,
+    tip: &str,
+    opts: &ReopenOpts,
+    said: &mut Said,
+) -> Result<(), ReopenOutcome> {
+    let warnings = &mut said.warnings;
+    let role = &member.role;
+    let plan = WorktreePlan {
+        repo: rec.repo.to_path_buf(),
+        branch: rec.branch.to_owned(),
+        path: rec.path.to_path_buf(),
+        base: None,
+        branch_exists: true,
+        reuse: false,
+    };
+    let made = worktree::add(ctx.platform, ctx.home, &plan, tip)
+        .map_err(|why| ReopenOutcome::failed(format!("its worktree could not be added: {why}")))?;
+    let mut excluded: Vec<Excluded> = Vec::new();
+    // Launch's undo order: the worktree (no force), then the exclude lines,
+    // so `TASK.md` is still ignored when git checks the worktree is clean.
+    let undo = |ctx: &Ctx<'_>, excluded: &[Excluded], why: String| {
+        let mut said = vec![why, worktree::remove(ctx.platform, ctx.home, &made).0];
+        for e in excluded {
+            said.push(worktree::unexclude(ctx.platform, ctx.home, e));
+        }
+        ReopenOutcome::refused(said.join("; "))
+    };
+    let dirs = Dirs {
+        team: ctx.home.join("teams").join(team.name.as_str()),
+    };
+    match std::fs::read(dirs.brief(role)) {
+        Ok(brief) => {
+            if let Err(why) = write_file(ctx.platform, &rec.path.join("TASK.md"), &brief, 0o644) {
+                return Err(undo(ctx, &excluded, why));
+            }
+        }
+        Err(e) => warnings.push(format!(
+            "{role}: TASK.md was not written, because its brief {} cannot be read ({e})",
+            dirs.brief(role).display()
+        )),
+    }
+    match worktree::exclude_task_md(ctx.platform, ctx.home, rec.path) {
+        Ok(added) => excluded.extend(added),
+        Err(why) => warnings.push(format!("{role}: {why}")),
+    }
+    let recorded = ctx
+        .store
+        .read(|tx| tx.recorded_setup(role))
+        .map_err(|e| undo(ctx, &excluded, format!("the store could not be read: {e}")))?;
+    let setup = match (recorded, &opts.setup) {
+        (Some(cmd), _) => cmd,
+        (None, Some(cmd)) => cmd.clone(),
+        (None, None) => {
+            warnings.push(format!(
+                "{role}: the store records no setup command for this member (an older build \
+                 launched it), so its worktree has no dependencies installed; pass --setup CMD \
+                 to run one"
+            ));
+            String::new()
+        }
+    };
+    if !setup.trim().is_empty() {
+        let log = dirs.setup_log(role);
+        if let Err(why) = run_setup_script(ctx, &team.name, role, rec.path, &setup, &log) {
+            return Err(undo(ctx, &excluded, why));
+        }
+        let (setup_notes, added) = worktree::exclude_setup_files(ctx.platform, ctx.home, rec.path);
+        excluded.extend(added);
+        warnings.extend(setup_notes.into_iter().map(|n| format!("{role}: {n}")));
+    }
+    let data = json!({
+        "path": rec.path.to_string_lossy(),
+        "branch": rec.branch,
+        "tip": tip,
+        "accepted_moved": opts.accept_moved,
+        "setup": setup,
+        "excluded": excluded
+            .iter()
+            .map(|e| json!({ "file": e.file.display().to_string(), "lines": e.lines }))
+            .collect::<Vec<Value>>(),
+    });
+    let at = ctx.clock.now();
+    let written = ctx.store.write(|tx| {
+        tx.record_event(
+            at,
+            EventType::MemberWorktreeReadded,
+            Some(role),
+            None,
+            &data,
+        )
+        .map(|_| ())
+    });
+    if let Err(e) = written {
+        return Err(undo(
+            ctx,
+            &excluded,
+            format!("the added worktree could not be recorded: {e}"),
+        ));
+    }
+    said.notes.push(format!(
+        "worktree added back at {} on branch {}",
+        rec.path.display(),
+        rec.branch
+    ));
+    Ok(())
+}
+
+fn is_ancestor(ctx: &Ctx<'_>, repo: &Path, old: &str, new: &str) -> bool {
+    run(
+        ctx.platform,
+        repo,
+        &["merge-base", "--is-ancestor", old, new],
+    )
+    .is_ok_and(|o| o.success())
+}
+
+/// The commits after `old` up to `new`, newest first, as `git log
+/// --oneline` lines: at most `SHOWN_COMMITS`, then how many more.
+fn commits_since(ctx: &Ctx<'_>, repo: &Path, old: &str, new: &str) -> String {
+    let range = format!("{old}..{new}");
+    let Ok(text) = stdout_of(
+        ctx.platform,
+        repo,
+        &["log", "--oneline", "--no-decorate", &range],
+    ) else {
+        return "(git could not list them)".to_owned();
+    };
+    let lines: Vec<&str> = text.lines().collect();
+    let mut shown: Vec<String> = lines
+        .iter()
+        .take(SHOWN_COMMITS)
+        .map(|l| format!("  {l}"))
+        .collect();
+    if lines.len() > SHOWN_COMMITS {
+        shown.push(format!(
+            "  ... and {} more",
+            lines.len().saturating_sub(SHOWN_COMMITS)
+        ));
+    }
+    shown.push(format!("{} commit(s) in all", lines.len()));
+    shown.join("\n")
+}
+
+fn short(sha: &str) -> &str {
+    sha.get(..12).unwrap_or(sha)
+}
+
+/// Makes the member's scratch folder again, empty, when a close deleted it.
+/// A folder that is still there stays as it is.
+pub(crate) fn scratch_again(
+    ctx: &Ctx<'_>,
+    team: &TeamRow,
+    role: &Role,
+    warnings: &mut Vec<String>,
+) {
+    let dir = teamwire_core::team_scratch_dir(ctx.home, &team.name).join(role.as_str());
+    if dir.is_dir() {
+        return;
+    }
+    if let Err(e) = std::fs::create_dir_all(&dir) {
+        warnings.push(format!(
+            "{role}: its scratch folder {} could not be made again: {e}",
+            dir.display()
+        ));
+    }
+}

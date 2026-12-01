@@ -34,6 +34,7 @@ mod plan_sets;
 mod plan_worktree;
 mod reopen;
 mod reopen_lead;
+mod reopen_worktree;
 mod restore;
 mod restore_copy;
 mod restore_source;

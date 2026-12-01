@@ -204,17 +204,48 @@ pub(crate) fn run_setup(
         return Ok(());
     };
     let role = &m.spec.role;
-    let cwd = m.cwd.display().to_string();
+    let log = dirs.setup_log(role);
+    match run_setup_script(ctx, &plan.spec.team, role, &m.cwd, &script, &log) {
+        Ok(()) => {
+            if m.worktree.is_some() {
+                let (notes, excluded) =
+                    worktree::exclude_setup_files(ctx.platform, ctx.home, &m.cwd);
+                made.excluded.extend(excluded);
+                warnings.extend(notes.into_iter().map(|n| format!("member {role}: {n}")));
+            }
+            Ok(())
+        }
+        Err(reason) => Err(Stop {
+            code: ReasonCode::Setup.as_str(),
+            reason,
+            refused: false,
+            advice: Some("fix the setup command, then add the member again with --add"),
+        }),
+    }
+}
+
+/// Runs a member's setup command `script` in `cwd` with the member's
+/// variables, and writes its output to `log`. Launch runs it for a new
+/// member, and reopen for a worktree it adds back. `Err` says why it failed
+/// and names the log.
+pub(crate) fn run_setup_script(
+    ctx: &Ctx<'_>,
+    team: &teamwire_core::TeamName,
+    role: &teamwire_core::Role,
+    cwd: &Path,
+    script: &str,
+    log: &Path,
+) -> Result<(), String> {
+    let shown = cwd.display().to_string();
     let cmd = Command::new("sh")
-        .args(["-c", script.as_str(), "teamwire-setup", cwd.as_str()])
-        .cwd(&m.cwd)
-        .env("TEAMWIRE_TEAM", plan.spec.team.as_str())
+        .args(["-c", script, "teamwire-setup", shown.as_str()])
+        .cwd(cwd)
+        .env("TEAMWIRE_TEAM", team.as_str())
         .env("TEAMWIRE_ROLE", role.as_str())
         .env("TEAMWIRE_HOME", ctx.home.display().to_string())
-        .env("TEAMWIRE_CHILD_CWD", cwd.as_str());
+        .env("TEAMWIRE_CHILD_CWD", shown.as_str());
     let setup_timeout = Duration::from_secs(ctx.config.setup_timeout_s);
     let out = ctx.platform.run(&cmd, setup_timeout);
-    let log = dirs.setup_log(role);
     let (ok, text, why) = match &out {
         Ok(o) => (
             o.success(),
@@ -237,23 +268,13 @@ pub(crate) fn run_setup(
             format!("setup could not run: {e}"),
         ),
     };
-    if let Err(e) = write_file(ctx.platform, &log, text.as_bytes(), 0o644) {
+    if let Err(e) = write_file(ctx.platform, log, text.as_bytes(), 0o644) {
         tracing::warn!(error = %e, "could not write the setup log");
     }
     if ok {
-        if m.worktree.is_some() {
-            let (notes, excluded) = worktree::exclude_setup_files(ctx.platform, ctx.home, &m.cwd);
-            made.excluded.extend(excluded);
-            warnings.extend(notes.into_iter().map(|n| format!("member {role}: {n}")));
-        }
         Ok(())
     } else {
-        Err(Stop {
-            code: ReasonCode::Setup.as_str(),
-            reason: format!("{why} (log: {})", log.display()),
-            refused: false,
-            advice: Some("fix the setup command, then add the member again with --add"),
-        })
+        Err(format!("{why} (log: {})", log.display()))
     }
 }
 

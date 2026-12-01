@@ -3,15 +3,71 @@
 //! so a restore that stops before it leaves the team closed, and one that
 //! stops after it leaves the team open with its new lead.
 //!
+//! Reopen reads back here what close and launch recorded for a worktree
+//! that comes back: the branch tip and any rescue branch, and the setup.
+//!
 //! Never: restore a team that is not `closed`; resume the old lead.
 
 use std::path::Path;
 
 use serde_json::Value;
-use teamwire_core::{EventType, SessionId, SessionKind, Timestamp};
+use teamwire_core::{EventType, Role, SessionId, SessionKind, Timestamp};
 
 use crate::error::StoreError;
-use crate::tx::Tx;
+use crate::tx::{ReadTx, Tx};
+
+/// What close recorded about a worktree member's branch when it removed the
+/// worktree (ADR 0065).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ClosedBranch {
+    /// The branch's tip at the close.
+    pub tip: Option<String>,
+    /// The branch close made to keep commits the member's branch did not
+    /// hold, which then hold the member's newest work.
+    pub rescue: Option<String>,
+}
+
+fn keyed(data: &Value, key: &str, role: &Role) -> Option<String> {
+    data.get(key)?
+        .get(role.as_str())?
+        .as_str()
+        .map(str::to_owned)
+}
+
+impl ReadTx<'_> {
+    /// The newest `remove_worktrees` close step that names `role` in its
+    /// `tips` or `rescues`. `None` for a store written before close
+    /// recorded them, or a member whose worktree was gone at every close.
+    pub fn closed_branch(&self, role: &Role) -> Result<Option<ClosedBranch>, StoreError> {
+        let steps = self.events_at(&self.seqs_of(None, &[EventType::CloseStep])?)?;
+        Ok(steps
+            .iter()
+            .rev()
+            .filter(|e| e.data.get("step").and_then(Value::as_str) == Some("remove_worktrees"))
+            .map(|e| ClosedBranch {
+                tip: keyed(&e.data, "tips", role),
+                rescue: keyed(&e.data, "rescues", role),
+            })
+            .find(|b| b.tip.is_some() || b.rescue.is_some()))
+    }
+
+    /// The commit `teamwire verify` last checked for `role`, if any.
+    pub fn newest_verified_head(&self, role: &Role) -> Result<Option<String>, StoreError> {
+        Ok(self
+            .verify_records(role)?
+            .items
+            .last()
+            .map(|r| r.record.head_sha.clone()))
+    }
+
+    /// The setup command `role`'s newest `member.creating` event recorded:
+    /// `Some("")` for a member with none, `None` for a store written before
+    /// launch recorded it.
+    pub fn recorded_setup(&self, role: &Role) -> Result<Option<String>, StoreError> {
+        let creating = self.latest_event(Some(role), EventType::MemberCreating)?;
+        Ok(creating.and_then(|e| e.data.get("setup")?.as_str().map(str::to_owned)))
+    }
+}
 
 impl Tx<'_> {
     /// Moves the team from `closed` to `open`, records `team.restored` with

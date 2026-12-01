@@ -1,0 +1,503 @@
+//! Reopen adds back the worktree of a member whose folder a close removed
+//! (ADR 0065): the branch rules, `TASK.md` and its exclude line, the setup
+//! command, and `member.worktree_readded`. The repository is real git; the
+//! close is played by removing the worktree and recording the step close
+//! records.
+
+#![expect(
+    clippy::unwrap_used,
+    clippy::indexing_slicing,
+    reason = "helper functions in an integration-test file unwrap and index; a failure there fails the test"
+)]
+
+#[cfg(test)]
+#[path = "support/common.rs"]
+#[expect(
+    dead_code,
+    reason = "each test binary uses a different part of the shared helpers"
+)]
+mod common;
+
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use common::{Rig, git, member_row, one_worktree_team, role_events, with, write};
+use serde_json::{Value, json};
+use teamwire_core::{Address, Clock, EventType, Host, Role, SessionId};
+use teamwire_launch::{ReopenOpts, ReopenOutcome, ReopenReport, reopen};
+use teamwire_store::{Ctx, Store};
+
+const SLOW: Duration = Duration::from_secs(5);
+
+struct Closed {
+    store: Store,
+    repo: PathBuf,
+    worktree: PathBuf,
+}
+
+/// Launches team `demo` with the worktree member `api` (with `setup`, when
+/// given), commits once on its branch, then does what close does to it:
+/// closes its tab, removes its worktree and the `/TASK.md` line, and records
+/// the `remove_worktrees` step with the branch's tip, or with `step` as the
+/// step's extra data when given.
+fn closed(rig: &Rig, setup: Option<&str>, step: Option<Value>) -> Closed {
+    let (spec, repo) = one_worktree_team(rig, "demo");
+    let spec = match setup {
+        Some(cmd) => with(spec, "setup", json!(cmd)),
+        None => spec,
+    };
+    let (report, mut store) = rig.launch("demo", rig.validate(&spec, false).unwrap());
+    assert!(
+        report
+            .members
+            .iter()
+            .all(|m| m.outcome == teamwire_launch::LaunchOutcome::Started),
+        "{report:?}"
+    );
+    let worktree = repo.join(".worktrees/api");
+    write(&worktree.join("api.txt"), "work\n");
+    git(&worktree, &["add", "api.txt"]);
+    git(&worktree, &["commit", "-q", "-m", "api work"]);
+    let place = member_row(&store, "api").unwrap().place.unwrap();
+    rig.host
+        .close(&place, &Address::parse("tw_demo_api").unwrap(), SLOW)
+        .unwrap();
+    let tip = git(&repo, &["rev-parse", "refs/heads/api"]);
+    git(
+        &repo,
+        &["worktree", "remove", "--force", &worktree.to_string_lossy()],
+    );
+    std::fs::remove_dir_all(rig.home.path().join("scratch/demo")).unwrap();
+    let exclude = repo.join(".git/info/exclude");
+    let kept: Vec<String> = std::fs::read_to_string(&exclude)
+        .unwrap()
+        .lines()
+        .filter(|l| *l != "/TASK.md" && *l != "/made.txt")
+        .map(|l| format!("{l}\n"))
+        .collect();
+    let kept = kept.concat();
+    write(&exclude, &kept);
+    let data = step.unwrap_or_else(|| json!({ "tips": { "api": tip } }));
+    let mut data = data.as_object().unwrap().clone();
+    data.insert("step".to_owned(), json!("remove_worktrees"));
+    let at = rig.clock.now();
+    store
+        .write(|tx| {
+            tx.record_event(at, EventType::CloseStep, None, None, &Value::Object(data))
+                .map(|_| ())
+        })
+        .unwrap();
+    rig.host.log().clear();
+    Closed {
+        store,
+        repo,
+        worktree,
+    }
+}
+
+fn opts(accept_moved: bool) -> ReopenOpts {
+    ReopenOpts {
+        role: Some(Role::parse("api").unwrap()),
+        accept_moved,
+        ..ReopenOpts::default()
+    }
+}
+
+fn run(rig: &Rig, store: &mut Store, opts: &ReopenOpts) -> ReopenReport {
+    let mut ctx = Ctx {
+        home: rig.home.path(),
+        store,
+        registry: &rig.registry,
+        platform: &*rig.platform,
+        clock: &rig.clock as &dyn Clock,
+        config: &rig.config,
+    };
+    reopen(&mut ctx, opts).unwrap()
+}
+
+fn api(report: &ReopenReport) -> &ReopenOutcome {
+    &report
+        .members
+        .iter()
+        .find(|(r, _)| r.as_str() == "api")
+        .unwrap()
+        .1
+}
+
+fn refused(report: &ReopenReport) -> String {
+    let ReopenOutcome::Refused(why) = api(report) else {
+        unreachable!("api: {:?}", api(report));
+    };
+    why.clone()
+}
+
+fn readded(store: &Store) -> Vec<Value> {
+    role_events(store, "api")
+        .into_iter()
+        .filter(|(kind, _)| kind == "member.worktree_readded")
+        .map(|(_, data)| data)
+        .collect()
+}
+
+/// Commits `n` times on `branch` outside any member's worktree.
+fn commit_on(rig: &Rig, repo: &Path, branch: &str, n: usize) {
+    let side = rig.work.path().join("side");
+    git(
+        repo,
+        &["worktree", "add", "-q", &side.to_string_lossy(), branch],
+    );
+    for i in 0..n {
+        write(&side.join(format!("later{i}.txt")), "later\n");
+        git(&side, &["add", "-A"]);
+        git(&side, &["commit", "-q", "-m", &format!("later {i}")]);
+    }
+    git(repo, &["worktree", "remove", &side.to_string_lossy()]);
+}
+
+#[test]
+fn an_unchanged_branch_comes_back_with_task_md_and_its_exclude_line() {
+    let rig = Rig::new();
+    let Closed {
+        mut store,
+        repo,
+        worktree,
+    } = closed(&rig, None, None);
+    let tip = git(&repo, &["rev-parse", "refs/heads/api"]);
+    let report = run(&rig, &mut store, &opts(false));
+    assert_eq!(api(&report), &ReopenOutcome::Reopened, "{report:?}");
+    assert_eq!(git(&worktree, &["symbolic-ref", "--short", "HEAD"]), "api");
+    assert_eq!(git(&worktree, &["rev-parse", "HEAD"]), tip);
+    let brief = rig.home.path().join("teams/demo/briefs/api.md");
+    assert_eq!(
+        std::fs::read(worktree.join("TASK.md")).unwrap(),
+        std::fs::read(brief).unwrap()
+    );
+    let exclude = std::fs::read_to_string(repo.join(".git/info/exclude")).unwrap();
+    assert!(exclude.lines().any(|l| l == "/TASK.md"), "{exclude}");
+    let notes: Vec<&str> = report.notes.iter().map(|(_, n)| n.as_str()).collect();
+    assert!(
+        notes
+            .iter()
+            .any(|n| n.starts_with("branch api is at its recorded tip")
+                && n.contains("close's record")),
+        "{notes:?}"
+    );
+    assert!(
+        !report
+            .warnings
+            .iter()
+            .any(|w| w.contains("no dependencies")),
+        "a recorded empty setup warns nothing: {:?}",
+        report.warnings
+    );
+    let file = std::fs::canonicalize(repo.join(".git/info/exclude")).unwrap();
+    assert_eq!(
+        readded(&store),
+        [json!({
+            "path": worktree.to_string_lossy(), "branch": "api", "tip": tip,
+            "accepted_moved": false, "setup": "",
+            "excluded": [{ "file": file.to_string_lossy(), "lines": ["/TASK.md"] }],
+        })]
+    );
+    let scratch = rig.home.path().join("scratch/demo/api");
+    assert!(scratch.is_dir(), "the scratch folder is made again");
+    assert_eq!(std::fs::read_dir(&scratch).unwrap().count(), 0);
+}
+
+#[test]
+fn a_moved_branch_is_refused_with_its_commits_unless_accept_moved() {
+    let rig = Rig::new();
+    let Closed {
+        mut store,
+        repo,
+        worktree,
+    } = closed(&rig, None, None);
+    commit_on(&rig, &repo, "api", 12);
+    let report = run(&rig, &mut store, &opts(false));
+    let why = refused(&report);
+    assert!(
+        why.contains("branch api has commits after its recorded tip"),
+        "{why}"
+    );
+    for i in [11, 2] {
+        assert!(why.contains(&format!(" later {i}\n")), "{why}");
+    }
+    assert!(!why.contains(" later 1\n"), "only 10 are listed: {why}");
+    assert!(why.contains("... and 2 more\n12 commit(s) in all"), "{why}");
+    assert!(why.contains("--accept-moved"), "{why}");
+    assert!(!worktree.exists());
+    assert!(readded(&store).is_empty());
+
+    let report = run(&rig, &mut store, &opts(true));
+    assert_eq!(api(&report), &ReopenOutcome::Reopened, "{report:?}");
+    assert!(
+        report
+            .warnings
+            .iter()
+            .any(|w| w.contains("teamwire verify will count those commits as api's own")),
+        "{:?}",
+        report.warnings
+    );
+    assert_eq!(readded(&store)[0]["accepted_moved"], json!(true));
+}
+
+#[test]
+fn a_rewritten_branch_is_refused() {
+    let rig = Rig::new();
+    let Closed {
+        mut store, repo, ..
+    } = closed(&rig, None, None);
+    git(&repo, &["branch", "-f", "api", "main"]);
+    let why = refused(&run(&rig, &mut store, &opts(false)));
+    assert!(why.contains("branch api was rewritten"), "{why}");
+    assert!(why.contains("--accept-moved"), "{why}");
+}
+
+#[test]
+fn a_deleted_branch_refuses_that_member() {
+    let rig = Rig::new();
+    let Closed {
+        mut store, repo, ..
+    } = closed(&rig, None, None);
+    git(&repo, &["branch", "-D", "api"]);
+    let why = refused(&run(&rig, &mut store, &opts(true)));
+    assert!(why.contains("its branch api is gone from"), "{why}");
+}
+
+#[test]
+fn a_rescue_branch_refuses_and_names_it() {
+    let rig = Rig::new();
+    let step = json!({ "tips": { "api": "0000000000000000000000000000000000000000" },
+                       "rescues": { "api": "teamwire/rescue/demo-api" } });
+    let Closed {
+        mut store,
+        worktree,
+        ..
+    } = closed(&rig, None, Some(step));
+    let why = refused(&run(&rig, &mut store, &opts(true)));
+    assert!(
+        why.contains("rescue branch teamwire/rescue/demo-api"),
+        "{why}"
+    );
+    assert!(why.contains("teamwire launch --add"), "{why}");
+    assert!(!worktree.exists());
+}
+
+#[test]
+fn a_taken_path_or_a_branch_checked_out_elsewhere_refuses() {
+    let rig = Rig::new();
+    let Closed {
+        mut store,
+        repo,
+        worktree,
+    } = closed(&rig, None, None);
+    write(&worktree, "a file where the worktree goes\n");
+    let why = refused(&run(&rig, &mut store, &opts(false)));
+    assert!(why.contains("already exists"), "{why}");
+    assert!(why.contains("git worktree remove"), "{why}");
+    std::fs::remove_file(&worktree).unwrap();
+    let elsewhere = rig.work.path().join("elsewhere");
+    git(
+        &repo,
+        &["worktree", "add", "-q", &elsewhere.to_string_lossy(), "api"],
+    );
+    let why = refused(&run(&rig, &mut store, &opts(false)));
+    assert!(why.contains("branch api is already checked out"), "{why}");
+}
+
+#[test]
+fn without_close_s_record_the_newest_verify_record_or_nothing_decides() {
+    let rig = Rig::new();
+    let Closed {
+        mut store, repo, ..
+    } = closed(&rig, None, Some(json!({})));
+    // No tip recorded at all: the branch counts as moved.
+    let why = refused(&run(&rig, &mut store, &opts(false)));
+    assert!(why.contains("no tip of branch api is recorded"), "{why}");
+    let tip = git(&repo, &["rev-parse", "refs/heads/api"]);
+    let at = rig.clock.now();
+    store
+        .write(|tx| {
+            tx.insert_verify_record(
+                at,
+                &teamwire_store::NewVerifyRecord {
+                    role: Role::parse("api").unwrap(),
+                    head_sha: tip.clone(),
+                    verdict: "clean".to_owned(),
+                    exit_code: Some(0),
+                    seconds: Some(1),
+                    flags: Vec::new(),
+                    log_sha256: None,
+                },
+            )
+            .map(|_| ())
+        })
+        .unwrap();
+    let report = run(&rig, &mut store, &opts(false));
+    assert_eq!(api(&report), &ReopenOutcome::Reopened, "{report:?}");
+    assert!(
+        report
+            .notes
+            .iter()
+            .any(|(_, n)| n.contains("the newest teamwire verify record")),
+        "{:?}",
+        report.notes
+    );
+}
+
+#[test]
+fn the_recorded_setup_runs_again_and_its_files_are_recorded_for_close() {
+    let rig = Rig::new();
+    let Closed {
+        mut store,
+        repo,
+        worktree,
+    } = closed(&rig, Some("touch made.txt"), None);
+    let report = run(&rig, &mut store, &opts(false));
+    assert_eq!(api(&report), &ReopenOutcome::Reopened, "{report:?}");
+    assert!(worktree.join("made.txt").is_file());
+    let data = &readded(&store)[0];
+    assert_eq!(data["setup"], "touch made.txt");
+    let file = std::fs::canonicalize(repo.join(".git/info/exclude")).unwrap();
+    assert_eq!(
+        data["excluded"],
+        json!([
+            { "file": file.to_string_lossy(), "lines": ["/TASK.md"] },
+            { "file": file.to_string_lossy(), "lines": ["/made.txt"] },
+        ])
+    );
+}
+
+#[test]
+fn a_setup_that_fails_refuses_the_member_and_takes_its_worktree_back() {
+    let rig = Rig::new();
+    let marker = rig.work.path().join("fail-setup");
+    let script = format!("test ! -e {} || exit 4", marker.display());
+    let Closed {
+        mut store,
+        repo,
+        worktree,
+    } = closed(&rig, Some(&script), None);
+    write(&marker, "");
+    let why = refused(&run(&rig, &mut store, &opts(false)));
+    assert!(why.contains("setup exited 4"), "{why}");
+    assert!(!worktree.exists(), "the worktree was taken back");
+    let exclude = std::fs::read_to_string(repo.join(".git/info/exclude")).unwrap();
+    assert!(!exclude.lines().any(|l| l == "/TASK.md"), "{exclude}");
+    assert!(readded(&store).is_empty());
+    assert_eq!(
+        git(&repo, &["rev-parse", "--verify", "refs/heads/api"]).len(),
+        40,
+        "the branch stays"
+    );
+}
+
+/// A worktree member an older build launched: its `member.creating` has no
+/// `setup` key.
+fn older_member(rig: &Rig) -> (Store, PathBuf) {
+    let repo = rig.repo("proj");
+    git(&repo, &["branch", "old"]);
+    let tip = git(&repo, &["rev-parse", "refs/heads/old"]);
+    let dir = rig.home.path().join("teams/demo/members/old");
+    std::fs::create_dir_all(&dir).unwrap();
+    write(&dir.join("settings.json"), "{}");
+    let cwd = repo.join(".worktrees/old");
+    common::seed_team(rig, "demo", |tx, at| {
+        let old = Role::parse("old").unwrap();
+        let mut member = common::new_member("old", "old", &cwd);
+        member.mode = teamwire_core::Mode::Worktree;
+        member.kind = teamwire_core::MemberKind::Implementer;
+        member.repo = Some(repo.clone());
+        member.branch = Some("old".to_owned());
+        tx.insert_member(at, &member)?;
+        tx.set_member_session(&old, &SessionId::parse("old-session").unwrap())?;
+        tx.set_member_state(at, &old, teamwire_core::MemberState::Started, &json!({}))?;
+        tx.record_event(
+            at,
+            EventType::CloseStep,
+            None,
+            None,
+            &json!({ "step": "remove_worktrees", "tips": { "old": tip } }),
+        )
+        .map(|_| ())
+    });
+    let store = Store::open(
+        rig.home.path(),
+        &teamwire_core::TeamName::parse("demo").unwrap(),
+    )
+    .unwrap();
+    (store, cwd)
+}
+
+#[test]
+fn with_no_recorded_setup_setup_flag_runs_or_restore_warns() {
+    let rig = Rig::new();
+    let (mut store, cwd) = older_member(&rig);
+    let only = |setup: Option<&str>| ReopenOpts {
+        role: Some(Role::parse("old").unwrap()),
+        setup: setup.map(str::to_owned),
+        ..ReopenOpts::default()
+    };
+    let report = run(&rig, &mut store, &only(None));
+    assert_eq!(report.members[0].1, ReopenOutcome::Reopened, "{report:?}");
+    assert!(
+        report
+            .warnings
+            .iter()
+            .any(|w| w.contains("so its worktree has no dependencies installed; pass --setup CMD")),
+        "{:?}",
+        report.warnings
+    );
+    assert!(!cwd.join("flagged.txt").exists());
+
+    let rig = Rig::new();
+    let (mut store, cwd) = older_member(&rig);
+    let report = run(&rig, &mut store, &only(Some("touch flagged.txt")));
+    assert_eq!(report.members[0].1, ReopenOutcome::Reopened, "{report:?}");
+    assert!(cwd.join("flagged.txt").is_file());
+    assert!(
+        !report
+            .warnings
+            .iter()
+            .any(|w| w.contains("no dependencies"))
+    );
+    let data: Vec<Value> = role_events(&store, "old")
+        .into_iter()
+        .filter(|(k, _)| k == "member.worktree_readded")
+        .map(|(_, d)| d)
+        .collect();
+    assert_eq!(data[0]["setup"], "touch flagged.txt");
+}
+
+#[test]
+fn a_dry_run_checks_the_branch_and_adds_nothing() {
+    let rig = Rig::new();
+    let Closed {
+        mut store,
+        worktree,
+        ..
+    } = closed(&rig, None, None);
+    let dry = ReopenOpts {
+        dry_run: true,
+        ..opts(false)
+    };
+    let report = run(&rig, &mut store, &dry);
+    assert_eq!(api(&report), &ReopenOutcome::Reopened, "{report:?}");
+    let notes: Vec<&str> = report.notes.iter().map(|(_, n)| n.as_str()).collect();
+    assert!(notes.iter().any(|n| n.starts_with("session ")), "{notes:?}");
+    assert!(
+        notes
+            .iter()
+            .any(|n| n.starts_with("branch api is at its recorded tip")),
+        "{notes:?}"
+    );
+    assert!(
+        notes
+            .iter()
+            .any(|n| n.starts_with("would add the worktree back at")),
+        "{notes:?}"
+    );
+    assert!(!worktree.exists());
+    assert!(readded(&store).is_empty());
+    assert!(rig.host.log().calls().iter().all(|c| c.name != "spawn"));
+}

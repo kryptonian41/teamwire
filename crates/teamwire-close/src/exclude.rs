@@ -70,14 +70,22 @@ pub(crate) fn take_back(ctx: &Ctx<'_>, members: &[&Member]) -> Vec<String> {
 }
 
 /// What launch recorded in the role's `member.started` data, from every
-/// start (a reopen records again).
+/// start (a reopen records again), and what reopen recorded in
+/// `member.worktree_readded` when it added the worktree back and ran its
+/// setup again (ADR 0065).
 fn recorded(ctx: &Ctx<'_>, role: &Role) -> Result<Vec<(PathBuf, Vec<String>)>, String> {
     let events = ctx
         .store
         .read(|tx| tx.events_of_role(role)?.all_or_corrupt())
         .map_err(|e| e.to_string())?;
     let mut out = Vec::new();
-    for event in events.iter().filter(|e| e.kind == EventType::MemberStarted) {
+    let recording = |e: &&teamwire_core::Event| {
+        matches!(
+            e.kind,
+            EventType::MemberStarted | EventType::MemberWorktreeReadded
+        )
+    };
+    for event in events.iter().filter(recording) {
         let entries = event
             .data
             .get("excluded")

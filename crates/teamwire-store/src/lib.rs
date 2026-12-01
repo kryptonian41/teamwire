@@ -58,6 +58,7 @@ pub use message::{InboxEntry, MessageFilter, NewMessage, SentRecord, StoredMessa
 pub use places::{TeamDb, newest_archive, team_databases};
 pub use received::ReceivedMessage;
 pub use reopen::RunOptions;
+pub use restore::ClosedBranch;
 pub use store::{
     APPLICATION_ID, BUSY_TIMEOUT_MS, Store, WRITER_VERSION, database_path, team_names,
     user_key_path,

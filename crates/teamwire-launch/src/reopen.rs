@@ -16,14 +16,15 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use teamwire_core::{
-    Address, Harness, Host, Liveness, Member, MemberLaunch, MemberState, Place, Role, SpawnRequest,
-    StartupOutcome, TeamState, TrustPolicy,
+    Address, Harness, Host, Liveness, Member, MemberLaunch, MemberState, Mode, Place, Role,
+    SpawnRequest, StartupOutcome, TeamState, TrustPolicy,
 };
 use teamwire_store::{Ctx, RunOptions};
 use thiserror::Error;
 
 use crate::member_steps::{not_open, spawn};
 use crate::reopen_lead::reopen_lead;
+use crate::reopen_worktree::{Said, readd, scratch_again};
 use crate::{hold, watch_command};
 
 const ALIVE_TIMEOUT: Duration = Duration::from_secs(5);
@@ -43,6 +44,12 @@ pub struct ReopenOpts {
     /// old lead is not reopened, and the sleep hold starts even when no
     /// member opens (ADR 0065).
     pub restored: bool,
+    /// Add a worktree back even when its branch has commits after its
+    /// recorded tip.
+    pub accept_moved: bool,
+    /// The setup command for a worktree added back, when the store records
+    /// none for the member (an older build launched it).
+    pub setup: Option<String>,
 }
 
 /// How one session's reopen ended. On a dry run `Reopened` means "would be".
@@ -81,6 +88,9 @@ pub struct ReopenReport {
     /// `None` when `--role` named a member, so the lead was not looked at.
     pub lead: Option<ReopenOutcome>,
     pub members: Vec<(Role, ReopenOutcome)>,
+    /// What reopen found about each member before it acted: its session
+    /// and, for a worktree added back, its branch.
+    pub notes: Vec<(Role, String)>,
     pub warnings: Vec<String>,
     pub watch_command: String,
     pub dry_run: bool,
@@ -137,6 +147,7 @@ pub fn reopen(ctx: &mut Ctx<'_>, opts: &ReopenOpts) -> Result<ReopenReport, Reop
     let mut report = ReopenReport {
         lead: None,
         members: Vec::new(),
+        notes: Vec::new(),
         warnings: Vec::new(),
         watch_command: watch_command(ctx.registry, &team.lead_harness, &team.name),
         dry_run: opts.dry_run,
@@ -157,15 +168,12 @@ pub fn reopen(ctx: &mut Ctx<'_>, opts: &ReopenOpts) -> Result<ReopenReport, Reop
             .read(|tx| tx.run_options(&member.role))
             .map_err(store_error)?;
         let mut one = None;
-        let outcome = reopen_member(
-            ctx,
-            &team,
-            member,
-            &options,
-            opts,
-            &mut report.warnings,
-            &mut one,
-        );
+        let mut said = Said::default();
+        let outcome = reopen_member(ctx, &team, member, &options, opts, &mut said, &mut one);
+        report.warnings.append(&mut said.warnings);
+        report
+            .notes
+            .extend(said.notes.into_iter().map(|n| (member.role.clone(), n)));
         ready.extend(one.map(|r| (Some(member.role.clone()), r)));
         report.members.push((member.role.clone(), outcome));
     }
@@ -211,12 +219,12 @@ pub fn reopen(ctx: &mut Ctx<'_>, opts: &ReopenOpts) -> Result<ReopenReport, Reop
 /// Checks one member. A member that passes is `Reopened` (on a dry run, "would
 /// be") and, unless this is a dry run, leaves its tab request in `ready`.
 fn reopen_member<'r>(
-    ctx: &Ctx<'r>,
+    ctx: &mut Ctx<'r>,
     team: &teamwire_store::TeamRow,
     member: &Member,
     options: &RunOptions,
     opts: &ReopenOpts,
-    warnings: &mut Vec<String>,
+    said: &mut Said,
     ready: &mut Option<Ready<'r>>,
 ) -> ReopenOutcome {
     match member.state {
@@ -247,9 +255,13 @@ fn reopen_member<'r>(
             ));
         }
     }
+    // A worktree a close removed comes back below; on a dry run it is only
+    // checked, so its folder is still missing after that.
+    let adds_back = member.mode == Mode::Worktree && !member.cwd.is_dir();
     // Before anything is added back: a resume of a session whose saved file
     // is gone fails later, or starts an empty session under the old id.
     match harness.session_saved(session) {
+        Some(true) if adds_back => said.notes.push(format!("session {session} is saved")),
         Some(true) => {}
         Some(false) => {
             return ReopenOutcome::refused(format!(
@@ -257,13 +269,19 @@ fn reopen_member<'r>(
                  in its seat with teamwire launch --add"
             ));
         }
-        None => warnings.push(format!(
+        None => said.warnings.push(format!(
             "{}: the harness cannot tell whether session {session} is still saved; reopen \
              resumes it anyway",
             member.role
         )),
     }
-    if !member.cwd.is_dir() {
+    if let Err(outcome) = readd(ctx, team, member, opts, said) {
+        return outcome;
+    }
+    if !opts.dry_run {
+        scratch_again(ctx, team, &member.role, &mut said.warnings);
+    }
+    if !(member.cwd.is_dir() || opts.dry_run && adds_back) {
         return ReopenOutcome::refused(format!(
             "its working directory {} is gone",
             member.cwd.display()
@@ -280,7 +298,7 @@ fn reopen_member<'r>(
         return outcome;
     }
     if !options.recorded {
-        warnings.push(format!(
+        said.warnings.push(format!(
             "{} has no model or effort recorded (an older build started it), so it resumes on the harness's default",
             member.role
         ));

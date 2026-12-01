@@ -182,7 +182,7 @@ pub(crate) fn worktree_plan(
 }
 
 /// True when `git worktree list` shows `refs/heads/<branch>` checked out.
-fn checked_out(platform: &dyn teamwire_core::Platform, repo: &Path, head: &str) -> bool {
+pub(crate) fn checked_out(platform: &dyn teamwire_core::Platform, repo: &Path, head: &str) -> bool {
     let want = format!("branch {head}");
     git::stdout_of(platform, repo, &["worktree", "list", "--porcelain"])
         .is_ok_and(|text| text.lines().any(|l| l == want))

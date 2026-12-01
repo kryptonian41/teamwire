@@ -27,6 +27,8 @@ pub(crate) fn run(args: &ReopenArgs, global: &Global, wiring: &Wiring) -> ExitCo
         dry_run,
         restore: restoring,
         archive,
+        accept_moved,
+        setup,
     } = args;
     let team = match TeamName::parse(team) {
         Ok(team) => team,
@@ -44,6 +46,8 @@ pub(crate) fn run(args: &ReopenArgs, global: &Global, wiring: &Wiring) -> ExitCo
         dry_run: *dry_run,
         user_home: std::env::var_os("HOME").map(PathBuf::from),
         restored: false,
+        accept_moved: *accept_moved,
+        setup: setup.clone(),
     };
     if *restoring {
         let restored = match restore_state(global, wiring, &team, archive.clone(), &opts) {
@@ -188,6 +192,9 @@ fn print_report(
         out.push_str(&line("lead", lead, report.dry_run));
     }
     for (role, outcome) in &report.members {
+        for (_, note) in report.notes.iter().filter(|(r, _)| r == role) {
+            writeln!(out, "{role}: {note}").ok();
+        }
         out.push_str(&line(role.as_str(), outcome, report.dry_run));
     }
     if report.dry_run {
