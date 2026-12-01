@@ -40,6 +40,21 @@ fn request(old_args: &str) -> LeadStart {
     }
 }
 
+/// `request`, with the remote-control variable named as set in the caller.
+fn connected(old_args: &str) -> LeadStart {
+    LeadStart {
+        caller_env_set: vec![BRIDGE.to_owned()],
+        ..request(old_args)
+    }
+}
+
+const BRIDGE: &str = "CLAUDE_CODE_BRIDGE_SESSION_ID";
+const ON: &str = "remote control: on for the new lead, because the old lead has a remote control \
+                  connection (CLAUDE_CODE_BRIDGE_SESSION_ID is set)";
+const OFF: &str = "remote control: off for the new lead, because the old lead has no remote \
+                   control connection (CLAUDE_CODE_BRIDGE_SESSION_ID is not set; Claude Code \
+                   before 2.1.199 never sets it)";
+
 fn words(text: &str) -> Vec<String> {
     text.split(' ').map(str::to_owned).collect()
 }
@@ -243,4 +258,115 @@ fn with_no_mode_in_the_transcript_the_old_flags_decide() {
         ]
     );
     assert!(spec.warnings.is_empty(), "{:?}", spec.warnings);
+}
+
+#[test]
+fn claude_code_reads_only_the_remote_control_variable_of_the_caller() {
+    let dir = tempfile::tempdir().unwrap();
+    assert_eq!(claude(dir.path()).lead_start_env(), [BRIDGE]);
+}
+
+#[test]
+fn an_old_lead_with_remote_control_gives_a_new_lead_with_remote_control_right_after_the_program() {
+    let dir = tempfile::tempdir().unwrap();
+    let spec = claude(dir.path())
+        .lead_start(&connected("claude --verbose"))
+        .unwrap();
+    assert_eq!(
+        spec.argv,
+        [
+            "claude",
+            "--remote-control",
+            "--session-id",
+            NEW,
+            "--verbose",
+            PROMPT
+        ]
+    );
+    // `--remote-control` takes an optional name, so the word after it must
+    // be a flag, never the prompt.
+    let at = spec
+        .argv
+        .iter()
+        .position(|a| a == "--remote-control")
+        .unwrap();
+    assert!(
+        spec.argv.get(at + 1).is_some_and(|w| w.starts_with('-')),
+        "{:?}",
+        spec.argv
+    );
+    assert_eq!(spec.notes, [ON]);
+    assert!(spec.warnings.is_empty(), "{:?}", spec.warnings);
+}
+
+#[test]
+fn an_old_lead_without_remote_control_gives_todays_command_line_and_says_off() {
+    let dir = tempfile::tempdir().unwrap();
+    let spec = claude(dir.path())
+        .lead_start(&request("claude --verbose"))
+        .unwrap();
+    assert_eq!(
+        spec.argv,
+        ["claude", "--session-id", NEW, "--verbose", PROMPT]
+    );
+    assert_eq!(spec.notes, [OFF]);
+    assert!(spec.warnings.is_empty(), "{:?}", spec.warnings);
+}
+
+#[test]
+fn the_old_leads_own_remote_control_flag_is_neither_carried_nor_dropped() {
+    let dir = tempfile::tempdir().unwrap();
+    for old in [
+        "claude --rc --verbose",
+        "claude --rc phone --verbose",
+        "claude --rc=phone --verbose",
+        "claude --remote-control --verbose",
+        "claude --remote-control phone --verbose",
+        "claude --remote-control=phone --verbose",
+    ] {
+        // Only the caller's variable decides, so the old flag gives the same
+        // command line as no flag, with or without a connection.
+        let spec = claude(dir.path()).lead_start(&request(old)).unwrap();
+        assert_eq!(
+            spec.argv,
+            ["claude", "--session-id", NEW, "--verbose", PROMPT],
+            "{old}"
+        );
+        assert!(spec.dropped.is_empty(), "{old}: {:?}", spec.dropped);
+        assert_eq!(spec.notes, [OFF], "{old}");
+
+        let spec = claude(dir.path()).lead_start(&connected(old)).unwrap();
+        assert_eq!(
+            spec.argv,
+            [
+                "claude",
+                "--remote-control",
+                "--session-id",
+                NEW,
+                "--verbose",
+                PROMPT
+            ],
+            "{old}"
+        );
+        assert!(spec.dropped.is_empty(), "{old}: {:?}", spec.dropped);
+        assert_eq!(spec.notes, [ON], "{old}");
+    }
+}
+
+#[test]
+fn the_remote_session_id_never_reaches_the_command_line_or_any_line() {
+    // The request names the variable only. The value is a remote session
+    // id of the form `session_<id>`, so no word of the result may hold one.
+    let dir = tempfile::tempdir().unwrap();
+    for req in [
+        connected("claude --rc session_01Abc"),
+        request("claude --rc session_01Abc"),
+    ] {
+        let spec = claude(dir.path()).lead_start(&req).unwrap();
+        let all = format!(
+            "{:?}",
+            (&spec.argv, &spec.notes, &spec.warnings, &spec.dropped)
+        );
+        assert!(!all.contains("session_"), "{all}");
+    }
 }
