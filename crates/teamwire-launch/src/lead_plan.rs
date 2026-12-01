@@ -212,6 +212,7 @@ pub(crate) fn plan<'r>(
             old_args: old_args.clone(),
             new_session: new_session.clone(),
             prompt,
+            caller_env_set: Vec::new(),
         })
     };
     let spec: LeadStartSpec = start(false).map_err(|e| {

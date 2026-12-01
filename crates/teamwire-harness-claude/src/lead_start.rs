@@ -84,6 +84,7 @@ pub(crate) fn lead_start(claude_bin: &str, claude_dir: &Path, req: &LeadStart) -
         argv,
         dropped,
         warnings,
+        notes: Vec::new(),
     }
 }
 

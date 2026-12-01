@@ -56,5 +56,6 @@ pub(crate) fn lead_start(pi_bin: &str, req: &LeadStart) -> LeadStartSpec {
         argv,
         dropped,
         warnings: Vec::new(),
+        notes: Vec::new(),
     }
 }

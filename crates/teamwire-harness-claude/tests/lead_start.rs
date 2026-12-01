@@ -36,6 +36,7 @@ fn request(old_args: &str) -> LeadStart {
         old_args: old_args.split(' ').map(str::to_owned).collect(),
         new_session: SessionId::parse(NEW).unwrap(),
         prompt: PROMPT.to_owned(),
+        caller_env_set: Vec::new(),
     }
 }
 
