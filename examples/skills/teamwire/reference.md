@@ -273,10 +273,32 @@ seconds unless the call sets a longer `timeout`.
 `--dry-run` first prints each `warning:` line the handoff would print: a
 document older than the note, arguments of yours that cannot be read, and
 the harness's own warnings, such as a permission mode the new lead cannot be
-started with. It then prints the teams, your pane, the document path, the new
+started with. On Claude Code it then prints the remote control line below.
+It then prints the teams, your pane, the document path, the new
 pane's label and folder, one `environment:` line for each variable the new
 pane gets, the `new session:` line, the new command line and each flag it
 leaves out. It changes nothing.
+
+On Claude Code, the new lead gets remote control only when you have a
+remote control connection when you run the handoff. Claude Code 2.1.199 and
+later set `CLAUDE_CODE_BRIDGE_SESSION_ID` in your Bash tool while the
+connection is up. When the handoff finds it set, the new lead starts as
+`claude --remote-control --session-id <new> ...`. When it is not set, the
+new lead starts without remote control, as before. A `--remote-control` or
+`--rc` flag you started with is not passed on: only the connection at the
+handoff counts. The handoff and its `--dry-run` print one line that says
+which, and why:
+
+```
+remote control: on for the new lead, because the old lead has a remote control connection (CLAUDE_CODE_BRIDGE_SESSION_ID is set)
+remote control: off for the new lead, because the old lead has no remote control connection (CLAUDE_CODE_BRIDGE_SESSION_ID is not set; Claude Code before 2.1.199 never sets it)
+```
+
+The new lead is a new conversation, so it gets a new remote session. The
+user opens it in the Claude app or at claude.ai/code. The old remote session
+ends when your pane closes. When the line says off and the user wants remote
+control, the user types `/remote-control` in the new lead. A pi lead has no
+remote control and prints no such line.
 
 A lead on Opus 4.6 or Sonnet 4.6 whose 1M window was chosen in settings or
 with `/model`, and not with `--model`, starts its new lead on the 200K window,

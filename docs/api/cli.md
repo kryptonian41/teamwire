@@ -1117,7 +1117,14 @@ The steps run in this order, one line on stdout for each:
    be read, the line `warning: the old lead's arguments could not be read, so
    the new lead starts with no flag carried from them` says so, and the
    command goes on. A pi lead then starts without the approval flags
-   of the old one.
+   of the old one. For a Claude Code lead, the command then prints one plain
+   line on stdout that says whether the new lead gets remote control, and why
+   (ADR 0064). The line is
+   `remote control: on for the new lead, because the old lead has a remote control connection (CLAUDE_CODE_BRIDGE_SESSION_ID is set)`
+   when the variable is set and not empty in the command's environment, and
+   `remote control: off for the new lead, because the old lead has no remote control connection (CLAUDE_CODE_BRIDGE_SESSION_ID is not set; Claude Code before 2.1.199 never sets it)`
+   otherwise. The variable's value is never printed. A pi lead prints no
+   such line.
 3. `--dry-run` stops here and changes nothing (below).
 4. Open the new pane with `Host::split_run` beside the old pane, in the old
    lead's folder, with the label `lead · <team title>` (`+N` when the lead
@@ -1128,7 +1135,10 @@ The steps run in this order, one line on stdout for each:
    the command's environment sets it, because the new pane's environment
    comes from the host's server, not from the old lead. Each flag of the old
    lead that the harness does not carry gives one `warning:` line, by name
-   only. Each warning of the harness's lead start, such as a permission mode
+   only. When the remote control line says on, the new Claude Code lead
+   starts as `claude --remote-control --session-id <new> ...`, with the flag
+   right after the program. The old lead's own `--remote-control` or `--rc`
+   is neither carried nor named. Each warning of the harness's lead start, such as a permission mode
    the new lead cannot be started with, gives one `warning:` line too, also
    on `--dry-run`.
 5. Prove. The
@@ -1161,7 +1171,8 @@ Exit codes:
 | 6 | An open team's store could not be read while finding the caller |
 
 `--dry-run` first prints on stderr the `warning:` lines of step 2 and the
-harness's lead-start warnings of step 4. It then prints `teams:`,
+harness's lead-start warnings of step 4. It then prints the remote control
+line of step 2 for a Claude Code lead, then `teams:`,
 `old pane:`, `handoff document:`, the label and folder of the pane it would
 open, one `environment: NAME=value` line for each variable the new pane gets,
 `new session:` (the chosen id), `command:` with
