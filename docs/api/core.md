@@ -1017,8 +1017,8 @@ pub fn sees_decisions(reader: &DecisionsReader, author: &Member, completions: &[
 
 // teamwire-report
 pub struct DecisionsQuery { /* team, role, grep, reference, scope, */ pub reader: DecisionsReader }
-/// The member's row and the time of its newest `member.creating` event.
-/// `None` when the team has no such member.
+/// The member's row and, only when the rule limits it, the time of its
+/// newest `member.creating` event. `None` when the team has no such member.
 pub fn decisions_reader(tx: &ReadTx, role: &Role) -> Result<Option<DecisionsReader>, StoreError>;
 ```
 

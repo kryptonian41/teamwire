@@ -489,3 +489,38 @@ async fn a_damaged_completion_hides_its_teams_blocks_from_a_quiet_member_and_say
     assert_eq!(with_blocks(ok(&result), "alpha"), ["impl"]);
     assert_eq!(ok(&result)["errors"], json!([]));
 }
+
+#[tokio::test]
+async fn a_damaged_launch_event_fails_only_a_quiet_caller() {
+    let mut rig = Rig::new();
+    rig.add_member("impl", MemberKind::Implementer);
+    rig.add_member("clo", MemberKind::Closer);
+    rig.add_member("rev", MemberKind::Reviewer);
+    report(
+        &rig.home.path().join("teams/alpha"),
+        "impl",
+        "## Decisions I made\n- used a table\n",
+    );
+    tick(&rig);
+    complete(&mut rig.store, "impl", rig.clock.now());
+    rig.store
+        .write(|tx| {
+            tx.connection().execute(
+                "UPDATE events SET time = 'yesterday' WHERE type = 'member.creating'",
+                (),
+            )?;
+            Ok(())
+        })
+        .unwrap();
+    // Only a quiet caller needs its launch, so the damage changes nothing
+    // for the others.
+    for name in ["impl", "clo"] {
+        let client = rig.member_client(name, &token_of(name)).await;
+        assert_eq!(seen(&client).await, ["impl"], "{name}");
+    }
+    // A quiet caller whose launch cannot be read gets an error, never every
+    // block.
+    let rev = rig.member_client("rev", &token_of("rev")).await;
+    let result = call(&rev, "team_decisions", json!({})).await;
+    assert_eq!(refused(&result), "internal");
+}

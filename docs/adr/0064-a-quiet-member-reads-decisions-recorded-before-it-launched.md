@@ -55,9 +55,11 @@ from reading a teammate's facts.
    - A completion row that the store cannot read may be any member's
      newest. A quiet reader then sees no block of that team, and the
      damaged row is listed in `errors`.
-   - Completions are read only for a reader that the rule limits. The user,
-     the lead, a closer and a member that is not quiet read what they read
-     before.
+   - Completions, and the reader's own launch, are read only for a reader
+     that the rule limits. The user, the lead, a closer and a member that is
+     not quiet read what they read before, and a damaged completion row or
+     launch event does not fail their call. A limited reader whose launch
+     event cannot be read gets an error, never every block.
 4. **What a hidden block looks like.** A member whose blocks are hidden is
    left out of the result, as `role` leaves out the other members. The JSON
    shape does not change, so `ui/` does not change.

@@ -123,6 +123,10 @@ struct Loaded {
 /// newest `member.creating` event. A relaunch after a failed start writes a
 /// new one, since the failed attempt never started; a reprompt, a wake, a
 /// handoff and a reopen write none. `None` when the team has no such member.
+///
+/// The launch is read only for a reader the rule limits. A closer or a
+/// member that is not quiet sees every block whatever its launch, so a
+/// damaged event must not fail its call.
 pub fn decisions_reader(
     tx: &ReadTx<'_>,
     role: &Role,
@@ -130,13 +134,18 @@ pub fn decisions_reader(
     let Some(member) = tx.member(role)? else {
         return Ok(None);
     };
-    let launched_at = tx
-        .latest_event(Some(role), EventType::MemberCreating)?
-        .map(|e| e.time);
-    Ok(Some(DecisionsReader::Member {
+    let mut reader = DecisionsReader::Member {
         member: Box::new(member),
-        launched_at,
-    }))
+        launched_at: None,
+    };
+    if !reader.sees_all()
+        && let DecisionsReader::Member { launched_at, .. } = &mut reader
+    {
+        *launched_at = tx
+            .latest_event(Some(role), EventType::MemberCreating)?
+            .map(|e| e.time);
+    }
+    Ok(Some(reader))
 }
 
 pub fn read_decisions(
