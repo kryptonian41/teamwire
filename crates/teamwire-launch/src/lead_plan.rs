@@ -160,13 +160,17 @@ pub(crate) struct Planned<'r> {
     pub(crate) split: SplitRequest,
     pub(crate) dropped: Vec<String>,
     pub(crate) warnings: Vec<String>,
+    /// The harness's plain lines about the new lead, said on a dry run too.
+    pub(crate) notes: Vec<String>,
 }
 
 /// Runs every check of step 2 and builds the new lead's start. The new
 /// pane gets the state directory the caller named and the config folder of
-/// the lead's own harness, from `opts`.
+/// the lead's own harness, from `opts`. The harness hears which of the
+/// caller's variables it reads are set, by name only.
 pub(crate) fn plan<'r>(
     ctx: &LeadHandoffCtx<'r>,
+    caller: &LeadCaller<'_>,
     seat: LeadSeat,
     opts: &LeadHandoffOpts,
 ) -> Result<Planned<'r>, HandoffError> {
@@ -197,6 +201,7 @@ pub(crate) fn plan<'r>(
         );
         Vec::new()
     });
+    let caller_env_set = caller_env_set(harness, caller);
     let start = |adopt_first: bool| {
         let prompt = first_prompt(
             &caps,
@@ -212,7 +217,7 @@ pub(crate) fn plan<'r>(
             old_args: old_args.clone(),
             new_session: new_session.clone(),
             prompt,
-            caller_env_set: Vec::new(),
+            caller_env_set: caller_env_set.clone(),
         })
     };
     let spec: LeadStartSpec = start(false).map_err(|e| {
@@ -271,7 +276,19 @@ pub(crate) fn plan<'r>(
         split,
         dropped: spec.dropped,
         warnings,
+        notes: spec.notes,
     })
+}
+
+/// Each name of `harness.lead_start_env()` that is set and not empty in the
+/// caller's environment. The value is read only to test it, and dropped.
+fn caller_env_set(harness: &dyn Harness, caller: &LeadCaller<'_>) -> Vec<String> {
+    harness
+        .lead_start_env()
+        .iter()
+        .filter(|name| (caller.env)(name).is_some_and(|value| !value.is_empty()))
+        .map(|name| (*name).to_owned())
+        .collect()
 }
 
 /// The old lead's folder: what its harness reads of the session, else the
