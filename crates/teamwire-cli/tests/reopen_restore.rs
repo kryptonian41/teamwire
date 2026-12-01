@@ -1,0 +1,241 @@
+//! `teamwire reopen <team> --restore` through the real binary: a team that
+//! `teamwire close` closed in full comes back from its archive. The teams are
+//! launched by the real `teamwire launch` against `fake-herdr` and
+//! `fake-claude`, in a temporary home and a throwaway repository.
+#![expect(
+    clippy::disallowed_methods,
+    reason = "these tests run the real teamwire binary and git in a throwaway repository"
+)]
+#![expect(
+    clippy::unwrap_used,
+    reason = "helper functions in an integration-test file unwrap; a failure there fails the test"
+)]
+#![expect(
+    clippy::redundant_closure_for_method_calls,
+    reason = "`ReadTx::team` as a path does not infer the transaction's lifetime for `Store::read`"
+)]
+
+use std::io::Write as _;
+use std::path::{Path, PathBuf};
+use std::process::Output;
+
+use serde_json::{Value, json};
+use teamwire_core::{Role, TeamName, TeamState};
+use teamwire_fakes::{FakeHerdrEnv, TestHome};
+use teamwire_store::Store;
+
+/// A pid no process has, so a session file naming it is a session that ended.
+const GONE: u32 = 2_000_000_000;
+/// The lead that launched and closed the team.
+const OLD_LEAD: &str = "lead-sess";
+/// The session that restores the team.
+const NEW_LEAD: &str = "new-lead-sess";
+
+struct Rig {
+    herdr: FakeHerdrEnv,
+    home: TestHome,
+    work: tempfile::TempDir,
+}
+
+struct Run {
+    code: i32,
+    out: String,
+    err: String,
+}
+
+impl Run {
+    fn both(&self) -> String {
+        format!("{}{}", self.out, self.err)
+    }
+}
+
+fn git(dir: &Path, args: &[&str]) -> String {
+    let out = std::process::Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(args)
+        .env("GIT_AUTHOR_NAME", "t")
+        .env("GIT_AUTHOR_EMAIL", "t@example.com")
+        .env("GIT_COMMITTER_NAME", "t")
+        .env("GIT_COMMITTER_EMAIL", "t@example.com")
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    String::from_utf8_lossy(&out.stdout).trim().to_owned()
+}
+
+impl Rig {
+    fn new() -> Self {
+        Self {
+            herdr: FakeHerdrEnv::new().unwrap(),
+            home: TestHome::new().unwrap(),
+            work: tempfile::tempdir().unwrap(),
+        }
+    }
+
+    /// Runs `teamwire <args>` as the session `caller`, in a cleared
+    /// environment: the fakes' `PATH`, a temporary home, and `HERDR_ENV=1`.
+    fn teamwire(&self, args: &[&str], caller: &str, stdin: Option<&str>) -> Run {
+        let mut cmd = std::process::Command::new(env!("CARGO_BIN_EXE_teamwire"));
+        cmd.args(args)
+            .env_clear()
+            .envs(self.herdr.env())
+            .env("TEAMWIRE_HOME", self.home.path())
+            .env("HERDR_ENV", "1")
+            .env("CLAUDE_CODE_SESSION_ID", caller)
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped());
+        let mut child = cmd.spawn().unwrap();
+        let mut input = child.stdin.take().unwrap();
+        input.write_all(stdin.unwrap_or_default().as_bytes()).ok();
+        drop(input);
+        let Output {
+            status,
+            stdout,
+            stderr,
+        } = child.wait_with_output().unwrap();
+        Run {
+            code: status.code().unwrap(),
+            out: String::from_utf8_lossy(&stdout).into_owned(),
+            err: String::from_utf8_lossy(&stderr).into_owned(),
+        }
+    }
+
+    fn repo(&self) -> PathBuf {
+        let repo = self.work.path().join("proj");
+        std::fs::create_dir_all(&repo).unwrap();
+        git(&repo, &["init", "-q", "-b", "main"]);
+        std::fs::write(repo.join(".gitignore"), ".worktrees/\n").unwrap();
+        git(&repo, &["add", "-A"]);
+        git(&repo, &["commit", "-q", "-m", "first"]);
+        repo
+    }
+
+    fn store(&self) -> Store {
+        Store::open_read_only(self.home.path(), &TeamName::parse("alpha").unwrap()).unwrap()
+    }
+
+    /// The file through which `fake-herdr` reads a pane's agent status.
+    fn status_file(&self, place_id: &str) -> PathBuf {
+        self.herdr
+            .root()
+            .join("fake-herdr-panes")
+            .join(place_id.replace(':', "_"))
+            .join("status.json")
+    }
+
+    /// Waits until every member has ended the turn its launch task started,
+    /// so its transcript exists and `close` finds it idle. `fake-claude`
+    /// writes `done` only after its Stop hooks return.
+    fn wait_for_first_turns(&self) {
+        let members = self.store().read(|tx| tx.members()).unwrap().items;
+        for member in members {
+            let Some(place) = member.place else { continue };
+            let file = self.status_file(&place.id);
+            let done = || {
+                let text = std::fs::read_to_string(&file).unwrap_or_default();
+                serde_json::from_str::<Value>(&text)
+                    .is_ok_and(|s| s.get("status").is_some_and(|v| v == "done"))
+            };
+            // 30 seconds, counted in polls so the test needs no clock.
+            let ended = (0..1500).any(|_| {
+                let ended = done();
+                if !ended {
+                    std::thread::sleep(std::time::Duration::from_millis(20));
+                }
+                ended
+            });
+            assert!(ended, "{}'s first turn did not end", member.role.as_str());
+        }
+    }
+
+    /// The lead's session as Claude Code leaves it once it has ended.
+    fn lead_session_file(&self) {
+        let doc = json!({ "pid": GONE, "sessionId": OLD_LEAD, "cwd": self.work.path(),
+                          "kind": "interactive" });
+        self.herdr.add_session_file(GONE, &doc).unwrap();
+    }
+
+    /// Launches team `alpha` with the worktree member `api`, which commits
+    /// once on its branch, and returns the repository and the member's
+    /// session id.
+    fn launch(&self) -> (PathBuf, String) {
+        let repo = self.repo();
+        self.lead_session_file();
+        let spec = json!({"team": "alpha", "title": "Alpha", "children": [
+            {"role": "api", "title": "API work", "mode": "worktree", "repo": repo,
+             "task": "build", "check": "true", "owns": ["src/"]}]});
+        let run = self.teamwire(&["launch"], OLD_LEAD, Some(&spec.to_string()));
+        assert_eq!(run.code, 0, "launch: {}", run.both());
+        self.wait_for_first_turns();
+        let worktree = repo.join(".worktrees/api");
+        std::fs::create_dir_all(worktree.join("src")).unwrap();
+        std::fs::write(worktree.join("src/lib.rs"), "fn a() {}\n").unwrap();
+        git(&worktree, &["add", "-A"]);
+        git(&worktree, &["commit", "-q", "-m", "work"]);
+        let session = self
+            .store()
+            .read(|tx| tx.member(&Role::parse("api").unwrap()))
+            .unwrap()
+            .unwrap()
+            .session_id
+            .unwrap();
+        (repo, session.as_str().to_owned())
+    }
+}
+
+/// The reported bug: a team closed with `teamwire close` comes back with
+/// `teamwire reopen <team> --restore`. The worktree is back on its branch,
+/// the member resumes its old session, the team is open, and the caller
+/// leads it.
+#[test]
+fn a_fully_closed_team_comes_back_with_restore() {
+    let rig = Rig::new();
+    let (repo, session) = rig.launch();
+    let close = rig.teamwire(&["close", "alpha"], OLD_LEAD, None);
+    assert_eq!(close.code, 0, "close: {}", close.both());
+    let worktree = repo.join(".worktrees/api");
+    assert!(!worktree.exists(), "close removed the worktree");
+    assert!(!rig.home.path().join("teams/alpha").exists());
+
+    let run = rig.teamwire(
+        &["reopen", "alpha", "--restore", "--role", "api"],
+        NEW_LEAD,
+        None,
+    );
+    assert_eq!(run.code, 0, "restore: {}", run.both());
+    assert!(
+        run.out.lines().any(|l| l == "api reopened"),
+        "{}",
+        run.both()
+    );
+    assert!(worktree.is_dir(), "the worktree is back");
+    assert_eq!(
+        git(&worktree, &["symbolic-ref", "--short", "HEAD"]),
+        "api",
+        "on its own branch"
+    );
+    let resumed = rig
+        .herdr
+        .calls()
+        .into_iter()
+        .filter(|c| c.command() == "agent start")
+        .map(|c| c.argv.join(" "))
+        .rfind(|a| a.contains("tw_alpha_api"))
+        .unwrap();
+    assert!(
+        resumed.contains(&format!("--resume {session}")),
+        "{resumed}"
+    );
+    let team = rig.store().read(|tx| tx.team()).unwrap().unwrap();
+    assert_eq!(team.state, TeamState::Open);
+    assert_eq!(
+        team.lead_session.map(|s| s.as_str().to_owned()).as_deref(),
+        Some(NEW_LEAD)
+    );
+}
