@@ -192,19 +192,24 @@ fn branch_rules(
                 )
             }),
     };
+    // `tip..now` lists the commits on the branch's tip that the recorded tip
+    // lacks, for a moved and a rewritten branch alike: those are the commits
+    // teamwire verify would count as the member's own.
     let moved = match &recorded {
         Some((tip, _)) if *tip == now => None,
-        Some((tip, _)) if is_ancestor(ctx, rec.repo, tip, &now) => Some(format!(
-            "branch {} has commits after its recorded tip {}:\n{}",
+        Some((tip, source)) if is_ancestor(ctx, rec.repo, tip, &now) => Some(format!(
+            "branch {} has commits after its recorded tip {} ({source}):\n{}",
             rec.branch,
             short(tip),
             commits_since(ctx, rec.repo, tip, &now)
         )),
-        Some((tip, _)) => Some(format!(
-            "branch {} was rewritten: its tip {} does not come after its recorded tip {}",
+        Some((tip, source)) => Some(format!(
+            "branch {} was rewritten: its tip {} does not come after its recorded tip {} \
+             ({source}). The commits on its tip that the recorded tip lacks:\n{}",
             rec.branch,
             short(&now),
-            short(tip)
+            short(tip),
+            commits_since(ctx, rec.repo, tip, &now)
         )),
         None => Some(format!(
             "no tip of branch {} is recorded, so commits made after the close cannot be told \
@@ -463,8 +468,8 @@ fn is_ancestor(ctx: &Ctx<'_>, repo: &Path, old: &str, new: &str) -> bool {
     .is_ok_and(|o| o.success())
 }
 
-/// The commits after `old` up to `new`, newest first, as `git log
-/// --oneline` lines: at most `SHOWN_COMMITS`, then how many more.
+/// The commits reachable from `new` that `old` lacks, newest first, as
+/// `git log --oneline` lines: at most `SHOWN_COMMITS`, then how many more.
 fn commits_since(ctx: &Ctx<'_>, repo: &Path, old: &str, new: &str) -> String {
     let range = format!("{old}..{new}");
     let Ok(text) = stdout_of(

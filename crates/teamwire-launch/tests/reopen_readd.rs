@@ -262,9 +262,53 @@ fn a_rewritten_branch_is_refused() {
         mut store, repo, ..
     } = closed(&rig, None, None);
     git(&repo, &["branch", "-f", "api", "main"]);
+    commit_on(&rig, &repo, "api", 2);
     let why = refused(&run(&rig, &mut store, &opts(false)));
     assert!(why.contains("branch api was rewritten"), "{why}");
+    assert!(why.contains("(close's record)"), "{why}");
+    for i in [1, 0] {
+        assert!(why.contains(&format!(" later {i}\n")), "{why}");
+    }
+    assert!(why.contains("2 commit(s) in all"), "{why}");
     assert!(why.contains("--accept-moved"), "{why}");
+}
+
+/// A moved branch whose recorded tip came from a verify record says so, as
+/// an unchanged one does.
+#[test]
+fn a_moved_branch_names_the_verify_record_it_was_measured_from() {
+    let rig = Rig::new();
+    let Closed {
+        mut store, repo, ..
+    } = closed(&rig, None, Some(json!({})));
+    let tip = git(&repo, &["rev-parse", "refs/heads/api"]);
+    let at = rig.clock.now();
+    store
+        .write(|tx| {
+            tx.insert_verify_record(
+                at,
+                &teamwire_store::NewVerifyRecord {
+                    role: Role::parse("api").unwrap(),
+                    head_sha: tip.clone(),
+                    verdict: "clean".to_owned(),
+                    exit_code: Some(0),
+                    seconds: Some(1),
+                    flags: Vec::new(),
+                    log_sha256: None,
+                },
+            )
+            .map(|_| ())
+        })
+        .unwrap();
+    commit_on(&rig, &repo, "api", 1);
+    let why = refused(&run(&rig, &mut store, &opts(false)));
+    let named = format!(
+        "has commits after its recorded tip {} (the newest teamwire verify record, \
+         as close recorded no tip)",
+        &tip[..12]
+    );
+    assert!(why.contains(&named), "{why}");
+    assert!(why.contains("1 commit(s) in all"), "{why}");
 }
 
 #[test]
