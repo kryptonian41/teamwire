@@ -404,3 +404,97 @@ fn a_lead_that_adopts_a_closed_team_starts_no_sleep_hold() {
     assert_eq!(rig.row().sleep_hold, None);
     assert!(!run.err.contains("sleep hold"), "{}", run.err);
 }
+
+const BRIDGE: &str = "CLAUDE_CODE_BRIDGE_SESSION_ID";
+const REMOTE_ID: &str = "session_01TESTTESTTESTTESTTESTTE";
+const RC_ON: &str = "remote control: on for the new lead, because the old lead has a remote \
+                     control connection (CLAUDE_CODE_BRIDGE_SESSION_ID is set)";
+const RC_OFF: &str = "remote control: off for the new lead, because the old lead has no remote \
+                      control connection (CLAUDE_CODE_BRIDGE_SESSION_ID is not set; Claude \
+                      Code before 2.1.199 never sets it)";
+
+#[test]
+fn an_old_lead_with_remote_control_hands_off_to_a_new_lead_with_remote_control() {
+    let rig = Rig::new();
+    rig.team();
+    rig.old_lead();
+
+    let run = rig.teamwire_env(OLD, &[(BRIDGE, REMOTE_ID)], &["lead", "--handoff"]);
+    assert_eq!(run.code, 0, "{}{}", run.out, run.err);
+    assert!(run.out.lines().any(|l| l == RC_ON), "{}", run.out);
+    assert!(!run.out.contains(RC_OFF), "{}", run.out);
+
+    // The flag comes right after the program, so its optional name is
+    // never the prompt, and the prompt is still last.
+    let new = rig.lead();
+    let args = teamwire_platform::native()
+        .args_of(rig.pid_of(new.as_str()))
+        .unwrap();
+    assert_eq!(
+        args[1..5],
+        [
+            "--remote-control",
+            "--session-id",
+            new.as_str(),
+            "--verbose"
+        ]
+    );
+    assert!(
+        args.last().unwrap().starts_with("You are a teamwire lead."),
+        "{args:?}"
+    );
+    // The remote session id is never printed or passed on.
+    let all = format!("{}{}{args:?}", run.out, run.err);
+    assert!(!all.contains(REMOTE_ID), "{all}");
+}
+
+#[test]
+fn an_old_lead_without_remote_control_hands_off_without_it_and_says_so() {
+    let rig = Rig::new();
+    rig.team();
+    rig.old_lead();
+
+    let run = rig.teamwire(&["lead", "--handoff"]);
+    assert_eq!(run.code, 0, "{}{}", run.out, run.err);
+    assert!(run.out.lines().any(|l| l == RC_OFF), "{}", run.out);
+    assert!(!run.out.contains(RC_ON), "{}", run.out);
+    let new = rig.lead();
+    let args = teamwire_platform::native()
+        .args_of(rig.pid_of(new.as_str()))
+        .unwrap();
+    assert!(!args.iter().any(|a| a == "--remote-control"), "{args:?}");
+    assert_eq!(args[1..4], ["--session-id", new.as_str(), "--verbose"]);
+}
+
+#[test]
+fn a_dry_run_says_whether_the_new_lead_gets_remote_control() {
+    let rig = Rig::new();
+    rig.team();
+    rig.old_lead();
+    let dry = ["lead", "--handoff", "--dry-run"];
+
+    let run = rig.teamwire_env(OLD, &[(BRIDGE, REMOTE_ID)], &dry);
+    assert_eq!(run.code, 0, "{}{}", run.out, run.err);
+    assert!(run.out.lines().any(|l| l == RC_ON), "{}", run.out);
+    assert!(
+        run.out
+            .contains("command: claude --remote-control --session-id "),
+        "{}",
+        run.out
+    );
+    assert!(!format!("{}{}", run.out, run.err).contains(REMOTE_ID));
+
+    // An empty variable is no connection, like a missing one.
+    for extra in [&[(BRIDGE, "")][..], &[]] {
+        let run = rig.teamwire_env(OLD, extra, &dry);
+        assert_eq!(run.code, 0, "{}{}", run.out, run.err);
+        assert!(
+            run.out.lines().any(|l| l == RC_OFF),
+            "{extra:?}: {}",
+            run.out
+        );
+        assert!(!run.out.contains("--remote-control"), "{}", run.out);
+    }
+    assert!(rig.calls_of("pane split").is_empty());
+    assert_eq!(rig.lead().as_str(), OLD);
+}
