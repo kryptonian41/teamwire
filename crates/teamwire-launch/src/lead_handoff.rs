@@ -78,7 +78,7 @@ pub fn lead_hand_off(
     say: &mut dyn FnMut(Said),
 ) -> Result<(), HandoffError> {
     let seat = find_lead(ctx, caller)?;
-    let planned = plan(ctx, seat, opts)?;
+    let planned = plan(ctx, caller, seat, opts, say)?;
     for w in &planned.warnings {
         say(Said::Warning(format!("warning: {w}")));
     }

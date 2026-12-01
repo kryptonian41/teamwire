@@ -77,6 +77,15 @@ macro_rules! platform_impl {
                 run::run_command(cmd, timeout)
             }
 
+            fn run_sharing_lock(
+                &self,
+                cmd: &Command,
+                timeout: Duration,
+                lock: &FileLock,
+            ) -> Result<RunOutput, PlatformError> {
+                run::run_sharing_lock(cmd, timeout, lock)
+            }
+
             fn write_atomic(&self, path: &Path, bytes: &[u8]) -> Result<(), PlatformError> {
                 files::write_atomic(path, bytes)
             }

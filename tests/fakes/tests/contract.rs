@@ -433,3 +433,38 @@ fn harness_contract_fails_when_a_lead_start_warning_spans_lines() {
     harness.set_lead_start_warnings(&["first line\nsecond line"]);
     harness_contract(&harness_setup(&harness));
 }
+
+#[test]
+fn a_harness_that_reads_a_caller_variable_and_gives_notes_passes_harness_contract() {
+    let harness = FakeHarness::new();
+    harness.set_lead_start_env(&["FAKE_CALLER_CONNECTED"]);
+    harness.set_lead_start_notes(&["connected: on for the new lead"]);
+    harness_contract(&harness_setup(&harness));
+    // The contract asked once without the variable and once with it.
+    let set: Vec<Vec<String>> = harness
+        .lead_starts()
+        .into_iter()
+        .map(|r| r.caller_env_set)
+        .collect();
+    assert!(
+        set.contains(&vec!["FAKE_CALLER_CONNECTED".to_owned()]),
+        "{set:?}"
+    );
+}
+
+#[test]
+#[should_panic(expected = "with its caller variables set, lead_start still puts the prompt last")]
+fn harness_contract_fails_when_a_set_caller_variable_moves_the_prompt() {
+    let harness = FakeHarness::new();
+    harness.set_lead_start_env(&["FAKE_CALLER_CONNECTED"]);
+    harness.put_caller_env_after_prompt(true);
+    harness_contract(&harness_setup(&harness));
+}
+
+#[test]
+#[should_panic(expected = "each lead_start note is one non-empty line")]
+fn harness_contract_fails_when_a_lead_start_note_spans_lines() {
+    let harness = FakeHarness::new();
+    harness.set_lead_start_notes(&["first line\nsecond line"]);
+    harness_contract(&harness_setup(&harness));
+}

@@ -43,8 +43,11 @@ calls" (`log.count(CallKind::Write) == 0`).
 - `FakeHarness`: `add_session` with `Liveness::Dead`, two pids for one
   session, `set_background_caller`, `fail_listing`, `set_caps` (for example
   `turn_end_hook: false`), `fail_lead_start`, `set_lead_start_drops` (old
-  arguments a fresh lead's command line leaves out); `lead_starts` lists
-  each request.
+  arguments a fresh lead's command line leaves out), `set_lead_start_notes`,
+  `set_lead_start_env` (caller variables `lead_start_env` names; each one set
+  gives `--caller-env-set=<name>` before the prompt) and
+  `put_caller_env_after_prompt` (that word after the prompt instead);
+  `lead_starts` lists each request.
 
 ## Contract suites
 
@@ -154,8 +157,10 @@ and brief files are not in `files`: launch writes them itself.
 A harness with a lead setup must build a fresh lead's command line
 (`lead_start`, ADR 0051): the prompt is the last word, a chosen session id is
 in it, the old session's id is not, nothing is dropped when there are no old
-arguments, and `capabilities().load_skill` is not empty. A harness with no
-lead setup may answer `unsupported`.
+arguments, and `capabilities().load_skill` is not empty. With every
+variable its `lead_start_env` names marked as set in the caller, the prompt
+is still the last word and unchanged. Each note is one non-empty line with no
+secret. A harness with no lead setup may answer `unsupported`.
 
 ### `platform_contract(&PlatformSetup)`
 

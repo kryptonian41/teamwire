@@ -171,6 +171,17 @@ fn run_opts(
     dry_run: bool,
     harness_env: Vec<(HarnessId, String, PathBuf)>,
 ) -> (Vec<Said>, Result<(), HandoffError>) {
+    run_vars(rig, is_member, dry_run, harness_env, &[])
+}
+
+/// `run_opts`, with `vars` as the whole of the caller's environment.
+fn run_vars(
+    rig: &Rig,
+    is_member: bool,
+    dry_run: bool,
+    harness_env: Vec<(HarnessId, String, PathBuf)>,
+    vars: &[(&str, &str)],
+) -> (Vec<Said>, Result<(), HandoffError>) {
     let ctx = LeadHandoffCtx {
         home: rig.home.path(),
         registry: &rig.registry,
@@ -178,7 +189,11 @@ fn run_opts(
         clock: &rig.clock as &dyn Clock,
         config: &rig.config,
     };
-    let env = |_: &str| None;
+    let env = |name: &str| {
+        vars.iter()
+            .find(|(k, _)| *k == name)
+            .map(|(_, v)| (*v).to_owned())
+    };
     let caller = LeadCaller {
         env: &env,
         is_member,
@@ -797,4 +812,55 @@ fn old_lead_arguments_that_cannot_be_read_are_said_on_a_handoff_and_on_a_dry_run
         "{}",
         text(&said)
     );
+}
+
+#[test]
+fn the_caller_variables_the_harness_reads_reach_lead_start_by_name_when_set() {
+    let rig = Rig::new();
+    team(&rig, "alpha", "Fix the prompts", false);
+    old_lead(&rig);
+    rig.harness
+        .set_lead_start_env(&["FAKE_CONNECTED", "FAKE_EMPTY", "FAKE_UNSET"]);
+    let vars = [
+        ("FAKE_CONNECTED", "session_s3cret"),
+        ("FAKE_EMPTY", ""),
+        ("OTHER_VAR", "x"),
+    ];
+    let (said, result) = run_vars(&rig, false, true, Vec::new(), &vars);
+    assert_eq!(result, Ok(()), "{}", text(&said));
+    // Set and not empty: named. Empty, unset, or not the harness's: not.
+    assert_eq!(
+        rig.harness.lead_starts()[0].caller_env_set,
+        ["FAKE_CONNECTED"]
+    );
+    let all = text(&said);
+    assert!(all.contains("--caller-env-set=FAKE_CONNECTED"), "{all}");
+    assert!(!all.contains("s3cret"), "{all}");
+
+    // With none of them set, no name reaches the harness.
+    let rig = Rig::new();
+    team(&rig, "alpha", "Fix the prompts", false);
+    old_lead(&rig);
+    rig.harness.set_lead_start_env(&["FAKE_CONNECTED"]);
+    let (said, result) = run_vars(&rig, false, true, Vec::new(), &[("OTHER_VAR", "x")]);
+    assert_eq!(result, Ok(()), "{}", text(&said));
+    assert!(rig.harness.lead_starts()[0].caller_env_set.is_empty());
+}
+
+#[test]
+fn the_harness_notes_are_said_as_plain_lines_on_a_handoff_and_on_a_dry_run() {
+    let want = Said::Line("connected: on for the new lead".to_owned());
+    let rig = Rig::new();
+    team(&rig, "alpha", "Fix the prompts", false);
+    old_lead(&rig);
+    rig.harness
+        .set_lead_start_notes(&["connected: on for the new lead"]);
+    let (said, result) = run_with(&rig, false, true);
+    assert_eq!(result, Ok(()), "{}", text(&said));
+    assert!(said.contains(&want), "{}", text(&said));
+
+    new_session_starts(&rig);
+    let (said, result) = run(&rig);
+    assert_eq!(result, Ok(()), "{}", text(&said));
+    assert!(said.contains(&want), "{}", text(&said));
 }

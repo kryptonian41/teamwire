@@ -13,7 +13,7 @@ keeps the commit it was first built at. `--json` prints machine-readable output 
 | --- | --- |
 | 0 | Success |
 | 1 | Refused by a rule; nothing changed |
-| 2 | Partial: launch started some members; reopen refused or failed on a session; verify found a member not clean; close stopped at a step; handoff failed after it began to close the old place; lead handoff failed at or after opening the new pane; install or uninstall made some changes and then failed; amend saved the change but could not rewrite the seat rules file; `facts check` ran a recheck that failed; `facts add` or `update --check-now` stored the write and its check was refused |
+| 2 | Partial: launch started some members; reopen refused or failed on a session; verify found a member not clean; close stopped at a step; handoff failed after it began to close the old place; lead handoff failed at or after opening the new pane; install or uninstall made some changes and then failed; amend saved the change but could not rewrite the seat rules file; `facts check` ran a recheck that failed; `facts add` or `update --check-now` stored the write and its check was refused; `ui` may have stopped the old dashboard, or timed out, without a new one ready |
 | 3 | Usage error |
 | 4 | Not delivered: at least one recipient is `undelivered` |
 | 5 | Unconfirmed: at least one recipient is `unconfirmed`, none `undelivered`; or a resume by `--key` skipped a recipient that another command may still be delivering |
@@ -30,7 +30,7 @@ without `--add`; only `--dry-run` is allowed, because it creates nothing),
 `reopen`, `handoff` (except `--guide`), `afk start`, `received`, `watch` (with or without `--once`,
 because a single poll takes the lease and uses up announcement keys the lead's
 watch would then never print), `close` (except `--dry-run`),
-`amend`, `dialog show`, `dialog answer` and `verify --waive`. `dialog answer`
+`amend`, `ui`, `dialog show`, `dialog answer` and `verify --waive`. `dialog answer`
 then also proves the lead session. Plain `verify` stays open, because the closer runs it. A
 member must never be able to remove a peer, take the watch lease, start a
 team of its own, add members by mistake, amend its own check, or waive its
@@ -955,6 +955,37 @@ is quiet and hears only its own lead`. A resend of any other row to such a
 recipient types nothing and records the row `undelivered` with
 `recipient_not_allowed`.
 
+### `teamwire ui start [--port N] | stop | restart [--port N]`
+
+Manage one optional background dashboard per `--home`. `start` prints the private
+loopback login URL once the server is ready; if already running, it prints the
+same URL without changing ports. `restart` prints a fresh URL and keeps the
+running port unless overridden. With no running server it acts like `start`
+(default port 7878). `stop` succeeds even if already stopped. None of these
+commands manages a foreground `bun run start` or another home’s server.
+
+Requires Bun on `PATH`. Starting a new server also requires the build checkout’s
+`ui/` directory (or set `TEAMWIRE_UI_DIR`) with `bun install --frozen-lockfile`
+already run there. `stop` never reads `TEAMWIRE_UI_DIR`, so it works after the
+checkout has moved. Startup errors go to `<home>/ui-daemon/server.log`.
+This is not a login service: start it again after reboot.
+
+The three commands take one lock per home, `<home>/ui.lock`, and wait up to
+30 s for it. A server that `start` or `restart` launches holds the lock until
+it is ready or has exited. That holds even when the CLI is interrupted or the
+controller is killed, so a later `stop` waits for that server and stops it.
+`stop` and `restart` do not wait for requests in flight. The old server closes
+its listener and stops polling at once, so a new server can take the port. It
+exits once the teamwire calls it already started have ended, each by itself or
+at its own time limit (10 s for most reads, 15 minutes for a close).
+
+Exit 1 means nothing changed: the command sent no stop request, and any
+server it launched was killed. Exit 2 means the command may have changed
+something before it failed. One case is a `restart` that stopped the old
+server and could not start the new one. The others are a controller that
+timed out after 30 s or was killed, which can leave a server starting or
+stopping. Run `teamwire ui start` to see what is running.
+
 ### `teamwire user-key`
 
 Makes the human user's key when it is missing, and prints the key file's
@@ -1117,7 +1148,16 @@ The steps run in this order, one line on stdout for each:
    be read, the line `warning: the old lead's arguments could not be read, so
    the new lead starts with no flag carried from them` says so, and the
    command goes on. A pi lead then starts without the approval flags
-   of the old one.
+   of the old one. For a Claude Code lead, the command prints one plain line
+   on stdout that says whether teamwire passes remote control to the new
+   lead, and why (ADR 0064). It prints the line as soon as the harness has
+   built the new lead's start, before the host, document and locator checks,
+   so a refusal by one of those checks prints it too. The line is
+   `remote control: on for the new lead, because the old lead has a remote control connection (CLAUDE_CODE_BRIDGE_SESSION_ID is set)`
+   when the variable is set and not empty in the command's environment, and
+   `remote control: not passed to the new lead, because the old lead has no remote control connection (CLAUDE_CODE_BRIDGE_SESSION_ID is not set; Claude Code before 2.1.199 never sets it). Claude Code's remoteControlAtStartup setting can still connect it.`
+   otherwise. The variable's value is never printed. A pi lead prints no
+   such line.
 3. `--dry-run` stops here and changes nothing (below).
 4. Open the new pane with `Host::split_run` beside the old pane, in the old
    lead's folder, with the label `lead · <team title>` (`+N` when the lead
@@ -1128,7 +1168,10 @@ The steps run in this order, one line on stdout for each:
    the command's environment sets it, because the new pane's environment
    comes from the host's server, not from the old lead. Each flag of the old
    lead that the harness does not carry gives one `warning:` line, by name
-   only. Each warning of the harness's lead start, such as a permission mode
+   only. When the remote control line says on, the new Claude Code lead
+   starts as `claude --remote-control --session-id <new> ...`, with the flag
+   right after the program. The old lead's own `--remote-control` or `--rc`
+   is neither carried nor named. Each warning of the harness's lead start, such as a permission mode
    the new lead cannot be started with, gives one `warning:` line too, also
    on `--dry-run`.
 5. Prove. The
@@ -1161,7 +1204,9 @@ Exit codes:
 | 6 | An open team's store could not be read while finding the caller |
 
 `--dry-run` first prints on stderr the `warning:` lines of step 2 and the
-harness's lead-start warnings of step 4. It then prints `teams:`,
+harness's lead-start warnings of step 4. For a Claude Code lead, the remote
+control line of step 2 comes on stdout before those warnings. It then prints
+`teams:`,
 `old pane:`, `handoff document:`, the label and folder of the pane it would
 open, one `environment: NAME=value` line for each variable the new pane gets,
 `new session:` (the chosen id), `command:` with

@@ -381,3 +381,28 @@ export async function loadUserKey(run: Runner): Promise<{ ok: true; key: string 
   if (!KEY_RE.test(key)) return { ok: false, detail: `${path} does not hold a user key (64 lowercase hex characters)` };
   return { ok: true, key };
 }
+
+/**
+ * Counts the teamwire calls in flight, so a shutdown can wait for them while
+ * each one's own time limit still applies. After `drain`, new calls are refused.
+ */
+export function drainable(run: Runner): { run: Runner; drain: () => Promise<void> } {
+  let open = 0;
+  let draining = false;
+  let idle = () => {};
+  const tracked = (async (call) => {
+    if (draining) return { ok: false, problems: [{ code: "cli_failed", detail: "the dashboard is stopping" }] };
+    open += 1;
+    try {
+      return await run(call);
+    } finally {
+      open -= 1;
+      if (open === 0) idle();
+    }
+  }) as Runner;
+  const drain = () => {
+    draining = true;
+    return open === 0 ? Promise.resolve() : new Promise<void>((done) => { idle = done; });
+  };
+  return { run: tracked, drain };
+}
