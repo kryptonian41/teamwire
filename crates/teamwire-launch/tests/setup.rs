@@ -736,3 +736,53 @@ fn the_added_exclude_lines_are_recorded_when_the_member_starts() {
         ]
     );
 }
+
+/// `member.creating` records the setup command each member runs, so a
+/// reopen that adds the worktree again can run it again (ADR 0065): the
+/// command, or `""` for a member with none.
+#[test]
+fn member_creating_records_the_setup_command_or_an_empty_one() {
+    let rig = Rig::new();
+    let repo = rig.repo("withsetup");
+    let spec = common::team_spec(
+        "demo",
+        &[
+            common::worktree_member("api", "API work", &repo),
+            common::pane_member("a", "Alpha", rig.work.path()),
+        ],
+    );
+    let spec = common::with(spec, "setup", json!("echo ready"));
+    let plan = rig.validate(&spec, false).unwrap();
+    let (report, store) = rig.launch("demo", plan);
+    assert!(
+        report
+            .members
+            .iter()
+            .all(|m| m.outcome == LaunchOutcome::Started),
+        "{report:?}"
+    );
+    let creating = |role: &str| {
+        role_events(&store, role)
+            .into_iter()
+            .find(|(kind, _)| kind == "member.creating")
+            .unwrap()
+            .1
+    };
+    assert_eq!(creating("api").get("setup"), Some(&json!("echo ready")));
+    assert_eq!(
+        creating("a").get("setup"),
+        Some(&json!("")),
+        "a pane member runs none"
+    );
+    drop(store);
+
+    let (spec, _) = one_worktree_team(&rig, "plain");
+    let plan = rig.validate(&spec, false).unwrap();
+    let (_, store) = rig.launch("plain", plan);
+    let data = role_events(&store, "api")
+        .into_iter()
+        .find(|(kind, _)| kind == "member.creating")
+        .unwrap()
+        .1;
+    assert_eq!(data.get("setup"), Some(&json!("")));
+}

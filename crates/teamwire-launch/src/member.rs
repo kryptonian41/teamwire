@@ -165,12 +165,15 @@ fn launch_member(
     // `task_class` is `null` when the spec sets none, so a reader of
     // `member.creating` can tell an unclassed member from a missing key.
     // `quiet` and `set` appear only when the spec sets them, so the events
-    // of every other member stay as they were.
+    // of every other member stay as they were. `setup` is the command the
+    // member's setup runs, or `""` for none, so a reopen that adds the
+    // worktree again can run it again; only an older build leaves it out.
     let mut extra = json!({
         "launch": launch_id,
         "requested": requested,
         "dispatch": m.spec.dispatch,
         "task_class": m.spec.task_class,
+        "setup": crate::member_steps::setup_script(plan, m).unwrap_or_default(),
     });
     if m.spec.quiet == Some(true) {
         put(&mut extra, "quiet", json!(true));

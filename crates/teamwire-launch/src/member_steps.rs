@@ -180,6 +180,18 @@ pub(crate) fn spawn_stop(e: &HostError) -> Stop {
     )
 }
 
+/// The setup command a member runs: its own, else the spec's for a
+/// worktree member. `None` when neither names one.
+pub(crate) fn setup_script(plan: &ValidPlan, m: &PlannedMember) -> Option<String> {
+    let script = m.spec.setup.clone().or_else(|| {
+        m.worktree
+            .is_some()
+            .then(|| plan.spec.setup.clone())
+            .flatten()
+    });
+    script.filter(|s| !s.trim().is_empty())
+}
+
 pub(crate) fn run_setup(
     ctx: &Ctx<'_>,
     plan: &ValidPlan,
@@ -188,13 +200,7 @@ pub(crate) fn run_setup(
     made: &mut Progress,
     warnings: &mut Vec<String>,
 ) -> Result<(), Stop> {
-    let script = m.spec.setup.clone().or_else(|| {
-        m.worktree
-            .is_some()
-            .then(|| plan.spec.setup.clone())
-            .flatten()
-    });
-    let Some(script) = script.filter(|s| !s.trim().is_empty()) else {
+    let Some(script) = setup_script(plan, m) else {
         return Ok(());
     };
     let role = &m.spec.role;
