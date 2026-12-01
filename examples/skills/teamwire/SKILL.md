@@ -1331,10 +1331,10 @@ Close when the plan is finished and integration is done, or tell the user why
 you are not. `TEAM-COMPLETE` alone is not that signal. Closing after wave 1
 would archive the team before wave 2 could join it.
 
-Before you close, read each member's report and its token use with
-`teamwire metrics <team>` ("Other commands" in `reference.md` lists its
-labels). A closed team stays closed until `teamwire reopen <team> --restore`
-brings it back from its archive. A member whose
+A closed team stays closed until `teamwire reopen <team> --restore` brings
+it back from its archive. So read each member's report before you close.
+Read each member's token use with `teamwire metrics <team>` before you
+close ("Other commands" in `reference.md` lists its labels). A member whose
 harness records money, which today means pi, also gets one money line per
 model, in dollars to 4 places:
 
