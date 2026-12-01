@@ -1,6 +1,7 @@
 //! Where team databases live under `$TEAMWIRE_HOME`: each running team's
 //! database under `teams/`, and each complete archive under `archive/`.
-//! Readers that look across teams list them here.
+//! Readers that look across teams list them here. `reopen --restore` builds
+//! its copies under `restoring/`, beside its per-team lock.
 
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -8,6 +9,24 @@ use std::time::SystemTime;
 use teamwire_core::TeamName;
 
 use crate::Store;
+
+/// The folder under the home where `reopen --restore` builds a copy of an
+/// archive, outside `teams/` so no command lists a half-built copy as a
+/// team (ADR 0065).
+pub fn restoring_dir(home: &Path) -> PathBuf {
+    home.join("restoring")
+}
+
+/// The per-team restore lock, `restoring/<team>.lock`, for
+/// `Platform::lock_file`. A restore holds it from its last look at the
+/// team's state through the store write that opens the team. Close holds it
+/// from its last check of the archive through the rename that deletes the
+/// state folder, so neither acts on a state the other is changing. A team
+/// name has no hyphen, so the name never starts a staging folder's
+/// `<team>-` name.
+pub fn restore_lock_path(home: &Path, team: &TeamName) -> PathBuf {
+    restoring_dir(home).join(format!("{team}.lock"))
+}
 
 /// One team database found under the home.
 #[derive(Debug, Clone, PartialEq, Eq)]

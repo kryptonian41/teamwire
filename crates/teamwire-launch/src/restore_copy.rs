@@ -10,12 +10,9 @@
 use std::path::{Path, PathBuf};
 
 use teamwire_core::{Platform, TeamName};
-use teamwire_store::{ARCHIVE_OWN_FILES, Store, archive_tree, slash_path};
+use teamwire_store::{ARCHIVE_OWN_FILES, Store, archive_tree, restoring_dir, slash_path};
 
 use crate::restore_marker::{self, Marker};
-
-/// The folder under the home that holds copies being built.
-pub(crate) const RESTORING: &str = "restoring";
 
 /// The staging folders of `team`. A team name has no hyphen, so
 /// `<team>-` never starts another team's folder.
@@ -26,7 +23,7 @@ fn staging_prefix(team: &TeamName) -> String {
 /// Removes the staging folders an earlier restore of `team` left, and
 /// returns them.
 pub(crate) fn remove_leftovers(home: &Path, team: &TeamName) -> Result<Vec<PathBuf>, String> {
-    let root = home.join(RESTORING);
+    let root = restoring_dir(home);
     let Ok(entries) = std::fs::read_dir(&root) else {
         return Ok(Vec::new());
     };
@@ -55,7 +52,7 @@ pub(crate) fn copy_back(
     archive: &Path,
     sums_sha256: &str,
 ) -> Result<PathBuf, String> {
-    let root = home.join(RESTORING);
+    let root = restoring_dir(home);
     std::fs::create_dir_all(&root).map_err(|e| format!("cannot make {}: {e}", root.display()))?;
     let stage = root.join(format!("{}{}", staging_prefix(team), std::process::id()));
     // `create_dir`, not `create_dir_all`: it fails when the path exists.

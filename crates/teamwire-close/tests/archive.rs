@@ -248,3 +248,35 @@ fn a_copy_that_stops_part_way_leaves_no_archive_and_the_rerun_leaves_one() {
         "{mine:?}"
     );
 }
+
+/// A `reopen --restore` of the team holds the team's restore lock from its
+/// last look at the team through the store write that opens it. Close's
+/// delete takes the same lock around its last check and the delete, so a
+/// lock still held stops the delete, and the state folder stays.
+#[test]
+fn a_held_restore_lock_stops_the_delete_and_the_state_folder_stays() {
+    use teamwire_core::Platform as _;
+    let mut rig = team();
+    let name = rig.team().name;
+    let path = teamwire_store::restore_lock_path(rig.home.path(), &name);
+    let held = rig
+        .platform
+        .lock_file(&path, std::time::Duration::ZERO)
+        .unwrap();
+    let report = close(&mut rig.ctx(), CloseTarget::Team, CloseOpts::default());
+    drop(held);
+    assert_eq!(
+        report.stopped_at.as_deref(),
+        Some("delete_state"),
+        "{report:?}"
+    );
+    let detail = &report.steps.last().unwrap().detail;
+    assert!(detail.contains("held the restore lock"), "{detail}");
+    assert!(rig.team_dir().join("team.db").is_file());
+    assert_eq!(rig.team().state, TeamState::Closed);
+
+    // With the lock free, close runs again and deletes.
+    let again = close(&mut rig.ctx(), CloseTarget::Team, CloseOpts::default());
+    assert_eq!(again.stopped_at, None, "{again:?}");
+    assert!(!rig.team_dir().exists());
+}

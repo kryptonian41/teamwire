@@ -14,15 +14,16 @@
 //! leaves the team open, and plain reopen brings back the rest.
 
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use serde_json::json;
 use teamwire_core::{
-    CallerSession, Clock, EventType, HarnessId, Platform, Registry, Role, SessionKind, TeamName,
-    TeamState, Timestamp,
+    CallerSession, Clock, EventType, FileLock, HarnessId, Platform, PlatformErrorCode, Registry,
+    Role, SessionKind, TeamName, TeamState, Timestamp,
 };
 use teamwire_store::{
     ARCHIVE_SUMS, NO_DATABASE_HINT, Store, TeamRow, check_archive, database_path, newest_archive,
-    sha256_hex,
+    restore_lock_path, sha256_hex,
 };
 use thiserror::Error;
 
@@ -80,7 +81,13 @@ pub enum RestoreError {
     Failed(String),
 }
 
+/// How long restore waits for the restore lock that another restore or a
+/// close of the same team holds. Each holds it for a copy and one store
+/// write, or for one archive check and a rename.
+const LOCK_WAIT: Duration = Duration::from_secs(5);
+
 /// Where the closed team's state comes from.
+#[derive(PartialEq, Eq)]
 enum Source {
     /// `teams/<team>`, left by `close --keep-state`.
     Kept(PathBuf),
@@ -183,6 +190,16 @@ pub fn restore(
             .push(facts_plan(&facts, retired, &mut report.warnings));
         return Ok(report);
     }
+    // The first look above wrote nothing, so a refusal changed nothing.
+    // Under the lock the team's state is looked at again: another restore
+    // or a close may have changed it since.
+    let lock = restore_lock(env, team)?;
+    if pick_source(env.home, team, opts)? != source {
+        return Err(RestoreError::Refused(format!(
+            "team {team}'s state changed while restore checked it; nothing was copied or opened. \
+             Run the same command again"
+        )));
+    }
     if let Source::Archive(dir) = &source {
         for leftover in remove_leftovers(env.home, team).map_err(RestoreError::Failed)? {
             report.warnings.push(format!(
@@ -219,6 +236,7 @@ pub fn restore(
             "team {team} is no longer closed; another command changed it while restore ran"
         )));
     }
+    drop(lock);
     report.lines.push(format!("team {team} is open"));
     if let Err(why) = restore_marker::remove(env.home, team) {
         report.warnings.push(why);
@@ -227,6 +245,28 @@ pub fn restore(
         .lines
         .push(reactivate_facts(&facts, retired, now, &mut report.warnings));
     Ok(report)
+}
+
+/// The per-team restore lock (`restoring/<team>.lock`), which close also
+/// takes around its last archive check and the delete of the state folder.
+fn restore_lock(env: &RestoreEnv<'_>, team: &TeamName) -> Result<FileLock, RestoreError> {
+    let path = restore_lock_path(env.home, team);
+    env.platform.lock_file(&path, LOCK_WAIT).map_err(|e| {
+        if e.code == PlatformErrorCode::TimedOut {
+            RestoreError::Refused(format!(
+                "another teamwire command held the restore lock {} for {} s: a restore or a close \
+                 of team {team} is running; nothing was copied or opened. Run again once it ends",
+                path.display(),
+                LOCK_WAIT.as_secs()
+            ))
+        } else {
+            RestoreError::Failed(format!(
+                "the restore lock {} cannot be taken: {}",
+                path.display(),
+                e.detail
+            ))
+        }
+    })
 }
 
 /// The kept state folder, `--archive DIR`, or the newest archive.

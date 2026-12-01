@@ -247,3 +247,63 @@ fn a_dry_run_says_the_plan_and_writes_nothing() {
     assert_eq!(team_row(&rig).state, TeamState::Closed);
     assert!(!rig.home.path().join("restoring").exists());
 }
+
+/// A restore waits for the restore lock that a close or another restore of
+/// the team holds, and refuses when the wait ends. Nothing changed.
+#[test]
+fn a_held_restore_lock_refuses_the_restore_and_changes_nothing() {
+    use teamwire_core::Platform as _;
+    let rig = Rig::new();
+    team(&rig, true);
+    rig.harness.set_interactive_caller(sid("new-lead"));
+    let path = teamwire_store::restore_lock_path(rig.home.path(), &alpha());
+    let held = rig
+        .platform
+        .lock_file(&path, std::time::Duration::ZERO)
+        .unwrap();
+    let why = refusal(run(&rig, &RestoreOpts::default()));
+    drop(held);
+    assert!(why.contains("held the restore lock"), "{why}");
+    assert_eq!(team_row(&rig).state, TeamState::Closed);
+}
+
+/// Under the lock, restore looks at the team again. A state folder that a
+/// close deleted while restore waited for the lock is refused, not opened.
+#[test]
+fn a_state_folder_deleted_while_restore_waited_for_the_lock_is_refused() {
+    use teamwire_core::Platform as _;
+    let rig = Rig::new();
+    team(&rig, true);
+    rig.harness.set_interactive_caller(sid("new-lead"));
+    let path = teamwire_store::restore_lock_path(rig.home.path(), &alpha());
+    let held = rig
+        .platform
+        .lock_file(&path, std::time::Duration::from_secs(1))
+        .unwrap();
+    rig.platform.inner.log().clear();
+    let result =
+        std::thread::scope(|s| {
+            let restoring = s.spawn(|| run(&rig, &RestoreOpts::default()));
+            // The fake records the call before it waits, so restore has made
+            // its first look at the team once the call is in the log.
+            let asked =
+                (0..1000).any(|_| {
+                    let asked =
+                        rig.platform.inner.log().calls().iter().any(|c| {
+                            c.name == "lock_file" && c.detail == path.display().to_string()
+                        });
+                    if !asked {
+                        std::thread::sleep(std::time::Duration::from_millis(5));
+                    }
+                    asked
+                });
+            assert!(asked, "restore never asked for the lock");
+            std::fs::remove_dir_all(rig.home.path().join("teams/alpha")).unwrap();
+            drop(held);
+            restoring.join().unwrap()
+        });
+    assert!(
+        matches!(&result, Err(RestoreError::Refused(_))),
+        "{result:?}"
+    );
+}

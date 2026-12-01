@@ -506,6 +506,12 @@ impl Seq<'_, '_> {
         let Some(dest) = self.report.archive.clone() else {
             return self.done("delete_state", Err("there is no archive".to_owned()));
         };
+        // Held from the check through the rename out of `teams/`: a restore
+        // that opened the folder in place in between would lose it.
+        let restores = match delete::lock_restores(self.ctx, &self.team) {
+            Ok(lock) => lock,
+            Err(why) => return self.done("delete_state", Err(why)),
+        };
         if let Err(why) = archive::verify(self.ctx, &self.team_dir, &dest, true) {
             return self.done("delete_state", Err(why));
         }
@@ -513,6 +519,7 @@ impl Seq<'_, '_> {
         // leave a cache no later close can reach.
         let staged = delete::stage_caches(self.ctx, &self.team);
         let result = delete::delete_team_dir(self.ctx, &self.team, &self.team_dir);
+        drop(restores);
         let notes: Vec<String> = staged
             .into_iter()
             .map(|(what, staged)| delete::remove_staged(what, staged))

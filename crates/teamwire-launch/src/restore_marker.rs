@@ -14,9 +14,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use teamwire_core::{Platform, TeamName};
-use teamwire_store::{Store, TeamRow};
-
-use crate::restore_copy::RESTORING;
+use teamwire_store::{Store, TeamRow, restoring_dir};
 
 /// What the copy in `teams/<team>` was made from.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -32,7 +30,7 @@ pub(crate) struct Marker {
 }
 
 pub(crate) fn marker_path(home: &Path, team: &TeamName) -> PathBuf {
-    home.join(RESTORING).join(format!("{team}.source"))
+    restoring_dir(home).join(format!("{team}.source"))
 }
 
 /// The team's ulid and newest event `seq` in the database at `db`.

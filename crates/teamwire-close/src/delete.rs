@@ -8,9 +8,38 @@
 //! there is removed by a later close, once the pid in its name is dead.
 
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
-use teamwire_core::{Pid, TeamName};
-use teamwire_store::Ctx;
+use teamwire_core::{FileLock, Pid, PlatformErrorCode, TeamName};
+use teamwire_store::{Ctx, restore_lock_path};
+
+/// How long the delete waits for a restore of the same team: one copy and
+/// one store write.
+const RESTORE_WAIT: Duration = Duration::from_secs(5);
+
+/// Takes the team's restore lock (`restoring/<team>.lock`, ADR 0065). A
+/// `reopen --restore` holds it from its last look at the team through the
+/// store write that opens it, so close's last check and its delete never run
+/// across a restore that opens the state folder in place.
+pub(crate) fn lock_restores(ctx: &Ctx<'_>, team: &TeamName) -> Result<FileLock, String> {
+    let path = restore_lock_path(ctx.home, team);
+    ctx.platform.lock_file(&path, RESTORE_WAIT).map_err(|e| {
+        if e.code == PlatformErrorCode::TimedOut {
+            format!(
+                "a reopen --restore of team {team} held the restore lock {} for {} s; nothing \
+                 was deleted. Run close again once it ends",
+                path.display(),
+                RESTORE_WAIT.as_secs()
+            )
+        } else {
+            format!(
+                "the restore lock {} cannot be taken: {}",
+                path.display(),
+                e.detail
+            )
+        }
+    })
+}
 
 /// The directory beside `teams/` that holds team directories on their way
 /// out. Nothing reads it as teams.

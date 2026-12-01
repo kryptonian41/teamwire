@@ -263,6 +263,19 @@ impl Rig {
         self.wait_for_first_turns();
     }
 
+    /// The staging copies under `restoring/`: every name there but the
+    /// team's restore lock, which close takes too.
+    fn staging_copies(&self) -> Vec<String> {
+        std::fs::read_dir(self.home.path().join("restoring"))
+            .map(|entries| {
+                entries
+                    .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+                    .filter(|name| name != "alpha.lock")
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
     /// The one archive under the home.
     fn archive(&self) -> PathBuf {
         let mut all: Vec<PathBuf> = std::fs::read_dir(self.home.path().join("archive"))
@@ -371,7 +384,7 @@ fn a_changed_archive_is_refused_and_names_the_file() {
         run.err
     );
     assert!(!rig.home.path().join("teams/alpha").exists());
-    assert!(!rig.home.path().join("restoring").exists());
+    assert_eq!(rig.staging_copies(), Vec::<String>::new());
 }
 
 #[test]
@@ -569,7 +582,7 @@ fn a_restore_dry_run_prints_each_members_plan_and_writes_nothing() {
     assert!(!run.out.contains("lead --adopt"), "{}", run.out);
     assert_eq!(tree(rig.home.path()), home_before, "the dry run wrote");
     assert_eq!(tree(&repo), repo_before, "the dry run wrote");
-    assert!(!rig.home.path().join("restoring").exists());
+    assert_eq!(rig.staging_copies(), Vec::<String>::new());
     assert!(!rig.home.path().join("teams/alpha").exists());
     assert!(!worktree.exists());
 }
