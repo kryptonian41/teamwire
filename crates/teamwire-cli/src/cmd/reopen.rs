@@ -211,6 +211,9 @@ fn print_report(
     unreceived: &[UndeliveredResult],
 ) {
     let mut out = String::new();
+    for l in &report.lines {
+        writeln!(out, "{l}").ok();
+    }
     if let Some(lead) = &report.lead {
         out.push_str(&line("lead", lead, report.dry_run));
     }

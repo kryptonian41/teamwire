@@ -25,6 +25,7 @@ use thiserror::Error;
 use crate::member_steps::{not_open, spawn};
 use crate::reopen_lead::reopen_lead;
 use crate::reopen_worktree::{Said, needs_readd, readd, scratch_again};
+use crate::restore_facts::reactivate_after_restore;
 use crate::{hold, watch_command};
 
 const ALIVE_TIMEOUT: Duration = Duration::from_secs(5);
@@ -89,6 +90,9 @@ impl ReopenOutcome {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReopenReport {
+    /// Lines about the team as a whole, such as a facts step that a restore
+    /// left undone and this reopen finished.
+    pub lines: Vec<String>,
     /// `None` when `--role` named a member, so the lead was not looked at.
     pub lead: Option<ReopenOutcome>,
     pub members: Vec<(Role, ReopenOutcome)>,
@@ -152,6 +156,7 @@ pub fn reopen(ctx: &mut Ctx<'_>, opts: &ReopenOpts) -> Result<ReopenReport, Reop
         return Err(ReopenError::NoMember(wanted.clone()));
     }
     let mut report = ReopenReport {
+        lines: Vec::new(),
         lead: None,
         members: Vec::new(),
         notes: Vec::new(),
@@ -164,6 +169,11 @@ pub fn reopen(ctx: &mut Ctx<'_>, opts: &ReopenOpts) -> Result<ReopenReport, Reop
     // member step, whose setups and resumes may take minutes.
     if opts.restored && !opts.dry_run {
         hold::ensure_hold(ctx, &team.name, lead, &mut report.warnings);
+    }
+    if !opts.restored && !opts.dry_run {
+        report
+            .lines
+            .extend(reactivate_after_restore(ctx, &team, &mut report.warnings));
     }
     // `None` is the lead. Each entry passed every check and waits for its tab.
     let mut ready: Vec<(Option<Role>, Ready<'_>)> = Vec::new();

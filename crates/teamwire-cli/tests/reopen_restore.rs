@@ -682,3 +682,94 @@ fn a_restore_of_a_role_the_team_never_had_changes_nothing() {
     );
     assert_eq!(again.code, 0, "restore: {}", again.both());
 }
+
+impl Rig {
+    /// Adds the active `team` entry f001 of team alpha as its lead.
+    fn add_team_fact(&self) {
+        let add = self.teamwire(
+            &[
+                "facts",
+                "add",
+                "--kind",
+                "fact",
+                "--scope",
+                "team",
+                "--team",
+                "alpha",
+                "--text",
+                "the cache is shared",
+                "--grade",
+                "reported",
+                "--source",
+                "the user",
+            ],
+            OLD_LEAD,
+            None,
+        );
+        assert_eq!(add.code, 0, "facts add: {}", add.both());
+        assert_eq!(self.fact_state("f001"), "active");
+    }
+
+    /// The state of fact `id`, as `teamwire facts show --json` prints it.
+    fn fact_state(&self, id: &str) -> String {
+        let run = self.teamwire(&["facts", "show", id, "--json"], NEW_LEAD, None);
+        assert_eq!(run.code, 0, "facts show: {}", run.both());
+        let doc: Value = serde_json::from_str(&run.out).unwrap();
+        let state = doc
+            .pointer("/entries/0/entry/state")
+            .and_then(Value::as_str);
+        assert!(state.is_some(), "no state: {doc}");
+        state.unwrap().to_owned()
+    }
+
+    /// Sets the mode of `facts.db` and of the `-wal` and `-shm` files that
+    /// `SQLite` makes beside it with the database's own mode.
+    fn set_facts_mode(&self, mode: u32) {
+        use std::os::unix::fs::PermissionsExt as _;
+        for entry in std::fs::read_dir(self.home.path().join("facts")).unwrap() {
+            let path = entry.unwrap().path();
+            if path.to_string_lossy().contains("facts.db") {
+                std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
+            }
+        }
+    }
+}
+
+/// A facts step that fails during `--restore` is a warning, and the next
+/// plain reopen of the restored team runs it again: the fact close retired
+/// is active again.
+#[test]
+fn a_facts_step_that_failed_during_restore_runs_again_on_the_next_reopen() {
+    let rig = Rig::new();
+    rig.launch();
+    rig.add_team_fact();
+    let close = rig.teamwire(&["close", "alpha"], OLD_LEAD, None);
+    assert_eq!(close.code, 0, "close: {}", close.both());
+    assert_eq!(rig.fact_state("f001"), "retired");
+
+    rig.set_facts_mode(0o444);
+    let run = rig.teamwire(
+        &["reopen", "alpha", "--restore", "--role", "api"],
+        NEW_LEAD,
+        None,
+    );
+    rig.set_facts_mode(0o644);
+    assert_eq!(run.code, 0, "restore: {}", run.both());
+    assert!(
+        run.err.contains("the fact store could not be written"),
+        "{}",
+        run.both()
+    );
+    assert_eq!(rig.fact_state("f001"), "retired");
+
+    let again = rig.teamwire(&["reopen", "alpha", "--role", "api"], NEW_LEAD, None);
+    assert_eq!(again.code, 0, "reopen: {}", again.both());
+    assert!(
+        again
+            .out
+            .contains("facts: 1 team entries that close retired are active again"),
+        "{}",
+        again.both()
+    );
+    assert_eq!(rig.fact_state("f001"), "active");
+}

@@ -4,10 +4,20 @@
 //! Never: stop a restore because the fact store is missing or fails; make
 //! active an entry a person retired, which close did not.
 
-use teamwire_core::{Timestamp, Ulid};
+use teamwire_core::{EventType, Timestamp, Ulid};
 use teamwire_facts::FactsEnv;
+use teamwire_store::{Ctx, TeamRow};
 
 use crate::restore::RestoreEnv;
+
+/// The events that open or close a team. The newest of them says whether
+/// the team was last restored.
+const LIFECYCLE: [EventType; 4] = [
+    EventType::TeamCreated,
+    EventType::TeamClosing,
+    EventType::TeamClosed,
+    EventType::TeamRestored,
+];
 
 /// The team's ulid, and when its close began: close retired the team's
 /// entries at or after that time.
@@ -45,24 +55,81 @@ pub(crate) fn facts_plan(
 /// is missing or fails never stops the restore.
 pub(crate) fn reactivate_facts(
     facts: &FactsEnv<'_>,
-    (team, closing_since): Retired<'_>,
+    retired: Retired<'_>,
     now: Timestamp,
     warnings: &mut Vec<String>,
 ) -> String {
-    let Some(since) = closing_since else {
-        warnings.push(NO_CLOSE_TIME.to_owned());
-        return "facts: none made active again".to_owned();
-    };
-    match teamwire_facts::reactivate_team_entries(facts, team, since, now) {
-        Ok(0) => "facts: no team entry that close retired".to_owned(),
-        Ok(n) => format!("facts: {n} team entries that close retired are active again"),
+    match reactivate(facts, retired, now, warnings) {
+        Some(0) => "facts: no team entry that close retired".to_owned(),
+        Some(n) => made_active(n),
+        None => "facts: none made active again".to_owned(),
+    }
+}
+
+/// Plain reopen of a team whose newest lifecycle event is `team.restored`
+/// runs the facts step again, so a step that failed or was cut short during
+/// the restore finishes later; a second run changes nothing. Returns a line
+/// when it made an entry active.
+pub(crate) fn reactivate_after_restore(
+    ctx: &Ctx<'_>,
+    team: &TeamRow,
+    warnings: &mut Vec<String>,
+) -> Option<String> {
+    let newest = ctx.store.read(|tx| {
+        let restored = tx
+            .latest_of_kinds(None, &LIFECYCLE)?
+            .is_some_and(|e| e.kind == EventType::TeamRestored);
+        let since = tx.latest_event(None, EventType::TeamClosing)?;
+        Ok(restored.then(|| since.map(|e| e.time)))
+    });
+    let closing_since = match newest {
+        Ok(Some(since)) => since,
+        Ok(None) => return None,
         Err(e) => {
             warnings.push(format!(
-                "the fact store could not be written ({e}); the team's retired facts stay retired"
+                "the store could not be read to check the restore's facts step ({e})"
             ));
-            "facts: none made active again".to_owned()
+            return None;
+        }
+    };
+    let facts = FactsEnv {
+        home: ctx.home,
+        platform: ctx.platform,
+        clock: ctx.clock,
+    };
+    let now = ctx.clock.now();
+    match reactivate(&facts, (&team.ulid, closing_since), now, warnings) {
+        Some(n) if n > 0 => Some(made_active(n)),
+        _ => None,
+    }
+}
+
+/// The facts step itself: how many entries it made active, or `None` with a
+/// warning when it could not run.
+fn reactivate(
+    facts: &FactsEnv<'_>,
+    (team, closing_since): Retired<'_>,
+    now: Timestamp,
+    warnings: &mut Vec<String>,
+) -> Option<usize> {
+    let Some(since) = closing_since else {
+        warnings.push(NO_CLOSE_TIME.to_owned());
+        return None;
+    };
+    match teamwire_facts::reactivate_team_entries(facts, team, since, now) {
+        Ok(n) => Some(n),
+        Err(e) => {
+            warnings.push(format!(
+                "the fact store could not be written ({e}); the team's retired facts stay \
+                 retired until the next teamwire reopen of this team"
+            ));
+            None
         }
     }
+}
+
+fn made_active(n: usize) -> String {
+    format!("facts: {n} team entries that close retired are active again")
 }
 
 const NO_CLOSE_TIME: &str =
