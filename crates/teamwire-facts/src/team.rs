@@ -6,9 +6,9 @@ use std::path::Path;
 
 use serde::Serialize;
 use serde_json::{Value, json};
-use teamwire_core::fact::{Entry, Kind, Scope, Seat, State, Status};
+use teamwire_core::fact::{Entry, FactEventType, Kind, Scope, Seat, State, Status};
 use teamwire_core::{Actor, Timestamp, Ulid};
-use teamwire_store::{FactStore, StoreError};
+use teamwire_store::{FactEvent, FactStore, StoreError};
 
 use crate::FactsEnv;
 use crate::read::{Sheet, in_default_set};
@@ -146,10 +146,11 @@ pub fn reactivate_team_entries(
     };
     store.write(|tx| {
         let entries = tx.reader().entries()?.items;
+        let events = tx.reader().events()?;
         let mut made_active = 0;
         for entry in entries
             .iter()
-            .filter(|e| retired_at_close(e, team, closed_since))
+            .filter(|e| retired_at_close(e, team, closed_since, &events))
         {
             tx.reactivate(at, &entry.ulid, CLOSE_REASON, "team restored", &Actor::User)?;
             made_active += 1;
@@ -160,31 +161,65 @@ pub fn reactivate_team_entries(
 
 /// The display ids `reactivate_team_entries` would make active now,
 /// read-only, so restore's dry run can name them.
+#[expect(
+    clippy::redundant_closure_for_method_calls,
+    reason = "`FactReadTx::events` as a path does not infer the transaction's lifetime for `FactStore::read`"
+)]
 pub fn team_entries_to_reactivate(
     env: &FactsEnv<'_>,
     team: &Ulid,
     closed_since: Timestamp,
 ) -> Result<Vec<String>, StoreError> {
     let sheet = Sheet::read(env)?;
+    let events = match FactStore::open_read_only(env.home)? {
+        Some(store) => store.read(|tx| tx.events())?,
+        None => Vec::new(),
+    };
     Ok(sheet
         .entries
         .iter()
-        .filter(|e| retired_at_close(e, team, closed_since))
+        .filter(|e| retired_at_close(e, team, closed_since, &events))
         .map(|e| e.display_id.clone())
         .collect())
 }
 
 /// A `team` entry of this team that close retired: retired with close's
-/// reason, at or after the close began. Once a team is closing, its lead
-/// and members can write no entry of it, so an entry retired earlier with
-/// the same words was retired by hand, and stays retired.
-fn retired_at_close(entry: &Entry, team: &Ulid, closed_since: Timestamp) -> bool {
+/// reason, at or after the close began, from `active`. Once a team is
+/// closing, its lead and members can write no entry of it, so an entry
+/// retired earlier with the same words was retired by hand, and stays
+/// retired. Close retires only `active` entries, so a proposal retired
+/// with those words was retired by a person too.
+fn retired_at_close(
+    entry: &Entry,
+    team: &Ulid,
+    closed_since: Timestamp,
+    events: &[FactEvent],
+) -> bool {
     entry.scope == Scope::Team
         && entry.state == State::Retired
         && entry.team_ulid.as_ref() == Some(team)
         && entry.retired_reason.as_deref() == Some(CLOSE_REASON)
         && entry.replaced_by.is_none()
         && entry.updated_at >= closed_since
+        && active_before_retire(events, &entry.ulid)
+}
+
+/// True when the newest `entry.retired` event of `entry` moved it from
+/// `active`. `entry.added` and every state move record the state they leave
+/// the entry in (`entry.revised` records none), so the state before the
+/// retire is the one the newest earlier such event recorded.
+fn active_before_retire(events: &[FactEvent], entry: &Ulid) -> bool {
+    let mut state: Option<&str> = None;
+    let mut before_retire = None;
+    for event in events.iter().filter(|e| e.subject.as_ref() == Some(entry)) {
+        if event.kind == FactEventType::EntryRetired {
+            before_retire = state;
+        }
+        if let Some(now) = event.data.get("state").and_then(Value::as_str) {
+            state = Some(now);
+        }
+    }
+    before_retire == Some(State::Active.as_str())
 }
 
 /// The display ids of this team's entries still `proposed`.

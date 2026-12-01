@@ -160,3 +160,48 @@ fn no_fact_store_makes_nothing_active_and_creates_nothing() {
     );
     assert!(!bed.home.path().join("facts").exists());
 }
+
+/// A proposal that a person retired with close's own words after the close
+/// began stays retired: close retires only active entries, so restore makes
+/// active again only an entry that was active when it was retired.
+#[test]
+fn a_proposal_retired_with_closes_words_stays_retired() {
+    let bed = Bed::new(FILES);
+    let env = bed.env();
+    let alpha = team("alpha", 5);
+    let kept = add(&env, &caller(&bed, &alpha), &working("kept")).unwrap();
+    let proposal = add(
+        &env,
+        &caller(&bed, &alpha),
+        &AddRequest {
+            propose: true,
+            ..working("a proposal")
+        },
+    )
+    .unwrap();
+    bed.clock.advance(Duration::from_secs(60));
+    let since = bed.clock.now();
+    bed.clock.advance(Duration::from_secs(5));
+    assert_eq!(
+        retire_team_entries(&env, &alpha.ulid, bed.clock.now()).unwrap(),
+        1
+    );
+    retire(
+        &env,
+        &bed.shell(),
+        &proposal.display_id,
+        "team closed",
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        team_entries_to_reactivate(&env, &alpha.ulid, since).unwrap(),
+        std::slice::from_ref(&kept.display_id)
+    );
+    assert_eq!(
+        reactivate_team_entries(&env, &alpha.ulid, since, bed.clock.now()).unwrap(),
+        1
+    );
+    assert_eq!(status_of(&bed, &kept.display_id), Status::Current);
+    assert_eq!(status_of(&bed, &proposal.display_id), Status::Retired);
+}
