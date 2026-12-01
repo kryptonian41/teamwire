@@ -76,13 +76,18 @@ impl Rig {
 
     /// Team `alpha`, led by the old session on Claude Code in herdr.
     fn team(&self) {
+        self.team_on("herdr");
+    }
+
+    /// Team `alpha`, led by the old session on Claude Code in `host`.
+    fn team_on(&self, host: &'static str) {
         let name = TeamName::parse("alpha").unwrap();
         let mut store = Store::open(self.home.path(), &name).unwrap();
         let team = NewTeam {
             name,
             title: "Alpha work".to_owned(),
             lead_harness: HarnessId::from_static("claude-code"),
-            lead_host: HostId::from_static("herdr"),
+            lead_host: HostId::from_static(host),
             lead_route: LeadRoute::Sink,
             lead_session: Some((SessionId::parse(OLD).unwrap(), SessionKind::Interactive)),
         };
@@ -498,4 +503,43 @@ fn a_dry_run_says_whether_the_new_lead_gets_remote_control() {
     }
     assert!(rig.calls_of("pane split").is_empty());
     assert_eq!(rig.lead().as_str(), OLD);
+}
+
+#[test]
+fn a_refused_handoff_still_says_whether_remote_control_is_passed() {
+    // A host that cannot open a pane refuses with the command to run by
+    // hand, which starts remote control right after the program.
+    let rig = Rig::new();
+    rig.team_on("none");
+    for args in [
+        &["lead", "--handoff"][..],
+        &["lead", "--handoff", "--dry-run"],
+    ] {
+        let run = rig.teamwire_env(OLD, &[(BRIDGE, REMOTE_ID)], args);
+        assert_eq!(run.code, 1, "{args:?}: {}{}", run.out, run.err);
+        assert!(run.out.lines().any(|l| l == RC_ON), "{args:?}: {}", run.out);
+        assert!(
+            run.err.contains("to start the new lead by hand, run: cd ")
+                && run
+                    .err
+                    .contains(" && claude --remote-control --session-id "),
+            "{args:?}: {}",
+            run.err
+        );
+        assert!(!format!("{}{}", run.out, run.err).contains(REMOTE_ID));
+    }
+
+    // A refusal after the host check says it too.
+    let rig = Rig::new();
+    rig.team();
+    rig.old_lead();
+    std::fs::remove_file(rig.document()).unwrap();
+    let run = rig.teamwire(&["lead", "--handoff"]);
+    assert_eq!(run.code, 1, "{}{}", run.out, run.err);
+    assert!(
+        run.err.contains("teamwire lead --handoff-guide"),
+        "{}",
+        run.err
+    );
+    assert!(run.out.lines().any(|l| l == RC_OFF), "{}", run.out);
 }

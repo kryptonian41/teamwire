@@ -1117,10 +1117,11 @@ The steps run in this order, one line on stdout for each:
    be read, the line `warning: the old lead's arguments could not be read, so
    the new lead starts with no flag carried from them` says so, and the
    command goes on. A pi lead then starts without the approval flags
-   of the old one. For a Claude Code lead, the command then prints one plain
-   line on stdout that says whether teamwire passes remote control to the new
-   lead, and why
-   (ADR 0064). The line is
+   of the old one. For a Claude Code lead, the command prints one plain line
+   on stdout that says whether teamwire passes remote control to the new
+   lead, and why (ADR 0064). It prints the line as soon as the harness has
+   built the new lead's start, before the host, document and locator checks,
+   so a refusal by one of those checks prints it too. The line is
    `remote control: on for the new lead, because the old lead has a remote control connection (CLAUDE_CODE_BRIDGE_SESSION_ID is set)`
    when the variable is set and not empty in the command's environment, and
    `remote control: not passed to the new lead, because the old lead has no remote control connection (CLAUDE_CODE_BRIDGE_SESSION_ID is not set; Claude Code before 2.1.199 never sets it). Claude Code's remoteControlAtStartup setting can still connect it.`
@@ -1172,8 +1173,9 @@ Exit codes:
 | 6 | An open team's store could not be read while finding the caller |
 
 `--dry-run` first prints on stderr the `warning:` lines of step 2 and the
-harness's lead-start warnings of step 4. It then prints the remote control
-line of step 2 for a Claude Code lead, then `teams:`,
+harness's lead-start warnings of step 4. For a Claude Code lead, the remote
+control line of step 2 comes on stdout before those warnings. It then prints
+`teams:`,
 `old pane:`, `handoff document:`, the label and folder of the pane it would
 open, one `environment: NAME=value` line for each variable the new pane gets,
 `new session:` (the chosen id), `command:` with

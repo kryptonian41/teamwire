@@ -273,8 +273,8 @@ seconds unless the call sets a longer `timeout`.
 `--dry-run` first prints each `warning:` line the handoff would print: a
 document older than the note, arguments of yours that cannot be read, and
 the harness's own warnings, such as a permission mode the new lead cannot be
-started with. On Claude Code it then prints the remote control line below.
-It then prints the teams, your pane, the document path, the new
+started with. On Claude Code the remote control line below comes before
+them. It then prints the teams, your pane, the document path, the new
 pane's label and folder, one `environment:` line for each variable the new
 pane gets, the `new session:` line, the new command line and each flag it
 leaves out. It changes nothing.
@@ -288,7 +288,9 @@ teamwire does not pass remote control on, as before. Claude Code's own
 `remoteControlAtStartup` setting can still connect the new lead. A `--remote-control` or
 `--rc` flag you started with is not passed on: only the connection at the
 handoff counts. The handoff and its `--dry-run` print one line that says
-which, and why:
+which, and why. A refused handoff prints it too, for example on a host that
+cannot open a pane, where the command to run by hand starts with
+`claude --remote-control` when the line says on:
 
 ```
 remote control: on for the new lead, because the old lead has a remote control connection (CLAUDE_CODE_BRIDGE_SESSION_ID is set)

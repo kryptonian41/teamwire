@@ -65,7 +65,10 @@ the session kept the given id, and no dialog showed.
    - `remote control: on for the new lead, because the old lead has a remote control connection (CLAUDE_CODE_BRIDGE_SESSION_ID is set)`
    - `remote control: not passed to the new lead, because the old lead has no remote control connection (CLAUDE_CODE_BRIDGE_SESSION_ID is not set; Claude Code before 2.1.199 never sets it). Claude Code's remoteControlAtStartup setting can still connect it.`
 
-   The line is no `warning:` line. A pi lead prints no such line.
+   The line is no `warning:` line. A pi lead prints no such line. Launch
+   says the line as soon as the harness has built the start, so a handoff
+   refused after that, such as on a host that cannot open a pane, says it
+   beside the command to run by hand.
 
 6. **The value is never read past the test.** The variable holds a remote
    session id. Launch tests whether it is set and passes the harness only its

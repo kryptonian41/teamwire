@@ -17,6 +17,7 @@ use teamwire_deliver::locate_session;
 use teamwire_store::{Store, TeamRow, open_teams};
 
 use crate::handoff::HandoffError;
+use crate::handoff_order::Said;
 use crate::lead_handoff::LeadHandoffOpts;
 use crate::lead_prompt::{FirstPrompt, first_prompt};
 
@@ -160,19 +161,19 @@ pub(crate) struct Planned<'r> {
     pub(crate) split: SplitRequest,
     pub(crate) dropped: Vec<String>,
     pub(crate) warnings: Vec<String>,
-    /// The harness's plain lines about the new lead, said on a dry run too.
-    pub(crate) notes: Vec<String>,
 }
 
 /// Runs every check of step 2 and builds the new lead's start. The new
 /// pane gets the state directory the caller named and the config folder of
 /// the lead's own harness, from `opts`. The harness hears which of the
-/// caller's variables it reads are set, by name only.
+/// caller's variables it reads are set, by name only. Its notes are said as
+/// soon as the start is built, so a later refusal still says them.
 pub(crate) fn plan<'r>(
     ctx: &LeadHandoffCtx<'r>,
     caller: &LeadCaller<'_>,
     seat: LeadSeat,
     opts: &LeadHandoffOpts,
+    say: &mut dyn FnMut(Said),
 ) -> Result<Planned<'r>, HandoffError> {
     let refused = |why: String| HandoffError::Refused(why);
     let harness = ctx
@@ -226,6 +227,11 @@ pub(crate) fn plan<'r>(
             seat.harness
         ))
     })?;
+    // A refusal below prints a command to run by hand, built from this
+    // start, so the user needs the notes about it as much as on a handoff.
+    for note in &spec.notes {
+        say(Said::Line(note.clone()));
+    }
     let host = ctx
         .registry
         .host(&host_id)
@@ -276,7 +282,6 @@ pub(crate) fn plan<'r>(
         split,
         dropped: spec.dropped,
         warnings,
-        notes: spec.notes,
     })
 }
 
