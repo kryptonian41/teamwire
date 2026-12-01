@@ -28,6 +28,7 @@ use thiserror::Error;
 
 use crate::restore_copy::{copy_back, remove_leftovers};
 use crate::restore_facts::{facts_env, facts_plan, reactivate_facts};
+use crate::restore_marker::{self, Marker};
 use crate::restore_source::{archive_dir, refuse_odd_files};
 
 /// What a restore runs with. There is no team store yet, so no `Ctx`.
@@ -85,12 +86,25 @@ enum Source {
     Kept(PathBuf),
     /// An archive folder under `$TEAMWIRE_HOME/archive/`.
     Archive(PathBuf),
+    /// `teams/<team>`, the copy of an archive that an earlier restore made
+    /// and did not open: it stopped between its rename and its store write.
+    Copied(PathBuf, Marker),
 }
 
 impl Source {
     fn dir(&self) -> &Path {
         match self {
-            Self::Kept(dir) | Self::Archive(dir) => dir,
+            Self::Kept(dir) | Self::Archive(dir) | Self::Copied(dir, _) => dir,
+        }
+    }
+
+    /// The archive the team's state comes from, and its `SHA256SUMS` hash
+    /// once checked.
+    fn archive(&self) -> Option<&Path> {
+        match self {
+            Self::Kept(_) => None,
+            Self::Archive(dir) => Some(dir),
+            Self::Copied(_, note) => Some(&note.archive),
         }
     }
 }
@@ -155,6 +169,7 @@ pub fn restore(
                 .map_err(|e| RestoreError::Refused(format!("cannot read {ARCHIVE_SUMS}: {e}")))?;
             Some(sha256_hex(&bytes))
         }
+        Source::Copied(_, note) => Some(note.sums_sha256.clone()),
         Source::Kept(_) => None,
     };
     report
@@ -175,11 +190,13 @@ pub fn restore(
                 leftover.display()
             ));
         }
-        let state = copy_back(env.platform, env.home, team, dir).map_err(RestoreError::Failed)?;
+        let sums = sums.as_deref().unwrap_or_default();
+        let state =
+            copy_back(env.platform, env.home, team, dir, sums).map_err(RestoreError::Failed)?;
         report.lines.push(format!("copied to {}", state.display()));
     }
-    let data = match (&source, &sums) {
-        (Source::Archive(dir), Some(sums)) => json!({
+    let data = match (source.archive(), &sums) {
+        (Some(dir), Some(sums)) => json!({
             "source": "archive",
             "archive": dir.to_string_lossy(),
             "sums_sha256": sums,
@@ -203,6 +220,9 @@ pub fn restore(
         )));
     }
     report.lines.push(format!("team {team} is open"));
+    if let Err(why) = restore_marker::remove(env.home, team) {
+        report.warnings.push(why);
+    }
     report
         .lines
         .push(reactivate_facts(&facts, retired, now, &mut report.warnings));
@@ -210,11 +230,17 @@ pub fn restore(
 }
 
 /// The kept state folder, `--archive DIR`, or the newest archive.
+#[expect(
+    clippy::redundant_closure_for_method_calls,
+    reason = "`ReadTx::last_event_seq` as a path does not infer the transaction's lifetime for `Store::read`"
+)]
 fn pick_source(home: &Path, team: &TeamName, opts: &RestoreOpts) -> Result<Source, RestoreError> {
     let db = database_path(home, team);
     let state_dir = home.join("teams").join(team.as_str());
+    let archives = home.join("archive");
     if db.is_file() {
-        let row = team_row(&Store::open_read_only(home, team))?;
+        let store = Store::open_read_only(home, team);
+        let row = team_row(&store)?;
         if row.state != TeamState::Closed {
             let role = opts
                 .role
@@ -226,6 +252,25 @@ fn pick_source(home: &Path, team: &TeamName, opts: &RestoreOpts) -> Result<Sourc
                 state_dir.display(),
                 row.state
             )));
+        }
+        let seq = store
+            .as_ref()
+            .ok()
+            .and_then(|s| s.read(|tx| tx.last_event_seq()).ok());
+        if let Some(note) = restore_marker::matching(home, team, &row, seq) {
+            if let Some(name) = &opts.archive
+                && archives.join(name) != note.archive
+            {
+                return Err(RestoreError::Refused(format!(
+                    "{} is the copy of the archive {} that an earlier restore made and did not \
+                     open, and --archive {name} names another archive; run again without \
+                     --archive to finish that restore, or move {} away to restore {name}",
+                    state_dir.display(),
+                    note.archive.display(),
+                    state_dir.display()
+                )));
+            }
+            return Ok(Source::Copied(state_dir, note));
         }
         if let Some(name) = &opts.archive {
             return Err(RestoreError::Refused(format!(
@@ -243,7 +288,6 @@ fn pick_source(home: &Path, team: &TeamName, opts: &RestoreOpts) -> Result<Sourc
             state_dir.display()
         )));
     }
-    let archives = home.join("archive");
     if let Some(name) = &opts.archive {
         let plain = !name.is_empty()
             && name != "."
@@ -339,6 +383,11 @@ fn source_line(source: &Source, found: &Found) -> String {
     let what = match source {
         Source::Kept(dir) => format!("the kept state folder {}", dir.display()),
         Source::Archive(dir) => format!("the archive {}", dir.display()),
+        Source::Copied(dir, note) => format!(
+            "{}, the copy of the archive {} that an earlier restore made and did not open",
+            dir.display(),
+            note.archive.display()
+        ),
     };
     let closed = found
         .closed_at
@@ -391,3 +440,6 @@ fn check_caller(
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

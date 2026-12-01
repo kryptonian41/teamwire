@@ -12,6 +12,8 @@ use std::path::{Path, PathBuf};
 use teamwire_core::{Platform, TeamName};
 use teamwire_store::{ARCHIVE_OWN_FILES, Store, archive_tree, slash_path};
 
+use crate::restore_marker::{self, Marker};
+
 /// The folder under the home that holds copies being built.
 pub(crate) const RESTORING: &str = "restoring";
 
@@ -43,13 +45,15 @@ pub(crate) fn remove_leftovers(home: &Path, team: &TeamName) -> Result<Vec<PathB
 
 /// Copies the archive at `archive` to `teams/<team>` under `home`: `team.db`
 /// through `SQLite`'s backup API, every other file with its mode, and every
-/// folder private (0700), as launch makes a member's folder. Returns the
-/// state folder.
+/// folder private (0700), as launch makes a member's folder. Just before the
+/// rename it writes the note that says the copy came from `archive`, whose
+/// `SHA256SUMS` hashes to `sums_sha256`. Returns the state folder.
 pub(crate) fn copy_back(
     platform: &dyn Platform,
     home: &Path,
     team: &TeamName,
     archive: &Path,
+    sums_sha256: &str,
 ) -> Result<PathBuf, String> {
     let root = home.join(RESTORING);
     std::fs::create_dir_all(&root).map_err(|e| format!("cannot make {}: {e}", root.display()))?;
@@ -69,12 +73,28 @@ pub(crate) fn copy_back(
             stage.display()
         ));
     }
+    let (ulid, seq) = restore_marker::fingerprint(&stage.join("team.db"))?;
+    let note = Marker {
+        archive: archive.to_path_buf(),
+        sums_sha256: sums_sha256.to_owned(),
+        team: ulid,
+        seq,
+    };
+    restore_marker::write(platform, home, team, &note)?;
     #[expect(
         clippy::disallowed_methods,
         reason = "renaming the finished copy is the one atomic step that makes it the team's folder; write_atomic writes a file"
     )]
     let moved = std::fs::rename(&stage, &dest);
-    moved.map_err(|e| format!("cannot move {} to {}: {e}", stage.display(), dest.display()))?;
+    if let Err(e) = moved {
+        // No copy is in `teams/`, so the note describes nothing.
+        restore_marker::remove(home, team).ok();
+        return Err(format!(
+            "cannot move {} to {}: {e}",
+            stage.display(),
+            dest.display()
+        ));
+    }
     Ok(dest)
 }
 

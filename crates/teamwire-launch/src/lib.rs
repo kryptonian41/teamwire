@@ -38,6 +38,7 @@ mod reopen_worktree;
 mod restore;
 mod restore_copy;
 mod restore_facts;
+mod restore_marker;
 mod restore_source;
 mod spec;
 mod user_key;
