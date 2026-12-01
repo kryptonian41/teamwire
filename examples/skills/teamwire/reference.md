@@ -196,7 +196,8 @@ that close retired active again, and reopens each member as above. Run
 session and branch, and writes nothing. `--role R` brings back one member,
 and a later plain `teamwire reopen <team> --role R` brings back another.
 `--archive DIR` picks an older archive by its folder name under
-`$TEAMWIRE_HOME/archive/`. Restore cannot bring back a team that a lead on
+`$TEAMWIRE_HOME/archive/`. A damaged newest archive is refused, never
+skipped, so restore cannot bring back an older run without your saying so. Restore cannot bring back a team that a lead on
 another harness ran. It cannot read an archive written with `--archive-to`
 until you move it under `$TEAMWIRE_HOME/archive/`. Scratch folders come back
 empty.

@@ -57,10 +57,30 @@ in team `reopenarc`).
    - the state folder `teams/<team>` that `close --keep-state` left, used in
      place with no archive check and no copy;
    - `--archive DIR`, a plain folder name under `$TEAMWIRE_HOME/archive/`,
-     with the rule of `teamwire events --archive`;
-   - the newest archive of the team, found by `places::newest_archive`.
+     with the rule of `teamwire events --archive`, through the same check,
+     `places::archive_name_ok`;
+   - the newest archive of the team by its folder name: the day, then the
+     time with a bare day first, then the number.
 
+   The newest archive is picked by name, not by `places::newest_archive`,
+   which skips an archive whose `team.db` cannot be read. A damaged newest
+   archive is refused, and names the damaged file. Falling back to an older
+   archive would bring back an older run without saying so.
    `--archive` beside a kept folder is refused, and the refusal names both.
+   A kept folder is refused when it, or anything in it, is a symbolic link,
+   or when its `team.db` names another team: a closed team `beta` renamed to
+   `teams/alpha` never opens under alpha's name.
+
+   A restore killed after its copy became `teams/<team>` and before its
+   store write leaves a closed folder that looks like a kept one. Just
+   before that rename, restore writes the note
+   `$TEAMWIRE_HOME/restoring/<team>.source`: the archive, the hash of its
+   `SHA256SUMS`, and the copy's team ulid and newest event `seq`. A closed
+   folder whose ulid and newest `seq` match the note is that copy, and
+   restore finishes it as the archive restore it was. `--archive` naming
+   another archive is refused, naming both. The store write that opens the
+   team removes the note. A note the folder no longer matches leaves the
+   folder as kept state.
    A `teams/<team>` that holds a team that is not closed is refused, such as
    a new team that took the name. Restore brings a team back only under its
    own name and into its own `$TEAMWIRE_HOME`. The per-run files name
@@ -74,11 +94,20 @@ in team `reopenarc`).
    in restore's own store write. Restore never resumes the old lead, whose
    session is dead in the normal case. This holds with and without `--role`.
    The caller check lives in `teamwire-launch`, because launch may not
-   depend on `teamwire-msg`.
+   depend on `teamwire-msg`. A `--role R` the team never had is refused
+   before anything changes too: once the store write opened the team,
+   `--restore` cannot run again.
 
 4. **The archive is checked, and only read.** Restore hashes every file
    against `SHA256SUMS` and refuses a missing, extra or changed file, naming
-   it. The archived `team.db` must pass `integrity_check`. This part of
+   it. The list must name `team.db`: the hash loop checks only the files the
+   list names, and `integrity_check` passes any whole database. The archived
+   `team.db` must be a regular file and pass `integrity_check`. Restore also
+   refuses a `team.db-wal`, `-shm` or `-journal` at the archive's root, and
+   a symbolic link anywhere, whose target could be outside the team's own
+   files. Close keeps its check as it was apart from the `team.db` line,
+   because close may hold the archived database open while it checks.
+   Restore checks an archive before it first reads the archived database. This part of
    close's check needs only the archive, so it moved into `teamwire-store`
    (`check_archive`, `check_archive_files`, `check_archive_db`), and close
    calls it from there. Close keeps its comparison with the live folder and
@@ -93,9 +122,13 @@ in team `reopenarc`).
    makes each folder 0700. It leaves out close's own files at the archive's
    root: `SHA256SUMS`, and the leftovers `SHA256SUMS.next` and
    `team.db.new`. A copied `SHA256SUMS` would make the next close fail its
-   own check. The finished copy is renamed to `teams/<team>`. The next
-   restore removes a leftover staging folder first, as close removes its
-   `.partial-` folders.
+   own check. The archive's check returns the hash each listed file had,
+   and the copy compares each file's bytes with it before it writes them.
+   `team.db`, which the backup API reads on its own, is hashed again after
+   the backup. A file changed, added or gone after the check stops the copy,
+   so restore never copies bytes it did not check. The finished copy is
+   renamed to `teams/<team>`. The next restore removes a leftover staging
+   folder first, as close removes its `.partial-` folders.
 
 6. **The open is one write.** `Tx::restore_team` moves the team from
    `closed` to `open`, records `team.restored`, and records the caller as
@@ -103,18 +136,30 @@ in team `reopenarc`).
    archive's path and the SHA-256 of its `SHA256SUMS` file, or
    `kept_state`. The close lock is clear afterwards, so a later close runs
    every step and takes a new archive under the existing naming rule.
-   Restore then starts the sleep hold through `ensure_hold`.
+   Restore then starts the sleep hold through `ensure_hold`, before any
+   member's setup or resume, because the caller already leads.
 
 7. **The facts come back.** The lead decided on 2026-12-01 that a restore
    makes the team's facts active again. Close retired the team's active
    `team` entries in `facts.db`. Restore moves back an entry of `team` scope
    and this team's ulid, retired with the exact reason `team closed`, not
-   replaced by another entry, and retired at or after the newest
-   `team.closing` event of the restored store. An earlier retire was a
-   person's, and stays. Each entry gets an `entry.accepted` event with
-   `from: retired` in its data, so `facts.db` needs no schema step. A fact
-   store that is missing or fails gives a warning and never stops the
-   restore.
+   replaced by another entry, retired at or after the newest `team.closing`
+   event of the restored store, and `active` before that retire. Close
+   retires only active entries, so an earlier retire, or the retire of a
+   proposal, was a person's, and stays. The fact store's history gives the
+   state before the retire: `entry.added` and every state move record the
+   state they leave the entry in. Each entry gets an `entry.accepted` event
+   with `from: retired` in its data, so `facts.db` needs no schema step. A
+   fact store that is missing or fails gives a warning and never stops the
+   restore. A missing `facts.db` is named as missing, rather than read as a
+   store where close retired nothing.
+
+   A facts step that failed, or a restore killed between its store write and
+   the facts write, must not leave the facts retired for good, because
+   `--restore` refuses the open team. So every plain reopen of a team whose
+   newest lifecycle event (a close, a restore or an open) is `team.restored`
+   runs the step again. A second run changes nothing, so running it on each
+   such reopen is safe.
 
 8. **The members come back through reopen's member step.** It runs for every
    dead member, or for `--role R` alone. The step belongs to reopen itself,
@@ -124,12 +169,26 @@ in team `reopenarc`).
    2. The branch rules (decision 10).
    3. The worktree, added at the member's recorded path on its recorded
       branch, with `TASK.md` from `briefs/<role>.md` and the `/TASK.md`
-      line in `info/exclude`. Launch's helpers do each part.
+      line in `info/exclude`. Launch's helpers do each part. After the add,
+      reopen compares the new worktree's commit with the tip the branch
+      rules checked, because git adds a branch by its name. A branch that
+      moved while reopen waited for the worktree lock takes the worktree
+      back and refuses the member.
    4. The scratch folder, made again and empty when it is gone. A folder
       that a `--keep-state` close left stays as it is.
    5. The setup command (decision 11).
    6. The resume by the session's id, with the member's per-run files, as
       reopen resumes a member today.
+
+   A folder at the member's recorded path counts as its worktree only when
+   no close removed the worktree since the member's newest `member.started`
+   or `member.worktree_readded`. `ReadTx::worktree_removed_by_close` tells.
+   After such a close, the folder belongs to someone else, such as a new
+   team's checkout on the same branch, or is what a re-add whose setup
+   failed left. Reopen then adds the worktree back, and the folder refuses
+   the member as a taken path. On an open team, a folder deleted by hand is
+   added back too. git still lists it as prunable, and reopen prunes that
+   record under the worktree lock before the add.
 
    A refused member never stops the others. Each member gets its own line,
    and reopen exits 2 when some member was refused or failed.
@@ -151,22 +210,32 @@ in team `reopenarc`).
 10. **Branch rules.** Close records each worktree member's branch tip in the
     data of its `remove_worktrees` step, as `tips`, and the rescue branch it
     made, as `rescues`. `archive_final` runs after `remove_worktrees`, so the
-    archived store holds both. The tip that counts is close's record. With
-    none, reopen uses the member's newest `verify_records.head_sha` and says
-    so. With neither, the branch counts as moved.
+    archived store holds both. For a worktree whose folder is already gone,
+    close records the tip only when no earlier close recorded one for the
+    member. A member a restore did not add back keeps the earlier record,
+    which is where its own work ended. The tip that counts is close's
+    newest record. With none, reopen uses the member's newest
+    `verify_records.head_sha`. Every branch message names which of the two
+    it used. With neither, the branch counts as moved.
     - A branch at its recorded tip is added back as it is.
     - A branch with commits after the recorded tip is refused unless
       `--accept-moved` is given. The refusal lists the commits as
       `git log --oneline` lines, at most 10, then a count. A rewritten
       branch, whose tip does not descend from the recorded tip, is refused
-      the same way. `--accept-moved` warns that `teamwire verify` will count
-      those commits as the member's own.
+      the same way, listing the commits on its tip that the recorded tip
+      lacks. `--accept-moved` warns that `teamwire verify` will count those
+      commits as the member's own. `member.worktree_readded` records
+      `moved`, true only when such a branch was let through, beside
+      `accepted_moved`, which records that the flag was given.
     - A deleted branch refuses the member.
     - A rescue branch refuses the member, because its newest work is only
       on that branch. The refusal names the branch and `teamwire launch
       --add`.
     - A taken path, or a branch checked out elsewhere, refuses the member
       with launch's reasons.
+    - A branch that tracks `TASK.md`, or a repository whose `.worktrees/`
+      git does not ignore, refuses the member with launch's reasons, checked
+      at the branch's tip. Launch and reopen call the same helpers.
 
 11. **Setup.** Launch records the member's setup command in its
     `member.creating` event under `setup`: the command, or `""` for none. A
@@ -178,12 +247,17 @@ in team `reopenarc`).
     non-zero refuses the member and removes its worktree, as launch does.
     Reopen records `member.worktree_readded` with the `info/exclude` lines
     the re-add added, and close reads that event beside `member.started`,
-    so the next close takes those lines back.
+    so the next close takes those lines back. Close counts only the events
+    after the newest `remove_worktrees` step that ended `ok`. A line an
+    earlier close took back, which the user then added again by hand, stays.
 
 12. **The dry run and running it again.** `--restore --dry-run` prints the
     caller check, the source and its check, the new lead, the facts it would
     make active, and per member its session, its branch and what restore
-    would do. It plans the members from the archive's `team.db`, opened
+    would do. Every member gets its session line, a pane member too. A
+    re-add with no recorded setup gets its warning in the dry run, while
+    `--setup` can still be given. It plans the members from the archive's
+    `team.db`, opened
     read-only, or from the kept folder. It writes nothing anywhere: no
     staging folder, no state folder, no worktree and no row. A restore that
     stops before its store write leaves the team closed, and running
@@ -191,6 +265,20 @@ in team `reopenarc`).
     leaves the team open, and plain reopen brings back the remaining
     members. `--restore` on an open team refuses and names that plain
     reopen command.
+
+13. **Two commands at once.** Restore takes the per-team restore lock
+    `$TEAMWIRE_HOME/restoring/<team>.lock` before its first write, and
+    holds it through the store write. Under the lock it looks at the
+    team's state again, and refuses when another restore or a close changed
+    it. So a second restore of the same team can no longer delete the first
+    one's staging folder. Close's delete step holds the same lock around its
+    last archive check and the rename out of `teams/`, so it never deletes a
+    folder that a restore just opened in place. A busy lock refuses after 5
+    seconds. The lead asked for an exclusive create, as launch and close
+    take their locks. The lock is `Platform::lock_file` instead, the
+    advisory lock that the worktree and exclude locks use: a killed holder
+    holds nothing, so no stale lock file needs a clear step. The store owns
+    the paths (`restore_lock_path`, `restoring_dir`).
 
 ## The store
 
@@ -241,7 +329,16 @@ archive itself stays at its version.
 - **pi may start an empty session when run from another folder.** Reopen
   resumes a pi member in its recorded folder, so this needs a resume by hand.
 - **A fact a person retired with the reason `team closed`** after the close
-  began cannot be told from close's own retire, and comes back too.
+  began, while it was active, cannot be told from close's own retire, and
+  comes back too. A proposal retired that way stays retired.
+- **A worktree deleted by hand after a restore added it back** keeps the
+  earlier close's tip as its record, because the next close finds no folder.
+  The member's own commits since the re-add then count as moved at the next
+  restore, and the lead passes `--accept-moved`.
+- **A plain reopen during a restore's member step** is not kept apart from
+  it. The restore lock covers the copy and the open only. A plain reopen of
+  the same team in that window can resume a member that the restore resumes
+  too, as two plain reopens at once can.
 
 ## Consequences
 

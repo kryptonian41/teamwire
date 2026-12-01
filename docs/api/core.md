@@ -1046,6 +1046,8 @@ impl Store {
 // Close calls it before it deletes the state, and `reopen --restore` before
 // it copies an archive back. Each error names the file that failed.
 pub fn check_archive(dest: &Path) -> Result<Store, String>;          // the files, then the database
+// Returns the hash each listed file had (for team.db, the list it matched),
+// which restore's copy compares the bytes it copies with.
 pub fn check_archive_files(dest: &Path) -> Result<ArchiveSums, String>; // missing, extra or changed
 pub fn check_archive_db(dest: &Path) -> Result<Store, String>;       // integrity_check on team.db
 pub fn read_archive_sums(dest: &Path, name: &str) -> Result<ArchiveSums, String>;
