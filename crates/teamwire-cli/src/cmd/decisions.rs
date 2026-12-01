@@ -1,18 +1,24 @@
 //! `teamwire decisions`: the "Decisions I made" blocks of members' reports.
-//! Reads only.
+//! Reads only. A process with a member's identity proves it and reads as
+//! that member, so a quiet member sees only the blocks recorded before it
+//! launched (ADR 0064); any other process is the user and sees every block.
 
 use std::process::ExitCode;
 
 use teamwire_core::{DecisionsReader, TeamName};
-use teamwire_report::{DecisionsError, DecisionsQuery, DecisionsView, read_decisions};
+use teamwire_report::{
+    DecisionsError, DecisionsQuery, DecisionsView, decisions_reader, read_decisions,
+};
 
-use crate::cmd::shared::{REFUSED, fail, home_or_refuse, say, warn};
+use crate::cmd::shared::{
+    Access, REFUSED, caller_env, claims_member, fail, home_or_refuse, proven_member, say, warn,
+};
 use crate::wiring::Wiring;
 use crate::{DecisionsArgs, Global, USAGE};
 
 const USAGE_LINE: &str = "name a team or give --ref or --grep; see teamwire decisions --help";
 
-pub(crate) fn run(args: &DecisionsArgs, global: &Global, _wiring: &Wiring) -> ExitCode {
+pub(crate) fn run(args: &DecisionsArgs, global: &Global, wiring: &Wiring) -> ExitCode {
     let DecisionsArgs {
         team,
         role,
@@ -28,14 +34,30 @@ pub(crate) fn run(args: &DecisionsArgs, global: &Global, _wiring: &Wiring) -> Ex
         Ok(home) => home,
         Err(code) => return code,
     };
+    let identity = caller_env(None);
+    let reader = if claims_member(&identity) {
+        match proven_member(
+            global,
+            wiring,
+            "decisions",
+            &identity,
+            Access::Read,
+            decisions_reader,
+        ) {
+            Ok(reader) => reader,
+            Err(code) => return code,
+        }
+    } else {
+        DecisionsReader::User
+    };
     let query = DecisionsQuery {
         team,
         role: role.clone(),
         grep: grep.clone(),
         reference: reference.clone(),
-        // The person at the terminal reads every team.
+        // The CLI reads every team, for the user and for a member alike.
         scope: None,
-        reader: DecisionsReader::User,
+        reader,
     };
     let view = match read_decisions(&home, &query) {
         Ok(view) => view,
