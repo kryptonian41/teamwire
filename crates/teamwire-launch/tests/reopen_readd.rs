@@ -554,3 +554,30 @@ fn a_worktree_a_failed_setup_left_is_not_used_by_the_next_reopen() {
     assert!(readded(&store).is_empty());
     assert!(rig.host.log().calls().iter().all(|c| c.name != "spawn"));
 }
+
+/// After `--restore`, the sleep hold starts before the member step: a
+/// member's setup and resume can take minutes, and the caller already leads.
+#[test]
+fn after_a_restore_the_hold_starts_before_any_worktree_comes_back() {
+    let rig = Rig::new();
+    let Closed { mut store, .. } = closed(&rig, None, None);
+    rig.harness.add_session(
+        SessionId::parse("lead-session").unwrap(),
+        vec![teamwire_core::Pid::new(4242)],
+        teamwire_core::Liveness::Dead,
+    );
+    rig.platform.inner.log().clear();
+    let restored = ReopenOpts {
+        restored: true,
+        ..opts(false)
+    };
+    let report = run(&rig, &mut store, &restored);
+    assert_eq!(api(&report), &ReopenOutcome::Reopened, "{report:?}");
+    let calls = rig.platform.inner.log().calls();
+    let at = |found: &dyn Fn(&teamwire_fakes::Call) -> bool| calls.iter().position(found);
+    let hold = at(&|c| c.name == "hold_start").expect("the hold started");
+    let task = at(&|c| c.name == "write_atomic" && c.detail.ends_with("TASK.md"))
+        .expect("TASK.md was written");
+    assert!(hold < task, "hold at call {hold}, TASK.md at call {task}");
+    assert_eq!(rig.platform.inner.hold_events().len(), 1);
+}

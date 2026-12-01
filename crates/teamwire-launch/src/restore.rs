@@ -100,6 +100,7 @@ struct Found {
     row: TeamRow,
     closed_at: Option<Timestamp>,
     closing_since: Option<Timestamp>,
+    roles: Vec<Role>,
 }
 
 /// Restores team `team` as `opts` says, up to and including the store write
@@ -112,6 +113,15 @@ pub fn restore(
     let mut report = RestoreReport::default();
     let source = pick_source(env.home, team, opts)?;
     let found = read_source(&source)?;
+    // A role the team never had is refused before anything changes: once
+    // the store write opened the team, `--restore` cannot run again.
+    if let Some(role) = &opts.role
+        && !found.roles.contains(role)
+    {
+        return Err(RestoreError::Refused(format!(
+            "team {team} has no member {role}; nothing was restored"
+        )));
+    }
     let caller = check_caller(env, team, &found.row.lead_harness)?;
     report.lines.push(format!(
         "caller: session {} of {}, interactive",
@@ -280,7 +290,11 @@ fn team_row(store: &Result<Store, teamwire_store::StoreError>) -> Result<TeamRow
         .ok_or_else(|| RestoreError::Refused("the database has no team row".to_owned()))
 }
 
-/// The source's team row and close times, read only.
+/// The source's team row, close times and roles, read only.
+#[expect(
+    clippy::redundant_closure_for_method_calls,
+    reason = "`ReadTx::members` as a path does not infer the transaction's lifetime for `Store::read`"
+)]
 fn read_source(source: &Source) -> Result<Found, RestoreError> {
     let store = Store::open_read_only_at(&source.dir().join("team.db"));
     let row = team_row(&store)?;
@@ -299,10 +313,17 @@ fn read_source(source: &Source) -> Result<Found, RestoreError> {
             .and_then(|s| s.read(|tx| tx.latest_event(None, kind)).ok().flatten())
             .map(|e| e.time)
     };
+    let roles = store
+        .as_ref()
+        .ok()
+        .and_then(|s| s.read(|tx| tx.members()).ok())
+        .map(|members| members.items.into_iter().map(|m| m.role).collect())
+        .unwrap_or_default();
     Ok(Found {
         closed_at: time(EventType::TeamClosed),
         closing_since: time(EventType::TeamClosing),
         row,
+        roles,
     })
 }
 

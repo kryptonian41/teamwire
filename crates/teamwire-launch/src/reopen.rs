@@ -159,6 +159,12 @@ pub fn reopen(ctx: &mut Ctx<'_>, opts: &ReopenOpts) -> Result<ReopenReport, Reop
         watch_command: watch_command(ctx.registry, &team.lead_harness, &team.name),
         dry_run: opts.dry_run,
     };
+    let lead = (&team.lead_harness, team.lead_session.as_ref());
+    // Restore made the caller the lead, so the hold starts before the
+    // member step, whose setups and resumes may take minutes.
+    if opts.restored && !opts.dry_run {
+        hold::ensure_hold(ctx, &team.name, lead, &mut report.warnings);
+    }
     // `None` is the lead. Each entry passed every check and waits for its tab.
     let mut ready: Vec<(Option<Role>, Ready<'_>)> = Vec::new();
     if opts.role.is_none() && !opts.restored {
@@ -216,8 +222,7 @@ pub fn reopen(ctx: &mut Ctx<'_>, opts: &ReopenOpts) -> Result<ReopenReport, Reop
             .members
             .iter()
             .any(|(_, o)| *o == ReopenOutcome::Reopened);
-    if (opened || opts.restored) && !opts.dry_run {
-        let lead = (&team.lead_harness, team.lead_session.as_ref());
+    if opened && !opts.restored && !opts.dry_run {
         hold::ensure_hold(ctx, &team.name, lead, &mut report.warnings);
     }
     Ok(report)

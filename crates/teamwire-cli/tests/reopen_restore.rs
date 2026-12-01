@@ -653,3 +653,32 @@ fn restore_again_on_the_open_team_names_plain_reopen_which_brings_back_the_rest(
         rest.both()
     );
 }
+
+/// `--restore --role` with a role the team never had refuses with exit 1
+/// before anything is copied or opened, so the same restore can run again
+/// with the right role.
+#[test]
+fn a_restore_of_a_role_the_team_never_had_changes_nothing() {
+    let rig = Rig::new();
+    rig.launch();
+    let close = rig.teamwire(&["close", "alpha"], OLD_LEAD, None);
+    assert_eq!(close.code, 0, "close: {}", close.both());
+
+    let run = rig.teamwire(
+        &["reopen", "alpha", "--restore", "--role", "nosuch"],
+        NEW_LEAD,
+        None,
+    );
+    assert_eq!(run.code, 1, "{}", run.both());
+    assert!(run.err.contains("no member nosuch"), "{}", run.both());
+    assert!(
+        !rig.home.path().join("teams/alpha").exists(),
+        "nothing was copied back"
+    );
+    let again = rig.teamwire(
+        &["reopen", "alpha", "--restore", "--role", "api"],
+        NEW_LEAD,
+        None,
+    );
+    assert_eq!(again.code, 0, "restore: {}", again.both());
+}
