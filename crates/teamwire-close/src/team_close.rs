@@ -351,8 +351,8 @@ impl Seq<'_, '_> {
         let mut tips = serde_json::Map::new();
         let mut rescues = serde_json::Map::new();
         for member in live(&members).filter(|m| m.mode == Mode::Worktree) {
-            if let (true, Some(repo), Some(branch)) =
-                (member.cwd.is_dir(), &member.repo, &member.branch)
+            if self.records_tip(member, &mut notes)
+                && let (Some(repo), Some(branch)) = (&member.repo, &member.branch)
                 && let Some(tip) = git::branch_tip(self.ctx.platform, repo, branch)
             {
                 tips.insert(member.role.to_string(), json!(tip));
@@ -419,6 +419,27 @@ impl Seq<'_, '_> {
             "no worktrees to remove",
             extra,
         )
+    }
+
+    /// Whether this close records `member`'s branch tip. A member whose
+    /// folder exists is recorded. A member whose folder is already gone is
+    /// recorded only when no earlier close recorded it: after a restore
+    /// that did not add the member back, the earlier record is where the
+    /// member's own work ended, and the branch may have moved since.
+    fn records_tip(&self, member: &Member, notes: &mut Vec<String>) -> bool {
+        if member.cwd.is_dir() {
+            return true;
+        }
+        match self.ctx.store.read(|tx| tx.closed_branch(&member.role)) {
+            Ok(earlier) => earlier.is_none(),
+            Err(e) => {
+                notes.push(format!(
+                    "{}: its branch tip was not recorded, as the store could not be read: {e}",
+                    member.role
+                ));
+                false
+            }
+        }
     }
 
     fn close_places(&mut self) -> bool {

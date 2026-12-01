@@ -17,14 +17,14 @@ pub mod rig;
 use rig::{Rig, git};
 use serde_json::{Value, json};
 use teamwire_close::{CloseOpts, CloseTarget, close};
-use teamwire_core::{EventType, MemberKind};
+use teamwire_core::{Clock, EventType, MemberKind, Role};
 
-/// The data of the close's `remove_worktrees` step.
+/// The data of the newest `remove_worktrees` close step.
 fn remove_step(rig: &Rig) -> Value {
     let steps = rig.events(EventType::CloseStep);
     steps
         .into_iter()
-        .find(|e| e.data.get("step") == Some(&json!("remove_worktrees")))
+        .rfind(|e| e.data.get("step") == Some(&json!("remove_worktrees")))
         .unwrap()
         .data
 }
@@ -92,10 +92,44 @@ fn close_records_the_rescue_branch_of_a_detached_head() {
     );
 }
 
+/// With no earlier record, the branch of a worktree that is already gone
+/// is where the member's work ended, so close records its tip.
 #[test]
-fn a_worktree_already_gone_records_no_tip() {
+fn a_worktree_already_gone_at_the_first_close_records_its_tip() {
     let mut rig = Rig::new();
     let api = rig.add_worktree_member("api", MemberKind::Implementer);
+    let tip = commit(&api.cwd, "lib.rs");
+    git(
+        &rig.repo,
+        &["worktree", "remove", &api.cwd.display().to_string()],
+    );
+
+    let report = close(&mut rig.ctx(), CloseTarget::Team, keep_state());
+    assert_eq!(report.stopped_at, None, "{report:?}");
+    assert_eq!(key(&remove_step(&rig), "tips"), json!({ "api": tip }));
+}
+
+/// A member a restore did not add back has no folder at the next close.
+/// The earlier close's record stays the one that counts, even when the
+/// branch moved since.
+#[test]
+fn a_later_close_keeps_the_earlier_record_of_a_worktree_already_gone() {
+    let mut rig = Rig::new();
+    let api = rig.add_worktree_member("api", MemberKind::Implementer);
+    let earlier = commit(&api.cwd, "lib.rs");
+    let now = rig.clock.now();
+    let step = json!({
+        "step": "remove_worktrees",
+        "outcome": "ok",
+        "tips": { "api": earlier },
+        "rescues": {},
+    });
+    rig.store
+        .write(|tx| {
+            tx.record_event(now, EventType::CloseStep, None, None, &step)
+                .map(|_| ())
+        })
+        .unwrap();
     git(
         &rig.repo,
         &["worktree", "remove", &api.cwd.display().to_string()],
@@ -106,4 +140,7 @@ fn a_worktree_already_gone_records_no_tip() {
     let report = close(&mut rig.ctx(), CloseTarget::Team, keep_state());
     assert_eq!(report.stopped_at, None, "{report:?}");
     assert_eq!(key(&remove_step(&rig), "tips"), json!({}));
+    let role = Role::parse("api").unwrap();
+    let kept = rig.store.read(|tx| tx.closed_branch(&role)).unwrap();
+    assert_eq!(kept.and_then(|b| b.tip), Some(earlier));
 }
