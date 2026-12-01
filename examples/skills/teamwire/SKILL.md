@@ -724,7 +724,8 @@ repository. A member puts its temporary files in its scratch folder, the
 path in `$TEAMWIRE_SCRATCH` (`$TEAMWIRE_HOME/scratch/<team>/<role>/`), never
 in the repository or in `/tmp`. Launch makes the folder for every member on
 every harness, a handoff or reopen keeps it, and closing the team deletes
-it, so the archive never holds it.
+it, so the archive never holds it. A member that a restore brings back gets
+an empty one.
 
 State the end state, not the steps. Anthropic, OpenAI and GitHub all ask for
 acceptance criteria and clear boundaries, and OpenAI's Codex guide names a
@@ -1076,8 +1077,9 @@ member. Without a team it lists every team. `--role R` adds the command that
 resumes that member's session with its per-run configuration. A session
 resumed without it has no Stop hook, no identity and no MCP tools.
 
-A team or member whose sessions were closed comes back with
-`teamwire reopen` ("Reopen" in `reference.md`).
+A team or member whose sessions ended comes back with `teamwire reopen`.
+A team that `teamwire close` closed comes back only with
+`teamwire reopen <team> --restore` ("Reopen" in `reference.md`).
 
 ### Changing the team while it runs
 
@@ -1329,8 +1331,10 @@ Close when the plan is finished and integration is done, or tell the user why
 you are not. `TEAM-COMPLETE` alone is not that signal. Closing after wave 1
 would archive the team before wave 2 could join it.
 
-Read each member's token use with `teamwire metrics <team>` before you
-close ("Other commands" in `reference.md` lists its labels). A member whose
+Before you close, read each member's report and its token use with
+`teamwire metrics <team>` ("Other commands" in `reference.md` lists its
+labels). A closed team stays closed until `teamwire reopen <team> --restore`
+brings it back from its archive. A member whose
 harness records money, which today means pi, also gets one money line per
 model, in dollars to 4 places:
 
@@ -1404,7 +1408,8 @@ removes worktrees and tabs. It keeps the branches: for parallel tickets the
 branch is the deliverable, so delete branches yourself only for throwaway
 teams. It writes the team's fact sheet entries to `facts.json` in the
 archive, and once the team is closed it retires the team's own `team`
-entries. "Close" in `reference.md` lists each step.
+entries. "Close" in `reference.md` lists each step. Its last line names
+the archive: `closed team <team>. Archive: <path>`.
 
 ## Reference
 

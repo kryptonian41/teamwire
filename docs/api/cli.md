@@ -350,12 +350,20 @@ the member's `current_tool`, `{"name", "started_at": "<RFC 3339>",
 "seconds"}`, or `null`; a plain `status` reads no transcript and leaves it
 `null`.
 
-### `teamwire reopen <team> [--role R] [--dry-run]`
+### `teamwire reopen <team> [--role R] [--dry-run] [--accept-moved] [--setup CMD] [--restore [--archive DIR]]`
 
 Resumes the sessions of a team whose sessions are gone, for example after the
 terminal was closed. A caller that carries a member identity is refused with
-`refused.identity`, exit 1. A team that is unknown, `closing` or `closed`, or a
+`refused.identity`, exit 1. A team that is unknown or `closing`, or a
 `--role` that names no member, is refused with exit 1.
+
+A team that `teamwire close` closed is refused with exit 1 too, before reopen
+opens the store. The refusal says the team was closed and names the real path
+of its newest archive. After `close --keep-state` it also names the kept state
+folder. It ends with the command that brings the team back,
+`teamwire reopen <team> --restore`, with `--role R` when one was given.
+`--dry-run` refuses the same way. `--restore`, below, brings a closed team
+back (ADR 0065).
 
 The command reopens the lead and every member in state `started` whose
 session is gone (`Harness::is_alive` says `Dead`), whether or not that member
@@ -406,6 +414,51 @@ lead, the reason then carries the command to run by hand. A member whose
 `member.started` event has no `model` or `effort` key (an older build) gets
 one `warning:` line on stderr.
 
+Before it resumes a member, reopen asks the member's harness whether the
+member's saved session is still there (`Harness::session_saved`). Claude Code
+looks for `<session id>.jsonl` in any project folder under its Claude
+directory. Claude Code deletes a transcript after `cleanupPeriodDays`, 30
+days by default. pi looks for `<time>_<session id>.jsonl` in the session
+folder that teamwire gave it. A member whose saved session is gone is
+refused, and the refusal says to add a new member in its seat with
+`teamwire launch --add`. When the harness cannot tell, reopen prints one
+`warning:` line and resumes the member anyway. The lead's resume is not
+checked.
+
+A worktree member whose worktree folder is gone, because a close removed it,
+gets its worktree back before it resumes. Reopen first checks the member's
+branch against its recorded tip. The recorded tip is the commit that close
+recorded for the branch in its `remove_worktrees` step. With no such record,
+reopen uses the newest commit `teamwire verify` checked for the member, and
+says so. With neither, the branch counts as moved.
+
+- A branch at its recorded tip is added back as it is.
+- A branch with commits after its recorded tip is refused, and so is a branch
+  that was rewritten. The refusal lists those commits as `git log --oneline`
+  lines, at most 10, then a count, and names `--accept-moved`.
+- `--accept-moved` adds such a branch back anyway. A warning says that
+  `teamwire verify` will count those commits as the member's own.
+- A deleted branch is refused.
+- A member whose newest work close kept on a rescue branch is refused. The
+  refusal names the rescue branch and says to add a new member on it with
+  `teamwire launch --add`.
+- A taken path, or a branch checked out in another worktree, is refused with
+  launch's reasons.
+
+Reopen then adds the worktree at the member's recorded path on its recorded
+branch. It writes `TASK.md` from the member's brief and adds `/TASK.md` to
+`info/exclude`. A scratch folder that is gone is made again, empty. Reopen
+runs the member's setup command in the worktree, the same way launch runs it.
+The command is the one launch recorded in the member's `member.creating`
+event. A store that an older build wrote records none. `--setup CMD` then
+gives the command for every worktree that reopen adds back in this run.
+Without `--setup`, reopen warns that the checkout has no dependencies
+installed, and goes on. A setup that exits non-zero refuses the member and
+removes its worktree again. Reopen records `member.worktree_readded` with the
+`info/exclude` lines it added, so a later close takes them back. For each
+member whose worktree it adds back, reopen prints `<role>: <note>` lines
+before the member's own line: its session, its branch, and what it did.
+
 After the sessions, the command lists the results the lead has not received,
 in the form `status` uses, with a line telling the lead to read those files,
 because teamwire never sends a result again by itself. The sleep hold is
@@ -420,9 +473,71 @@ and that `teamwire lead --adopt <team>` makes the caller the lead instead.
 
 `--dry-run` prints the same lines as a plan, with `<who> would reopen` in
 place of `<who> reopened`, then `dry run: nothing was opened
-and nothing was written`. It starts no tab, writes no row, and opens the
-database read-only, so it does not migrate an older database. Exit 0 when no
-session was refused or failed, and 2 otherwise.
+and nothing was written`. For a member whose worktree it would add back, it
+also prints the session and branch notes. It starts no tab, adds no
+worktree, writes no row, and opens the database read-only, so it does not
+migrate an older database. Exit 0 when no session was refused or failed, and
+2 otherwise.
+
+#### `--restore`: a team that `teamwire close` closed
+
+`teamwire reopen <team> --restore [--role R] [--archive DIR] [--accept-moved]
+[--setup CMD] [--dry-run]` brings a closed team back, under its own name and
+into its own `$TEAMWIRE_HOME` (ADR 0065). The steps run in this order:
+
+1. **The source.** Restore takes the first of these that applies. A state
+   folder `teams/<team>` that `close --keep-state` left is used in place,
+   with no archive check and no copy. `--archive DIR` names a folder under
+   `$TEAMWIRE_HOME/archive/` by its plain name, as `teamwire events
+   --archive` does. A value with `/` or `..` is refused. Otherwise restore
+   uses the newest archive of the team. `--archive` together with a kept
+   folder is refused, and the refusal names both.
+2. **The caller.** Restore makes the calling session the team's lead. So
+   the caller must be an interactive session of the harness that the team's
+   lead ran on. A caller on another harness, or a background session, is
+   refused before anything is copied.
+3. **The archive's check.** Restore hashes every file against `SHA256SUMS`.
+   A missing, extra or changed file refuses the restore, and the refusal
+   names the file. The archived `team.db` must pass `integrity_check`.
+   Restore only reads the archive, and never writes into it.
+4. **The copy.** Restore builds the copy in
+   `$TEAMWIRE_HOME/restoring/<team>-<pid>` and then renames it to
+   `teams/<team>`. `team.db` is copied through SQLite's backup API, and every
+   other file keeps its mode. Close's own files at the archive's root are left
+   out: `SHA256SUMS`, and the leftovers `SHA256SUMS.next` and `team.db.new`.
+   No command lists a folder under `restoring/` as a team. The next restore
+   removes a leftover copy first, with a warning.
+5. **The open.** One store write moves the team from `closed` to `open`,
+   records `team.restored` with its source, and records the caller as the
+   lead. The team's facts in `facts.db` that its close retired become active
+   again. The sleep hold then starts as launch starts it.
+6. **The members.** Reopen's member step runs for every dead member, or for
+   `--role R` alone, as described above. The old lead is never resumed.
+
+Restore prints one `restore: <line>` per step: the caller, the source with
+the team's ulid and its close time, the archive's check, the new lead, the
+copy, and the facts. The member lines follow. A refusal exits 1, a failed
+copy or store write exits 6, and a restore with a member refused or failed
+exits 2.
+
+Restore refuses a `teams/<team>` that holds a team that is not closed, such
+as a new team that took the name. With no state folder and no archive, it
+refuses as reopen does. An archive that close wrote elsewhere with
+`--archive-to` is out of reach. Move it under `$TEAMWIRE_HOME/archive/`
+first.
+
+`--restore --dry-run` prints the whole plan and writes nothing anywhere: no
+staging folder, no state folder, no worktree and no row. After the restore
+lines it plans each member from the archive's `team.db`, opened read-only, or
+from the kept folder. The last line is `dry run: nothing was copied, opened
+or written`.
+
+Running `--restore` again is safe. A restore that stopped before its store
+write left the team closed, and the next `--restore` finishes the job. A
+restore that stopped after the write left the team open. `--restore` on an
+open team is refused, and the refusal names the command that brings back the
+other members: `teamwire reopen <team> --role R [--accept-moved] [--setup
+CMD]`.
 
 ### `teamwire handoff <team> --role R [--dry-run]` and `teamwire handoff --guide`
 
@@ -750,7 +865,8 @@ revisions and checks, as `{"entries": [...], "errors": [...]}`, so the
 archive holds it. With no `facts.db` it writes no entry and creates no
 store. `retire_team_facts` is the first step after `finish`, and the first
 step of a close that resumes a closed team. It retires each `active` `team`
-entry of this team with the reason `team closed`. Running it again changes
+entry of this team with the reason `team closed`, and `reopen --restore`
+makes those entries active again (ADR 0065). Running it again changes
 nothing, and it never creates `facts.db`. When the fact store cannot be read
 or written, either step records `ok` with a detail that starts `skipped: `
 and the reason, and the close goes on. The dry run names both steps: what
@@ -809,12 +925,17 @@ no processes, so on herdr close does not wait: a process from the pane that
 ignores the hangup can still commit in that window, and its commit is then on
 no ref. A `--role`
 removal stopped there says the place was closed and the worktree kept.
-Close takes back the `info/exclude` lines launch added (and `/TASK.md`)
+Close takes back the `info/exclude` lines launch added (and `/TASK.md`),
+and the lines a reopen added when it added a worktree back,
 that no remaining worktree needs; the `remove_worktrees` (or `remove_worktree`)
-step detail names them: `took back <lines> from <file>`. Exit 6 means the store
+step detail names them: `took back <lines> from <file>`. The
+`remove_worktrees` step records each worktree member's branch tip, and any
+rescue branch it made, so a later `reopen --restore` can tell new commits from
+the member's own (ADR 0065). Exit 6 means the store
 cannot be opened, or its team or member rows cannot be read (`--dry-run` too).
 `--keep-state` leaves `$TEAMWIRE_HOME/teams/<team>` in place, marked closed.
-The archive goes to `$TEAMWIRE_HOME/archive/<team>-<date>` (a `-HHMMSS`
+A closed team stays closed until `teamwire reopen <team> --restore` brings it
+back: from the kept folder, or else from the archive. The archive goes to `$TEAMWIRE_HOME/archive/<team>-<date>` (a `-HHMMSS`
 suffix when taken, and `-HHMMSS-<n>` for a second archive made in the same second; the dashboard lists such archives) unless `--archive-to` names a directory. The state
 directory is deleted last: it is first renamed to
 `$TEAMWIRE_HOME/deleting/<team>.<pid>`, so a kill never leaves

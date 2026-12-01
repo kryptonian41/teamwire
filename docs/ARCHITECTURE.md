@@ -21,7 +21,9 @@ It does five jobs:
    could not.
 4. **Watch** the team and print one line when something needs the lead.
 5. **Verify and close**: run each member's check, flag weakened tests and
-   out-of-scope edits, then archive and tear down in a safe order.
+   out-of-scope edits, then archive and tear down in a safe order. A closed
+   team stays closed until `teamwire reopen <team> --restore` copies its
+   archive back and opens it again (ADR 0065).
 
 Beside the teams, teamwire keeps one fact sheet for the machine,
 `$TEAMWIRE_HOME/facts/facts.db` (ADR 0063): graded facts and dated
@@ -29,7 +31,8 @@ decisions that outlive a team. Every step of a run reads it or writes it.
 Launch adds a pointer line with counts to each brief and warns about stale
 facts. Members read and record facts through two MCP tools. Verify flags a
 fact whose anchored file a member's diff changed. Close exports the team's
-entries into the archive and retires the team's working memory.
+entries into the archive and retires the team's working memory. A restore
+of the team makes the entries that close retired active again (ADR 0065).
 
 The user's priorities decide every trade-off, in this order:
 
@@ -65,10 +68,10 @@ and no host (ADP-1).
 | `teamwire-deliver` | Finds a session's current place (ADR 0006), types a line through the host with the retry rules of ADR 0003, and records the outcome. Formats and sanitises every typed line. Reads one message's events into the state of its latest attempt to a recipient (`AttemptHistory`: started, stale, in flight, stops, unread). |
 | `teamwire-msg` | The six message types and their rules; send, inbox, ack and log. |
 | `teamwire-report` | Completions (`done`), the report check, result files, delivery of results to the lead, and the harness-neutral part of the turn-end and in-turn hooks. It also words the lead's handoff note and held stop, and lists what `teamwire lead --missed` shows (ADR 0051). |
-| `teamwire-launch` | Spec validation, worktrees, setup, the contract text (data files, one per member kind), spawning members, the sleep hold. It runs the order of `teamwire handoff` in `hand_off` (ADR 0032), with close's checks and place close passed in by the CLI, and the order of `teamwire lead --handoff` in `lead_hand_off` (ADR 0051). |
+| `teamwire-launch` | Spec validation, worktrees, setup, the contract text (data files, one per member kind), spawning members, the sleep hold. It reopens a team's dead sessions and adds back a worktree a close removed, and `reopen --restore` brings back a closed team from its archive or its kept state folder (ADR 0065). It runs the order of `teamwire handoff` in `hand_off` (ADR 0032), with close's checks and place close passed in by the CLI, and the order of `teamwire lead --handoff` in `lead_hand_off` (ADR 0051). |
 | `teamwire-verify` | Runs checks, diffs from the start commit, applies the per-language rules, writes verify records and waivers. |
 | `teamwire-facts` | The fact sheet's service (ADR 0063): writes to `$TEAMWIRE_HOME/facts/facts.db` with their evidence checked in git, the status of each entry worked out at every read, re-checks of a fact's `recheck` command, launch's pointer counts, and close's export and retire of a team's entries. Layer 3: it depends on core and store only. |
-| `teamwire-close` | Whole-team close and single-member removal, in the fixed order, with the archive. |
+| `teamwire-close` | Whole-team close and single-member removal, in the fixed order, with the archive. The part of the archive's check that needs only the archive is in `teamwire-store`, which `reopen --restore` also calls, because launch and close may not depend on each other. |
 | `teamwire-watch` | The watch loop and the status view. Both derive each member's state the same way, except that status reads an idle `"dispatch": false` member quiet at once (WAT-3) and measures ages in wall time, because only a running watch measures sleeps. |
 | `teamwire-otel` | Local metrics queries and the OpenTelemetry export. |
 | `teamwire-mcp` | The stdio MCP server (`rmcp`), a thin front for `msg`, `report`, `watch` and `facts`. `teamwire mcp --facts` serves only the two fact tools, for the user, with no team. |
@@ -115,16 +118,17 @@ All state for a team sits in `$TEAMWIRE_HOME/teams/<team>/`:
 | `facts.json` | close (`export_facts`) | Every fact sheet entry of this team, of any scope, with its revisions and checks, as `{"entries": [...], "errors": [...]}`, written right before the archive so the archive holds it (ADR 0063) |
 | `$TEAMWIRE_HOME/facts/facts.db` (with `-wal`, `-shm`) | teamwire only | The fact sheet, one store for every team (ADR 0063). Its tables are below |
 | `$TEAMWIRE_HOME/handoffs/<session id>/` | the old lead, the lead's hooks | `handoff.md`, the document an old lead writes for the new lead; `noted` and `held`, two empty marker files the lead's tool hook and Stop hook write with `Platform::write_atomic`, so the note and the held stop each come once (ADR 0051). A session id that is not a safe folder name has no folder. Nothing deletes it |
-| `$TEAMWIRE_HOME/locks/exclude-<sha256>.lock` | launch, close | An empty file, made if missing and never deleted. Launch and close hold the kernel's `flock` on it, through `Platform::lock_file`, while they rewrite `info/exclude`, waiting at most 10 s. The lock ends with the holder's open file, so a killed holder leaves nothing held |
-| `$TEAMWIRE_HOME/locks/worktree-<sha256>.lock` | launch, close | An empty file, made if missing and never deleted. The hash names a repository's git common directory. Launch and close hold the kernel's `flock` on it, through `Platform::lock_file`, around each `git worktree add`, `remove` and `prune` they run in that repository, waiting at most 300 s. The lock ends with the holder's open file, so a killed holder leaves nothing held |
+| `$TEAMWIRE_HOME/locks/exclude-<sha256>.lock` | launch, close, reopen | An empty file, made if missing and never deleted. Launch, close and reopen hold the kernel's `flock` on it, through `Platform::lock_file`, while they rewrite `info/exclude`, waiting at most 10 s. The lock ends with the holder's open file, so a killed holder leaves nothing held |
+| `$TEAMWIRE_HOME/restoring/<team>-<pid>/` | `reopen --restore` | The copy of an archive while restore builds it. Restore renames the whole copy to `teams/<team>`, so no command lists a half-built copy as a team. The next restore of the team removes a leftover copy first (ADR 0065) |
+| `$TEAMWIRE_HOME/locks/worktree-<sha256>.lock` | launch, close, reopen | An empty file, made if missing and never deleted. The hash names a repository's git common directory. Launch, close and reopen hold the kernel's `flock` on it, through `Platform::lock_file`, around each `git worktree add`, `remove` and `prune` they run in that repository, waiting at most 300 s. The lock ends with the holder's open file, so a killed holder leaves nothing held |
 | `$TEAMWIRE_HOME/locks/user-key.lock` | `teamwire user-key` | An empty file, made if missing and never deleted. A run holds the kernel's `flock` on it, through `Platform::lock_file`, from its first look at `user.key` to its write, so two runs at once agree on one key. The wait has no limit. The lock ends with the holder's open file, so a killed run holds nothing (ADR 0040) |
 
-The database tables (schema version 13; exact DDL is owned by the store
+The database tables (schema version 14; exact DDL is owned by the store
 crate and listed in `docs/api/core.md`):
 
 | Table | One row per | Key columns |
 | --- | --- | --- |
-| `team` | team (single row) | `ulid`, `name`, `title`, `state` (`open`, `closing`, `closed`), `closing_pid`, `closing_pid_started_at`, `lead_session_id`, `lead_harness`, `lead_host`, `lead_kind`, `lead_route` (`sink` or `watch`), `sleep_hold_pid`, `sleep_hold_owned`, `created_at`, `afk_budget_ends_at` (set only on an AFK run's team: when its budget ends), `refs` (JSON array of `{provider, id}` ticket refs, ADR 0038) |
+| `team` | team (single row) | `ulid`, `name`, `title`, `state` (`open`, `closing`, `closed`; only `reopen --restore` moves `closed` back to `open`, ADR 0065), `closing_pid`, `closing_pid_started_at`, `lead_session_id`, `lead_harness`, `lead_host`, `lead_kind`, `lead_route` (`sink` or `watch`), `sleep_hold_pid`, `sleep_hold_owned`, `created_at`, `afk_budget_ends_at` (set only on an AFK run's team: when its budget ends), `refs` (JSON array of `{provider, id}` ticket refs, ADR 0038) |
 | `members` | member, never deleted | `role`, `title`, `kind` (`implementer`, `reviewer`, `investigator`, `closer`, `plan_reviewer`, `reconciler`), `mode`, `harness`, `host`, `place`, `session_id`, `token_sha256`, `cwd`, `repo`, `branch`, `base`, `base_sha`, `check_cmd` and `owns` (set by launch, replaced by `teamwire amend`, ADR 0046), `deadline_s`, `state` (`creating`, `started`, `failed`, `removed`), `generation` (a reprompt or a handoff raises it), `gen_started_at`, `gate_told_generation`, `removed_at`, `removed_note`, `quiet` (1 when the spec set `"quiet": true`; a member is quiet when its kind is or this is) and `set_label` (the spec's `set`), both written by launch with `set_member_marks` |
 | `messages` | message | `ulid`, `display_id` (unique), `sender` (`lead`, a role, or `role@team` / `lead@team` for another team's agent), `client_key` (unique with sender), `seq` (unique with sender), `type`, `re`, `commit_sha`, `body`, `body_sha256`, `created_at` |
 | `deliveries` | message and recipient | `recipient` (as `sender`), `state` (`pending`, `handed_off`, `unconfirmed`, `undelivered`, `acked`), `attempts`, `route`, `error_code`, `error_detail`, `reminded_at`, `acked_at` |

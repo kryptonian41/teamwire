@@ -8,7 +8,7 @@ Read this when:
 - a watch line you do not know arrives: "Watch lines";
 - launch prints a `warning: set_` line: "Launch warnings for a set";
 - `send` refuses a message: "Messages";
-- a member or a whole team you cannot reach: "Reopen";
+- a member or a whole team you cannot reach, or a closed team you need back: "Reopen";
 - a member passes its handoff point or a handoff fails: "Context handoff";
 - your own context passes its handoff point, or `teamwire lead --handoff` fails: "Lead handoff";
 - a `verify` flag you do not know: "Verify flags";
@@ -159,9 +159,10 @@ Each refusal names itself in the error code.
 
 ## Reopen
 
-`teamwire reopen <team> [--role R] [--dry-run]` brings back a team whose
-sessions were closed. It resumes the lead and each member whose session is
-gone, each in a new tab, and leaves running sessions alone. `--role R`
+`teamwire reopen <team> [--role R] [--dry-run]` brings back an open team
+whose sessions ended, for example after the terminal was closed. It resumes
+the lead and each member whose session is gone, each in a new tab, and
+leaves running sessions alone. `--role R`
 reopens only that member and leaves the lead alone. `--dry-run` prints the
 plan and opens nothing. Reopen types nothing, so a member killed mid-turn
 sits idle until you send it a `reprompt` or a `note`. `host_no_session` with
@@ -169,6 +170,36 @@ sits idle until you send it a `reprompt` or a `note`. `host_no_session` with
 process, or a herdr without its session hook (`teamwire doctor` checks it).
 After a stop and resume, end that process, then run
 `teamwire reopen <team> --role <role>`.
+
+Reopen refuses a member whose saved session is gone. Claude Code deletes a
+transcript after 30 days by default. Add a new member in its seat with
+`teamwire launch --add`.
+
+A worktree member whose worktree a close removed gets it back at its
+recorded path on its branch, with `TASK.md` and its setup command. Reopen
+refuses that member when its branch has commits it did not have when the
+team closed, and lists them. Read them. When they are the member's own work,
+run again with `--accept-moved`, and `teamwire verify` then counts them as
+the member's. A deleted branch refuses the member. A member whose work close
+kept on a `teamwire/rescue/...` branch is refused: add a new member on that
+branch with `teamwire launch --add`. A team launched by an older build has no
+setup command recorded, so pass `--setup CMD` to install the worktree's
+dependencies.
+
+**A team that `teamwire close` closed.** Plain reopen refuses it and names
+its newest archive. Bring it back with `teamwire reopen <team> --restore`,
+run from your own interactive session on the harness the team's lead used.
+Restore checks the archive against its `SHA256SUMS` and copies it back. It
+then opens the team with your session as its lead, makes the team's facts
+that close retired active again, and reopens each member as above. Run
+`teamwire reopen <team> --restore --dry-run` first: it prints each member's
+session and branch, and writes nothing. `--role R` brings back one member,
+and a later plain `teamwire reopen <team> --role R` brings back another.
+`--archive DIR` picks an older archive by its folder name under
+`$TEAMWIRE_HOME/archive/`. Restore cannot bring back a team that a lead on
+another harness ran. It cannot read an archive written with `--archive-to`
+until you move it under `$TEAMWIRE_HOME/archive/`. Scratch folders come back
+empty.
 
 ## Context handoff
 
@@ -408,7 +439,8 @@ Close runs in the only safe order and stops at the first step that fails:
    when it is taken. It verifies the copy before removing anything.
 5. It removes worktrees and tabs, and keeps the branches. For parallel
    tickets the branch is the deliverable, so delete branches yourself only
-   for throwaway teams.
+   for throwaway teams. It records each branch's tip, so a later restore
+   can tell new commits from the member's own.
 6. It releases the sleep hold if a team started it and this was the lead
    session's last live team.
 7. It marks the team closed, then retires the team's `active` `team`
@@ -417,6 +449,9 @@ Close runs in the only safe order and stops at the first step that fails:
    changes nothing.
 8. It deletes the team's state directory only when every step succeeded.
    `--keep-state` keeps it, marked closed.
+
+The team then stays closed until `teamwire reopen <team> --restore` brings
+it back ("Reopen").
 
 A fact store that cannot be read or written never stops a close: the fact
 step shows `skipped:` and the reason, and close goes on. Close and
