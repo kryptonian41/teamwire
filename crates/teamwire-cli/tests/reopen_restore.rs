@@ -828,3 +828,28 @@ fn an_archive_with_a_symbolic_link_is_refused() {
     );
     assert!(!rig.home.path().join("teams/alpha").exists());
 }
+
+/// The team's facts that close retired are active again after `--restore`.
+#[test]
+fn a_fact_that_close_retired_is_active_after_restore() {
+    let rig = Rig::new();
+    rig.launch();
+    rig.add_team_fact();
+    let close = rig.teamwire(&["close", "alpha"], OLD_LEAD, None);
+    assert_eq!(close.code, 0, "close: {}", close.both());
+    assert_eq!(rig.fact_state("f001"), "retired");
+
+    let run = rig.teamwire(
+        &["reopen", "alpha", "--restore", "--role", "api"],
+        NEW_LEAD,
+        None,
+    );
+    assert_eq!(run.code, 0, "restore: {}", run.both());
+    assert!(
+        run.out
+            .contains("restore: facts: 1 team entries that close retired are active again"),
+        "{}",
+        run.both()
+    );
+    assert_eq!(rig.fact_state("f001"), "active");
+}
