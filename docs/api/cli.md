@@ -468,7 +468,10 @@ event. A store that an older build wrote records none. `--setup CMD` then
 gives the command for every worktree that reopen adds back in this run.
 Without `--setup`, reopen warns that the checkout has no dependencies
 installed, and goes on. A setup that exits non-zero refuses the member and
-removes its worktree again. Reopen records `member.worktree_readded` with the
+removes its worktree again. When the setup made files, git refuses that
+removal and the folder stays. The next reopen then refuses the member as a
+taken path until a person saves or deletes what the folder holds and runs
+`git worktree remove`. Reopen records `member.worktree_readded` with the
 `info/exclude` lines it added, so a later close takes them back. For each
 member whose worktree it adds back, reopen prints `<role>: <note>` lines
 before the member's own line: its session, its branch, and what it did.

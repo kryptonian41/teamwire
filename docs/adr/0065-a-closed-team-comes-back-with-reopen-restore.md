@@ -245,6 +245,7 @@ in team `reopenarc`).
     without it reopen warns that the checkout has no dependencies installed.
     A recorded `""` runs nothing and warns nothing. A setup that exits
     non-zero refuses the member and removes its worktree, as launch does.
+    When the setup made files, git keeps the worktree (see Known limits).
     Reopen records `member.worktree_readded` with the `info/exclude` lines
     the re-add added, and close reads that event beside `member.started`,
     so the next close takes those lines back. Close counts only the events
@@ -331,6 +332,14 @@ archive itself stays at its version.
 - **A fact a person retired with the reason `team closed`** after the close
   began, while it was active, cannot be told from close's own retire, and
   comes back too. A proposal retired that way stays retired.
+- **A setup that fails after it made files leaves its worktree.** Reopen
+  removes the worktree with `git worktree remove` and no force, as launch's
+  undo does, and git refuses to remove a folder that holds untracked files.
+  The folder and git's record of it stay. The next reopen does not use that
+  folder: it refuses the member as a taken path, and the refusal tells the
+  person to save or delete what the folder holds and run
+  `git worktree remove`. A person must clean it up before the member can
+  come back.
 - **A worktree deleted by hand after a restore added it back** keeps the
   earlier close's tip as its record, because the next close finds no folder.
   The member's own commits since the re-add then count as moved at the next
