@@ -15,12 +15,12 @@ use teamwire_core::{EventType, Member, Role};
 use teamwire_store::{ClosedBranch, Ctx, TeamRow};
 
 use crate::WorktreePlan;
-use crate::git::{run, stdout_of};
+use crate::git::{failure_text, run, stdout_of};
 use crate::member_parts::Dirs;
 use crate::member_steps::{run_setup_script, write_file};
-use crate::plan_worktree::checked_out;
 use crate::reopen::{ReopenOpts, ReopenOutcome};
 use crate::worktree::{self, Excluded};
+use crate::worktree_lock::lock_worktrees;
 
 /// How many commits a refusal lists before it gives only a count.
 const SHOWN_COMMITS: usize = 10;
@@ -38,6 +38,13 @@ struct Recorded<'m> {
     repo: &'m Path,
     branch: &'m str,
     path: &'m Path,
+}
+
+/// What the branch rules found: the tip to add at, and whether git still
+/// lists the member's own worktree after its folder was deleted by hand.
+struct Checked {
+    tip: String,
+    stale_record: bool,
 }
 
 /// True when `member` worked in a worktree that reopen must add back: its
@@ -80,7 +87,7 @@ pub(crate) fn readd(
         branch,
         path: &member.cwd,
     };
-    let tip = branch_rules(ctx, member, &rec, opts, said)?;
+    let checked = branch_rules(ctx, member, &rec, opts, said)?;
     if opts.dry_run {
         said.notes.push(format!(
             "would add the worktree back at {} on branch {branch}",
@@ -88,7 +95,7 @@ pub(crate) fn readd(
         ));
         return Ok(());
     }
-    add_back(ctx, team, member, &rec, &tip, opts, said)
+    add_back(ctx, team, member, &rec, &checked, opts, said)
 }
 
 /// The branch rules: a rescue branch, a deleted branch, a taken path, a
@@ -100,7 +107,7 @@ fn branch_rules(
     rec: &Recorded<'_>,
     opts: &ReopenOpts,
     said: &mut Said,
-) -> Result<String, ReopenOutcome> {
+) -> Result<Checked, ReopenOutcome> {
     let role = &member.role;
     let platform = ctx.platform;
     let store_error = |e: teamwire_store::StoreError| {
@@ -144,7 +151,8 @@ fn branch_rules(
             rec.path.display()
         )));
     }
-    if checked_out(platform, rec.repo, &head) {
+    let listed = Listed::of(platform, rec.repo, &head, rec.path);
+    if listed.elsewhere {
         return Err(ReopenOutcome::refused(format!(
             "branch {} is already checked out in another worktree of {}; git allows one \
              checkout per branch",
@@ -192,19 +200,76 @@ fn branch_rules(
                 rec.branch,
                 short(tip)
             ));
-            Ok(now)
+            Ok(listed.checked(now))
         }
         (Some(why), _) if opts.accept_moved => {
             said.warnings.push(format!(
                 "{role}: {why}\n--accept-moved: teamwire verify will count those commits as {role}'s own"
             ));
-            Ok(now)
+            Ok(listed.checked(now))
         }
         (Some(why), _) => Err(ReopenOutcome::refused(format!(
             "{why}\nto add the worktree back anyway, run reopen again with --accept-moved; \
              teamwire verify will then count those commits as this member's own"
         ))),
-        (None, None) => Ok(now),
+        (None, None) => Ok(listed.checked(now)),
+    }
+}
+
+/// What `git worktree list` says about the member's branch.
+struct Listed {
+    /// The branch is checked out in a worktree other than the member's own.
+    elsewhere: bool,
+    /// git still lists the member's own path, whose folder is gone
+    /// (`prunable`): a folder deleted by hand on an open team. A close
+    /// prunes after it removes worktrees, so after a close this is false.
+    stale_own: bool,
+}
+
+impl Listed {
+    fn of(platform: &dyn teamwire_core::Platform, repo: &Path, head: &str, own: &Path) -> Self {
+        let want = format!("branch {head}");
+        let own = resolved(own);
+        let mut listed = Self {
+            elsewhere: false,
+            stale_own: false,
+        };
+        let Ok(text) = stdout_of(platform, repo, &["worktree", "list", "--porcelain"]) else {
+            return listed;
+        };
+        for block in text.split("\n\n") {
+            let is_own = block
+                .lines()
+                .next()
+                .and_then(|l| l.strip_prefix("worktree "))
+                .is_some_and(|p| resolved(Path::new(p)) == own);
+            let prunable = block.lines().any(|l| l.starts_with("prunable"));
+            if is_own && prunable {
+                listed.stale_own = true;
+            } else if block.lines().any(|l| l == want) {
+                listed.elsewhere = true;
+            }
+        }
+        listed
+    }
+
+    fn checked(&self, tip: String) -> Checked {
+        Checked {
+            tip,
+            stale_record: self.stale_own,
+        }
+    }
+}
+
+/// `path` with its parent's symbolic links resolved (macOS lists
+/// `/private/var` for `/var`). The path itself may be gone, so only the
+/// parent is resolved.
+fn resolved(path: &Path) -> std::path::PathBuf {
+    match (path.parent(), path.file_name()) {
+        (Some(parent), Some(name)) => {
+            std::fs::canonicalize(parent).map_or_else(|_| path.to_path_buf(), |p| p.join(name))
+        }
+        _ => path.to_path_buf(),
     }
 }
 
@@ -213,10 +278,29 @@ fn add_back(
     team: &TeamRow,
     member: &Member,
     rec: &Recorded<'_>,
-    tip: &str,
+    checked: &Checked,
     opts: &ReopenOpts,
     said: &mut Said,
 ) -> Result<(), ReopenOutcome> {
+    let tip = checked.tip.as_str();
+    if checked.stale_record {
+        // git refuses to add at a path it still lists, so its record of the
+        // deleted folder goes first, as close prunes after its removes.
+        let pruned = lock_worktrees(ctx.platform, ctx.home, rec.repo)
+            .and_then(|_lock| run(ctx.platform, rec.repo, &["worktree", "prune"]))
+            .and_then(|out| {
+                if out.success() {
+                    Ok(())
+                } else {
+                    Err(failure_text(&out))
+                }
+            });
+        if let Err(why) = pruned {
+            return Err(ReopenOutcome::failed(format!(
+                "git's record of the deleted worktree could not be pruned: {why}"
+            )));
+        }
+    }
     let warnings = &mut said.warnings;
     let role = &member.role;
     let plan = WorktreePlan {

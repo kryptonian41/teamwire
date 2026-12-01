@@ -581,3 +581,28 @@ fn after_a_restore_the_hold_starts_before_any_worktree_comes_back() {
     assert!(hold < task, "hold at call {hold}, TASK.md at call {task}");
     assert_eq!(rig.platform.inner.hold_events().len(), 1);
 }
+
+/// On an open team, a worktree folder deleted by hand comes back. git still
+/// lists the deleted worktree as `prunable` until someone prunes it, so
+/// the branch looks checked out, and `git worktree add` refuses the path.
+#[test]
+fn a_worktree_folder_deleted_by_hand_comes_back() {
+    let rig = Rig::new();
+    let (spec, repo) = one_worktree_team(&rig, "demo");
+    let (_, mut store) = rig.launch("demo", rig.validate(&spec, false).unwrap());
+    let worktree = repo.join(".worktrees/api");
+    let place = member_row(&store, "api").unwrap().place.unwrap();
+    rig.host
+        .close(&place, &Address::parse("tw_demo_api").unwrap(), SLOW)
+        .unwrap();
+    std::fs::remove_dir_all(&worktree).unwrap();
+    let listed = git(&repo, &["worktree", "list", "--porcelain"]);
+    assert!(listed.contains("prunable"), "{listed}");
+    let tip = git(&repo, &["rev-parse", "refs/heads/api"]);
+
+    // No close recorded a tip, so the branch counts as moved.
+    let report = run(&rig, &mut store, &opts(true));
+    assert_eq!(api(&report), &ReopenOutcome::Reopened, "{report:?}");
+    assert_eq!(git(&worktree, &["symbolic-ref", "--short", "HEAD"]), "api");
+    assert_eq!(git(&worktree, &["rev-parse", "HEAD"]), tip);
+}
