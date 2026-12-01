@@ -998,7 +998,7 @@ decisions --ref` does. It lives in `teamwire-core` so the decisions reader
 and the fact sheet share it.
 
 `teamwire_core::decisions` holds the one rule for which "Decisions I made"
-blocks a reader sees (ADR 0064). `team_decisions` and `teamwire decisions`
+blocks a reader sees (ADR 0066). `team_decisions` and `teamwire decisions`
 both reach it through `teamwire_report::read_decisions`.
 
 ```rust

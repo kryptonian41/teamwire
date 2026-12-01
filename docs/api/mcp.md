@@ -307,7 +307,7 @@ The "Decisions I made" blocks of members' reports, read-only. The same result as
 `teamwire decisions --json`. Every kind of member and the lead may call it. A caller
 reads only teams that worked in a repository its own team works in (below). A
 quiet member other than the closer sees only the blocks recorded before it
-launched (below, ADR 0064). Input:
+launched (below, ADR 0066). Input:
 
 ```json
 {
@@ -354,7 +354,7 @@ team is always readable. `teamwire decisions` on the command line has no such
 rule: it reads every team.
 
 Which blocks a caller sees is one rule, `teamwire_core::sees_decisions`, which
-`teamwire decisions` also applies (ADR 0064). The lead, the closer and a member
+`teamwire decisions` also applies (ADR 0066). The lead, the closer and a member
 that is not quiet see every block. Any other quiet member sees a member's
 blocks only when they were recorded before it launched. Quiet means
 `Member::is_quiet`: a reviewer, plan reviewer or reconciler, or a member whose

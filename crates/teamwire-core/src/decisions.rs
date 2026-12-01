@@ -1,4 +1,4 @@
-//! Who may read which "Decisions I made" blocks (ADR 0064). The tool
+//! Who may read which "Decisions I made" blocks (ADR 0066). The tool
 //! `team_decisions` and the command `teamwire decisions` both ask
 //! `sees_decisions`, so a quiet reader gets the same answer from each.
 //!

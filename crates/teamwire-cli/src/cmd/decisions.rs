@@ -1,7 +1,7 @@
 //! `teamwire decisions`: the "Decisions I made" blocks of members' reports.
 //! Reads only. A process with a member's identity proves it and reads as
 //! that member, so a quiet member sees only the blocks recorded before it
-//! launched (ADR 0064); any other process is the user and sees every block.
+//! launched (ADR 0066); any other process is the user and sees every block.
 
 use std::process::ExitCode;
 

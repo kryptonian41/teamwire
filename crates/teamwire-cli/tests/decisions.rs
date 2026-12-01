@@ -1,6 +1,6 @@
 //! `teamwire decisions`, run as the real binary against teams and archives in
 //! a temporary `$TEAMWIRE_HOME` with made-up reports, as the user and as a
-//! member proven by its token (ADR 0064).
+//! member proven by its token (ADR 0066).
 #![expect(
     clippy::disallowed_methods,
     reason = "the test starts the teamwire binary"

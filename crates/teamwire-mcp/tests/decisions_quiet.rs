@@ -1,4 +1,4 @@
-//! `team_decisions` and the quiet rule (ADR 0064), through a real `rmcp`
+//! `team_decisions` and the quiet rule (ADR 0066), through a real `rmcp`
 //! client: a quiet member other than the closer sees only the blocks
 //! recorded before it launched, in its own team, another running team and
 //! an archive, and a damaged row never shows it every block.

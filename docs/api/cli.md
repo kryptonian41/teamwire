@@ -1527,7 +1527,7 @@ A process that carries a member variable (`TEAMWIRE_TEAM`, `TEAMWIRE_ROLE`,
 itself by its token in its own team's store, as `teamwire facts` does; a
 failed proof prints `refused.identity` and exits 1, with nothing printed on
 stdout. A proven quiet member other than the closer then sees only the blocks
-recorded before it launched, the rule of the `team_decisions` tool (ADR 0064).
+recorded before it launched, the rule of the `team_decisions` tool (ADR 0066).
 A member whose blocks are hidden is left out, as `--role` leaves out the
 others. Any other process is the user and sees every block. The command reads
 every team for a member too, with no repository rule.

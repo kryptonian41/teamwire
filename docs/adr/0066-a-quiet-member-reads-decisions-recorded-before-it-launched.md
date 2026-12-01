@@ -1,4 +1,4 @@
-# ADR 0064: A quiet member reads only decisions recorded before it launched
+# ADR 0066: A quiet member reads only decisions recorded before it launched
 
 Status: accepted, 2026-12-01. Closes the gap that the consequences of ADR
 0063 name: "The existing `team_decisions` tool has no such check; that is

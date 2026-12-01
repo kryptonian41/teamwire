@@ -1,6 +1,6 @@
 //! `team_decisions` through a real `rmcp` client: the caller is proven like
 //! `team_log`, every kind of member and the lead may call it, and the result
-//! is the JSON of `teamwire decisions --json`. The quiet rule (ADR 0064) has
+//! is the JSON of `teamwire decisions --json`. The quiet rule (ADR 0066) has
 //! its own file, `decisions_quiet.rs`.
 #![expect(
     clippy::unwrap_used,
