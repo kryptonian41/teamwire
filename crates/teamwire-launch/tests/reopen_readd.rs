@@ -606,3 +606,49 @@ fn a_worktree_folder_deleted_by_hand_comes_back() {
     assert_eq!(git(&worktree, &["symbolic-ref", "--short", "HEAD"]), "api");
     assert_eq!(git(&worktree, &["rev-parse", "HEAD"]), tip);
 }
+
+/// git adds an existing branch by its name. A branch that moves while
+/// reopen waits for the worktree lock would be checked out at a tip the
+/// branch rules never saw, so reopen takes the worktree back and refuses.
+#[test]
+fn a_branch_that_moves_while_reopen_waits_for_the_worktree_lock_is_refused() {
+    use teamwire_core::Platform as _;
+    let rig = Rig::new();
+    let Closed {
+        mut store,
+        repo,
+        worktree,
+    } = closed(&rig, None, None);
+    let main = git(&repo, &["rev-parse", "refs/heads/main"]);
+    let lock = common::worktree_lock(rig.home.path(), &repo.join(".git"));
+    let held = rig.platform.lock_file(&lock, SLOW).unwrap();
+    rig.platform.inner.log().clear();
+    let report =
+        std::thread::scope(|s| {
+            let reopening = s.spawn(|| run(&rig, &mut store, &opts(false)));
+            // The fake records the call before it waits, so the branch rules
+            // have passed once the call is in the log.
+            let asked =
+                (0..1000).any(|_| {
+                    let asked =
+                        rig.platform.inner.log().calls().iter().any(|c| {
+                            c.name == "lock_file" && c.detail == lock.display().to_string()
+                        });
+                    if !asked {
+                        std::thread::sleep(Duration::from_millis(5));
+                    }
+                    asked
+                });
+            assert!(asked, "reopen never asked for the worktree lock");
+            git(&repo, &["update-ref", "refs/heads/api", &main]);
+            drop(held);
+            reopening.join().unwrap()
+        });
+    let why = refused(&report);
+    assert!(
+        why.contains("branch api moved to") && why.contains("while reopen added its worktree"),
+        "{why}"
+    );
+    assert!(!worktree.exists(), "the worktree was taken back");
+    assert!(readded(&store).is_empty());
+}

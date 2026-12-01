@@ -323,6 +323,24 @@ fn add_back(
         }
         ReopenOutcome::refused(said.join("; "))
     };
+    // git adds an existing branch by its name, so a branch that moved while
+    // reopen waited for the worktree lock is checked out at its new tip,
+    // which the branch rules never saw.
+    let head = stdout_of(ctx.platform, rec.path, &["rev-parse", "HEAD"]);
+    if head.as_deref() != Ok(tip) {
+        let now = head.unwrap_or_else(|e| format!("unknown ({e})"));
+        return Err(undo(
+            ctx,
+            &excluded,
+            format!(
+                "branch {} moved to {} while reopen added its worktree at {}; run reopen again \
+                 to check the branch anew",
+                rec.branch,
+                short(&now),
+                short(tip)
+            ),
+        ));
+    }
     let dirs = Dirs {
         team: ctx.home.join("teams").join(team.name.as_str()),
     };
