@@ -50,6 +50,10 @@ pub struct ReopenOpts {
     /// The setup command for a worktree added back, when the store records
     /// none for the member (an older build launched it).
     pub setup: Option<String>,
+    /// The folder that holds the team's per-run files, when it is not
+    /// `teams/<team>` under the home. A dry run of `--restore` copies
+    /// nothing, so it checks them in the archive it would copy.
+    pub state_dir: Option<PathBuf>,
 }
 
 /// How one session's reopen ended. On a dry run `Reopened` means "would be".
@@ -129,7 +133,10 @@ pub fn reopen(ctx: &mut Ctx<'_>, opts: &ReopenOpts) -> Result<ReopenReport, Reop
         .read(|tx| tx.team())
         .map_err(store_error)?
         .ok_or(ReopenError::NoTeam)?;
-    if team.state != TeamState::Open {
+    // A dry run of `--restore` plans the members of the closed team it
+    // would open; nothing opened it.
+    let planned = opts.restored && opts.dry_run && team.state == TeamState::Closed;
+    if team.state != TeamState::Open && !planned {
         return Err(ReopenError::NotOpen {
             team: team.name.to_string(),
             state: team.state,
@@ -287,7 +294,14 @@ fn reopen_member<'r>(
             member.cwd.display()
         ));
     }
-    let launch = member_launch(ctx, &team.name, member, options, session);
+    let launch = member_launch(
+        ctx,
+        &team.name,
+        member,
+        options,
+        session,
+        opts.state_dir.as_deref(),
+    );
     let spec = match harness.resume_spec(&launch, session) {
         Ok(spec) => spec,
         Err(e) => {
@@ -330,15 +344,20 @@ const UNKNOWN: &str = "it is not known whether the session runs";
 /// What a started member's harness needs to start one of its sessions again
 /// with the per-run files launch wrote: the model and effort that
 /// `member.started` recorded. The binary and the plugin switches are in
-/// those files already, and a resume never writes them again.
+/// those files already, and a resume never writes them again. The files are
+/// read in `state_dir` when given, else in `teams/<team>` under the home.
 pub(crate) fn member_launch(
     ctx: &Ctx<'_>,
     team: &teamwire_core::TeamName,
     member: &Member,
     options: &RunOptions,
     session: &teamwire_core::SessionId,
+    state_dir: Option<&std::path::Path>,
 ) -> MemberLaunch {
-    let team_dir = ctx.home.join("teams").join(team.as_str());
+    let team_dir = state_dir.map_or_else(
+        || ctx.home.join("teams").join(team.as_str()),
+        std::path::Path::to_path_buf,
+    );
     MemberLaunch::for_resume(
         &team_dir,
         team,

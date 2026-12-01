@@ -20,7 +20,6 @@ use teamwire_core::{
     CallerSession, Clock, EventType, HarnessId, Platform, Registry, Role, SessionKind, TeamName,
     TeamState, Timestamp,
 };
-use teamwire_facts::FactsEnv;
 use teamwire_store::{
     ARCHIVE_SUMS, NO_DATABASE_HINT, Store, TeamRow, check_archive, database_path, newest_archive,
     sha256_hex,
@@ -28,6 +27,7 @@ use teamwire_store::{
 use thiserror::Error;
 
 use crate::restore_copy::{copy_back, remove_leftovers};
+use crate::restore_facts::{facts_env, facts_plan, reactivate_facts};
 use crate::restore_source::archive_dir;
 
 /// What a restore runs with. There is no team store yet, so no `Ctx`.
@@ -65,6 +65,9 @@ pub struct RestoreOpts {
 pub struct RestoreReport {
     pub lines: Vec<String>,
     pub warnings: Vec<String>,
+    /// The archive restore read, `None` for a kept state folder. A dry run
+    /// plans the members from it, because it copies nothing.
+    pub archive: Option<PathBuf>,
 }
 
 /// Why restore stopped. `Refused` changed nothing.
@@ -115,6 +118,9 @@ pub fn restore(
         caller.id, found.row.lead_harness
     ));
     report.lines.push(source_line(&source, &found));
+    if let Source::Archive(dir) = &source {
+        report.archive = Some(dir.clone());
+    }
     let sums = match &source {
         Source::Archive(dir) => {
             check_archive(dir).map_err(|why| {
@@ -137,10 +143,11 @@ pub fn restore(
         .lines
         .push(format!("new lead: session {} (this session)", caller.id));
     let facts = facts_env(env);
+    let retired = (&found.row.ulid, found.closing_since);
     if opts.dry_run {
         report
             .lines
-            .push(facts_plan(&facts, &found, &mut report.warnings));
+            .push(facts_plan(&facts, retired, &mut report.warnings));
         return Ok(report);
     }
     if let Source::Archive(dir) = &source {
@@ -180,7 +187,7 @@ pub fn restore(
     report.lines.push(format!("team {team} is open"));
     report
         .lines
-        .push(reactivate_facts(&facts, &found, now, &mut report.warnings));
+        .push(reactivate_facts(&facts, retired, now, &mut report.warnings));
     Ok(report)
 }
 
@@ -355,54 +362,3 @@ fn check_caller(
         }
     }
 }
-
-fn facts_env<'a>(env: &RestoreEnv<'a>) -> FactsEnv<'a> {
-    FactsEnv {
-        home: env.home,
-        platform: env.platform,
-        clock: env.clock,
-    }
-}
-
-/// The facts line of a dry run: the entries restore would make active.
-fn facts_plan(facts: &FactsEnv<'_>, found: &Found, warnings: &mut Vec<String>) -> String {
-    let Some(since) = found.closing_since else {
-        warnings.push(NO_CLOSE_TIME.to_owned());
-        return "facts: none to make active again".to_owned();
-    };
-    match teamwire_facts::team_entries_to_reactivate(facts, &found.row.ulid, since) {
-        Ok(ids) if ids.is_empty() => "facts: no team entry that close retired".to_owned(),
-        Ok(ids) => format!("facts: would make active again {}", ids.join(", ")),
-        Err(e) => {
-            warnings.push(format!("the fact store cannot be read ({e})"));
-            "facts: unknown".to_owned()
-        }
-    }
-}
-
-/// Makes the team entries its close retired active again. A fact store that
-/// is missing or fails never stops the restore.
-fn reactivate_facts(
-    facts: &FactsEnv<'_>,
-    found: &Found,
-    now: Timestamp,
-    warnings: &mut Vec<String>,
-) -> String {
-    let Some(since) = found.closing_since else {
-        warnings.push(NO_CLOSE_TIME.to_owned());
-        return "facts: none made active again".to_owned();
-    };
-    match teamwire_facts::reactivate_team_entries(facts, &found.row.ulid, since, now) {
-        Ok(0) => "facts: no team entry that close retired".to_owned(),
-        Ok(n) => format!("facts: {n} team entries that close retired are active again"),
-        Err(e) => {
-            warnings.push(format!(
-                "the fact store could not be written ({e}); the team's retired facts stay retired"
-            ));
-            "facts: none made active again".to_owned()
-        }
-    }
-}
-
-const NO_CLOSE_TIME: &str =
-    "the team's database records no team.closing event, so its retired facts stay retired";

@@ -1,15 +1,15 @@
 //! `teamwire reopen`: resume the sessions of a team whose sessions are gone.
 
 use std::fmt::Write as _;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use teamwire_core::{Role, TeamName};
+use teamwire_core::{Config, Role, TeamName};
 use teamwire_launch::{
     ReopenError, ReopenOpts, ReopenOutcome, ReopenReport, RestoreEnv, RestoreError, RestoreOpts,
     RestoreReport, closed_refusal, reopen, restore,
 };
-use teamwire_store::Ctx;
+use teamwire_store::{Ctx, Store};
 use teamwire_watch::UndeliveredResult;
 
 use crate::cmd::shared::{
@@ -48,18 +48,20 @@ pub(crate) fn run(args: &ReopenArgs, global: &Global, wiring: &Wiring) -> ExitCo
         restored: false,
         accept_moved: *accept_moved,
         setup: setup.clone(),
+        state_dir: None,
     };
     if *restoring {
         let restored = match restore_state(global, wiring, &team, archive.clone(), &opts) {
             Ok(report) => report,
             Err(code) => return code,
         };
-        if opts.dry_run {
-            say("dry run: nothing was copied, opened or written\n");
-            return ExitCode::SUCCESS;
-        }
         print_restored(&restored);
         opts.restored = true;
+        if opts.dry_run {
+            // Nothing was copied, so the members are planned from the
+            // archive restore would copy.
+            opts.state_dir = restored.archive;
+        }
     } else if let Some(text) =
         // A closed team is named as closed, with its archive and the command
         // that brings it back, before the store is opened: after a full
@@ -72,13 +74,14 @@ pub(crate) fn run(args: &ReopenArgs, global: &Global, wiring: &Wiring) -> ExitCo
     let work = |ctx: &mut Ctx<'_>| {
         let result = reopen(ctx, &opts);
         let unreceived = teamwire_watch::status_with(ctx, None).undelivered_results;
-        (result, caller_is_lead(ctx), unreceived)
+        // A restore makes the caller the lead, and a dry run of one would.
+        (result, opts.restored || caller_is_lead(ctx), unreceived)
     };
     // A dry run writes nothing, not even the migration of an older database.
-    let outcome = if opts.dry_run {
-        with_read_ctx(global, wiring, &team, work)
-    } else {
-        with_ctx(global, wiring, &team, "reopen", work)
+    let outcome = match (&opts.state_dir, opts.dry_run) {
+        (Some(archive), true) => with_archive_ctx(global, wiring, archive, work),
+        (_, true) => with_read_ctx(global, wiring, &team, work),
+        (_, false) => with_ctx(global, wiring, &team, "reopen", work),
     };
     match outcome {
         Err(code) => code,
@@ -92,7 +95,7 @@ pub(crate) fn run(args: &ReopenArgs, global: &Global, wiring: &Wiring) -> ExitCo
             fail("reopen", &e.to_string(), code)
         }
         Ok((Ok(report), caller_is_lead, unreceived)) => {
-            print_report(&team, &report, caller_is_lead, &unreceived);
+            print_report(&team, &report, (caller_is_lead, opts.restored), &unreceived);
             if report.has_problem() {
                 ExitCode::from(PARTIAL)
             } else {
@@ -126,15 +129,33 @@ fn restore_state(
         dry_run: opts.dry_run,
     };
     match restore(&env, team, &ropts) {
-        Ok(report) => {
-            if opts.dry_run {
-                print_restored(&report);
-            }
-            Ok(report)
-        }
+        Ok(report) => Ok(report),
         Err(RestoreError::Refused(why)) => Err(fail("reopen", &why, REFUSED)),
         Err(RestoreError::Failed(why)) => Err(fail("reopen", &why, STORE)),
     }
+}
+
+/// Runs `f` on the database in the archive a dry run of `--restore` would
+/// copy, opened read-only, as `with_read_ctx` runs it on the team's own.
+fn with_archive_ctx<T>(
+    global: &Global,
+    wiring: &Wiring,
+    archive: &Path,
+    f: impl FnOnce(&mut Ctx<'_>) -> T,
+) -> Result<T, ExitCode> {
+    let home = home_or_refuse("reopen", global)?;
+    let mut store = Store::open_read_only_at(&archive.join("team.db"))
+        .map_err(|e| fail("reopen", &e.to_string(), STORE))?;
+    let config = Config::default();
+    let mut ctx = Ctx {
+        home: &home,
+        store: &mut store,
+        registry: &wiring.registry,
+        platform: wiring.platform.as_ref(),
+        clock: &wiring.clock,
+        config: &config,
+    };
+    Ok(f(&mut ctx))
 }
 
 fn print_restored(report: &RestoreReport) {
@@ -181,10 +202,12 @@ fn line(who: &str, outcome: &ReopenOutcome, dry_run: bool) -> String {
     }
 }
 
+/// Prints reopen's report. `restored` is true after `--restore`, whose dry
+/// run also copied nothing.
 fn print_report(
     team: &TeamName,
     report: &ReopenReport,
-    caller_is_lead: bool,
+    (caller_is_lead, restored): (bool, bool),
     unreceived: &[UndeliveredResult],
 ) {
     let mut out = String::new();
@@ -197,7 +220,9 @@ fn print_report(
         }
         out.push_str(&line(role.as_str(), outcome, report.dry_run));
     }
-    if report.dry_run {
+    if report.dry_run && restored {
+        out.push_str("dry run: nothing was copied, opened or written\n");
+    } else if report.dry_run {
         out.push_str("dry run: nothing was opened and nothing was written\n");
     }
     say(&out);

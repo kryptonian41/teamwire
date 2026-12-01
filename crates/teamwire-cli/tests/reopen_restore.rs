@@ -502,3 +502,154 @@ fn a_restored_team_closes_again_in_full() {
         "the second close left {left:?}"
     );
 }
+
+/// Every path under `root` with its size and the hash of its bytes, so a
+/// test can tell whether anything under it was written.
+fn tree(root: &Path) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut todo = vec![root.to_path_buf()];
+    while let Some(dir) = todo.pop() {
+        for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+            let path = entry.path();
+            let rel = path.strip_prefix(root).unwrap().display().to_string();
+            if path.is_dir() {
+                out.push(format!("{rel}/"));
+                todo.push(path);
+            } else {
+                let bytes = std::fs::read(&path).unwrap_or_default();
+                let sum: u64 = bytes.iter().map(|b| u64::from(*b)).sum();
+                out.push(format!("{rel} {} {sum}", bytes.len()));
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
+/// `--restore --dry-run` from an archive prints the whole plan: the caller,
+/// the source and its check, the new lead, and per member its session, its
+/// branch and what restore would do. It writes nothing anywhere.
+#[test]
+fn a_restore_dry_run_prints_each_members_plan_and_writes_nothing() {
+    let rig = Rig::new();
+    let (repo, session) = rig.launch();
+    let close = rig.teamwire(&["close", "alpha"], OLD_LEAD, None);
+    assert_eq!(close.code, 0, "close: {}", close.both());
+    let archive = rig.archive();
+    let home_before = tree(rig.home.path());
+    let repo_before = tree(&repo);
+
+    let run = rig.teamwire(
+        &["reopen", "alpha", "--restore", "--dry-run"],
+        NEW_LEAD,
+        None,
+    );
+    assert_eq!(run.code, 0, "dry run: {}", run.both());
+    let worktree = repo.join(".worktrees/api");
+    for line in [
+        format!("restore: caller: session {NEW_LEAD} of claude-code, interactive"),
+        format!("restore: source: the archive {} (team ", archive.display()),
+        "restore: archive check: every file matches SHA256SUMS".to_owned(),
+        format!("restore: new lead: session {NEW_LEAD} (this session)"),
+        format!("api: session {session} is saved"),
+        "api: branch api is at its recorded tip ".to_owned(),
+        format!(
+            "api: would add the worktree back at {} on branch api",
+            worktree.display()
+        ),
+        "api would reopen".to_owned(),
+        "dry run: nothing was copied, opened or written".to_owned(),
+    ] {
+        assert!(
+            run.out.lines().any(|l| l.starts_with(&line)),
+            "{line} missing:\n{}",
+            run.both()
+        );
+    }
+    assert!(!run.out.contains("lead --adopt"), "{}", run.out);
+    assert_eq!(tree(rig.home.path()), home_before, "the dry run wrote");
+    assert_eq!(tree(&repo), repo_before, "the dry run wrote");
+    assert!(!rig.home.path().join("restoring").exists());
+    assert!(!rig.home.path().join("teams/alpha").exists());
+    assert!(!worktree.exists());
+}
+
+/// The dry run of a `--keep-state` close plans the members from the kept
+/// folder, and writes nothing there either.
+#[test]
+fn a_restore_dry_run_of_a_kept_folder_plans_the_members_and_writes_nothing() {
+    let rig = Rig::new();
+    rig.launch_pane();
+    let close = rig.teamwire(&["close", "alpha", "--keep-state"], OLD_LEAD, None);
+    assert_eq!(close.code, 0, "close: {}", close.both());
+    let before = tree(rig.home.path());
+    let run = rig.teamwire(
+        &["reopen", "alpha", "--restore", "--dry-run"],
+        NEW_LEAD,
+        None,
+    );
+    assert_eq!(run.code, 0, "dry run: {}", run.both());
+    let kept = rig.home.path().join("teams/alpha");
+    for line in [
+        format!(
+            "restore: source: the kept state folder {} (team ",
+            kept.display()
+        ),
+        "scout would reopen".to_owned(),
+        "dry run: nothing was copied, opened or written".to_owned(),
+    ] {
+        assert!(
+            run.out.lines().any(|l| l.starts_with(&line)),
+            "{line} missing:\n{}",
+            run.both()
+        );
+    }
+    assert_eq!(tree(rig.home.path()), before, "the dry run wrote");
+    let team = rig.store().read(|tx| tx.team()).unwrap().unwrap();
+    assert_eq!(team.state, TeamState::Closed);
+}
+
+/// A restore that stopped after its store write left the team open. Running
+/// `--restore` again refuses and names plain reopen, which brings back the
+/// members the first run did not.
+#[test]
+fn restore_again_on_the_open_team_names_plain_reopen_which_brings_back_the_rest() {
+    let rig = Rig::new();
+    rig.lead_session_file();
+    let spec = json!({"team": "alpha", "title": "Alpha", "children": [
+        {"role": "scout", "title": "Scout", "mode": "pane", "cwd": rig.work.path(),
+         "task": "look around"},
+        {"role": "helper", "title": "Helper", "mode": "pane", "cwd": rig.work.path(),
+         "task": "help"}]});
+    let run = rig.teamwire(&["launch"], OLD_LEAD, Some(&spec.to_string()));
+    assert_eq!(run.code, 0, "launch: {}", run.both());
+    rig.wait_for_first_turns();
+    let close = rig.teamwire(&["close", "alpha"], OLD_LEAD, None);
+    assert_eq!(close.code, 0, "close: {}", close.both());
+
+    let first = rig.teamwire(
+        &["reopen", "alpha", "--restore", "--role", "scout"],
+        NEW_LEAD,
+        None,
+    );
+    assert_eq!(first.code, 0, "restore: {}", first.both());
+    assert!(!first.out.contains("helper"), "{}", first.both());
+
+    let again = rig.teamwire(&["reopen", "alpha", "--restore"], NEW_LEAD, None);
+    assert_eq!(again.code, 1, "{}", again.both());
+    assert!(
+        again.err.contains(
+            "--restore brings back only a closed team. To bring back its members, run: \
+             teamwire reopen alpha --role R"
+        ),
+        "{}",
+        again.err
+    );
+    let rest = rig.teamwire(&["reopen", "alpha", "--role", "helper"], NEW_LEAD, None);
+    assert_eq!(rest.code, 0, "reopen: {}", rest.both());
+    assert!(
+        rest.out.lines().any(|l| l == "helper reopened"),
+        "{}",
+        rest.both()
+    );
+}

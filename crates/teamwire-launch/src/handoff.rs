@@ -143,7 +143,7 @@ fn plan_with<'r>(
         ));
     }
     let session = SessionId::parse(&uuid::Uuid::new_v4().to_string()).map_err(|e| e.to_string())?;
-    let launch = member_launch(ctx, &team.name, &member, &options, &session);
+    let launch = member_launch(ctx, &team.name, &member, &options, &session, None);
     let spec = harness
         .launch_spec(&launch)
         .map_err(|e| format!("{role}: the harness could not build the launch: {e}"))?;
