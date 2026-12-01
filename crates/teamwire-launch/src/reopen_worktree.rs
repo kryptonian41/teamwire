@@ -18,6 +18,7 @@ use crate::WorktreePlan;
 use crate::git::{failure_text, run, stdout_of};
 use crate::member_parts::Dirs;
 use crate::member_steps::{run_setup_script, write_file};
+use crate::plan_worktree::{task_md_tracked, worktrees_not_ignored};
 use crate::reopen::{ReopenOpts, ReopenOutcome};
 use crate::worktree::{self, Excluded};
 use crate::worktree_lock::lock_worktrees;
@@ -153,6 +154,18 @@ fn branch_rules(
             rec.path.display(),
             rec.path.display()
         )));
+    }
+    // Launch's refusals for the folder and `TASK.md`, at the branch's tip:
+    // the repository may have changed since the member was launched.
+    let slug = rec
+        .path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    if let Some(why) = task_md_tracked(platform, rec.repo, &head)
+        .or_else(|| worktrees_not_ignored(platform, rec.repo, &slug))
+    {
+        return Err(ReopenOutcome::refused(why));
     }
     let listed = Listed::of(platform, rec.repo, &head, rec.path);
     if listed.elsewhere {

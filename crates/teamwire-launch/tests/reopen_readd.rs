@@ -665,3 +665,46 @@ fn a_branch_that_moves_while_reopen_waits_for_the_worktree_lock_is_refused() {
     assert!(!worktree.exists(), "the worktree was taken back");
     assert!(readded(&store).is_empty());
 }
+
+/// A branch that gained a tracked `TASK.md` after the close is refused with
+/// launch's reason: the brief would overwrite the tracked file, and
+/// `info/exclude` cannot hide that change.
+#[test]
+fn a_branch_that_tracks_task_md_is_refused_with_launchs_reason() {
+    let rig = Rig::new();
+    let Closed {
+        mut store,
+        repo,
+        worktree,
+    } = closed(&rig, None, None);
+    let side = rig.work.path().join("side");
+    git(
+        &repo,
+        &["worktree", "add", "-q", &side.to_string_lossy(), "api"],
+    );
+    write(&side.join("TASK.md"), "a tracked file\n");
+    git(&side, &["add", "TASK.md"]);
+    git(&side, &["commit", "-q", "-m", "track TASK.md"]);
+    git(&repo, &["worktree", "remove", &side.to_string_lossy()]);
+    let report = run(&rig, &mut store, &opts(true));
+    let why = refused(&report);
+    assert!(why.contains("tracks a file named TASK.md"), "{why}");
+    assert!(!worktree.exists());
+}
+
+/// A main checkout that no longer ignores `.worktrees/` is refused with
+/// launch's reason: `git add -A` there would commit the member's checkout.
+#[test]
+fn a_repository_that_no_longer_ignores_worktrees_is_refused_with_launchs_reason() {
+    let rig = Rig::new();
+    let Closed {
+        mut store,
+        repo,
+        worktree,
+    } = closed(&rig, None, None);
+    write(&repo.join(".gitignore"), "");
+    let report = run(&rig, &mut store, &opts(false));
+    let why = refused(&report);
+    assert!(why.contains(".worktrees is not ignored"), "{why}");
+    assert!(!worktree.exists());
+}
