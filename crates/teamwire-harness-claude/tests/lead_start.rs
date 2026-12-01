@@ -51,9 +51,10 @@ fn connected(old_args: &str) -> LeadStart {
 const BRIDGE: &str = "CLAUDE_CODE_BRIDGE_SESSION_ID";
 const ON: &str = "remote control: on for the new lead, because the old lead has a remote control \
                   connection (CLAUDE_CODE_BRIDGE_SESSION_ID is set)";
-const OFF: &str = "remote control: off for the new lead, because the old lead has no remote \
-                   control connection (CLAUDE_CODE_BRIDGE_SESSION_ID is not set; Claude Code \
-                   before 2.1.199 never sets it)";
+const OFF: &str = "remote control: not passed to the new lead, because the old lead has no \
+                   remote control connection (CLAUDE_CODE_BRIDGE_SESSION_ID is not set; Claude \
+                   Code before 2.1.199 never sets it). Claude Code's remoteControlAtStartup \
+                   setting can still connect it.";
 
 fn words(text: &str) -> Vec<String> {
     text.split(' ').map(str::to_owned).collect()

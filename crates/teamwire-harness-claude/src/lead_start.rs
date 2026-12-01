@@ -56,9 +56,12 @@ pub(crate) const BRIDGE_VAR: &str = "CLAUDE_CODE_BRIDGE_SESSION_ID";
 
 const REMOTE_ON: &str = "remote control: on for the new lead, because the old lead has a remote \
                          control connection (CLAUDE_CODE_BRIDGE_SESSION_ID is set)";
-const REMOTE_OFF: &str = "remote control: off for the new lead, because the old lead has no \
-                          remote control connection (CLAUDE_CODE_BRIDGE_SESSION_ID is not set; \
-                          Claude Code before 2.1.199 never sets it)";
+// Only what teamwire does: Claude Code's own `remoteControlAtStartup`
+// setting can still connect the new lead, and teamwire reads no setting.
+const REMOTE_OFF: &str = "remote control: not passed to the new lead, because the old lead has \
+                          no remote control connection (CLAUDE_CODE_BRIDGE_SESSION_ID is not \
+                          set; Claude Code before 2.1.199 never sets it). Claude Code's \
+                          remoteControlAtStartup setting can still connect it.";
 
 /// The values `claude --permission-mode` accepts. A transcript value outside
 /// them would make `claude` exit at once, so it is never passed.

@@ -57,10 +57,13 @@ the session kept the given id, and no dialog showed.
    lead with the flag and turned remote control off later must not get it
    back.
 
-5. **One plain line says what happened**, on a handoff and on its dry run,
-   for a Claude Code lead only:
+5. **One plain line says what teamwire did**, on a handoff and on its dry
+   run, for a Claude Code lead only. The second line says only that teamwire
+   does not pass remote control on. Claude Code's own `remoteControlAtStartup`
+   setting can still connect the new lead, and teamwire reads no setting, so
+   the line names that setting instead of saying the new lead is off:
    - `remote control: on for the new lead, because the old lead has a remote control connection (CLAUDE_CODE_BRIDGE_SESSION_ID is set)`
-   - `remote control: off for the new lead, because the old lead has no remote control connection (CLAUDE_CODE_BRIDGE_SESSION_ID is not set; Claude Code before 2.1.199 never sets it)`
+   - `remote control: not passed to the new lead, because the old lead has no remote control connection (CLAUDE_CODE_BRIDGE_SESSION_ID is not set; Claude Code before 2.1.199 never sets it). Claude Code's remoteControlAtStartup setting can still connect it.`
 
    The line is no `warning:` line. A pi lead prints no such line.
 
@@ -96,10 +99,12 @@ the session kept the given id, and no dialog showed.
   conversation has a new remote session. The user picks it in the Claude app
   or at claude.ai/code. The old remote session ends with the old pane.
 - Claude Code before 2.1.199 never sets the variable, so its new lead starts
-  without remote control, and the off line names that cause.
+  without remote control unless Claude Code's `remoteControlAtStartup`
+  setting connects it, and the "not passed" line names that cause.
 - Whether a short network drop with a reconnect clears the variable is not
   known. A handoff that runs during such a drop may start the new lead
-  without remote control. The off line then says so, and the user can type
+  without remote control. The "not passed" line then says so, and the user
+  can type
   `/remote-control` in the new lead.
 - The Claude Code docs say a one-time confirmation dialog appears before
   `/remote-control` first connects. They do not say whether the

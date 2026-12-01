@@ -1118,11 +1118,12 @@ The steps run in this order, one line on stdout for each:
    the new lead starts with no flag carried from them` says so, and the
    command goes on. A pi lead then starts without the approval flags
    of the old one. For a Claude Code lead, the command then prints one plain
-   line on stdout that says whether the new lead gets remote control, and why
+   line on stdout that says whether teamwire passes remote control to the new
+   lead, and why
    (ADR 0064). The line is
    `remote control: on for the new lead, because the old lead has a remote control connection (CLAUDE_CODE_BRIDGE_SESSION_ID is set)`
    when the variable is set and not empty in the command's environment, and
-   `remote control: off for the new lead, because the old lead has no remote control connection (CLAUDE_CODE_BRIDGE_SESSION_ID is not set; Claude Code before 2.1.199 never sets it)`
+   `remote control: not passed to the new lead, because the old lead has no remote control connection (CLAUDE_CODE_BRIDGE_SESSION_ID is not set; Claude Code before 2.1.199 never sets it). Claude Code's remoteControlAtStartup setting can still connect it.`
    otherwise. The variable's value is never printed. A pi lead prints no
    such line.
 3. `--dry-run` stops here and changes nothing (below).

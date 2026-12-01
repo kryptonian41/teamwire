@@ -352,8 +352,8 @@ pub trait Harness: Send + Sync {
     /// refuse a missing id. Default `Unsupported`. Claude Code puts
     /// `--remote-control` right after the program when `caller_env_set` names
     /// `CLAUDE_CODE_BRIDGE_SESSION_ID`, replaces an old `--remote-control` or
-    /// `--rc`, and gives one note that says remote control is on or off and
-    /// why (ADR 0064).
+    /// `--rc`, and gives one note that says whether remote control is passed
+    /// to the new lead, and why (ADR 0064).
     fn lead_start(&self, req: &LeadStart) -> Result<LeadStartSpec, HarnessError>;
     /// The caller's environment variables whose presence `lead_start` reads.
     /// Launch passes the names that are set and not empty, never a value.

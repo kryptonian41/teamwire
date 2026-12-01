@@ -409,9 +409,10 @@ const BRIDGE: &str = "CLAUDE_CODE_BRIDGE_SESSION_ID";
 const REMOTE_ID: &str = "session_01TESTTESTTESTTESTTESTTE";
 const RC_ON: &str = "remote control: on for the new lead, because the old lead has a remote \
                      control connection (CLAUDE_CODE_BRIDGE_SESSION_ID is set)";
-const RC_OFF: &str = "remote control: off for the new lead, because the old lead has no remote \
-                      control connection (CLAUDE_CODE_BRIDGE_SESSION_ID is not set; Claude \
-                      Code before 2.1.199 never sets it)";
+const RC_OFF: &str = "remote control: not passed to the new lead, because the old lead has no \
+                   remote control connection (CLAUDE_CODE_BRIDGE_SESSION_ID is not set; Claude \
+                   Code before 2.1.199 never sets it). Claude Code's remoteControlAtStartup \
+                   setting can still connect it.";
 
 #[test]
 fn an_old_lead_with_remote_control_hands_off_to_a_new_lead_with_remote_control() {
