@@ -55,7 +55,9 @@ pub use facts::{
 };
 pub use member::NewMember;
 pub use message::{InboxEntry, MessageFilter, NewMessage, SentRecord, StoredMessage};
-pub use places::{TeamDb, newest_archive, restore_lock_path, restoring_dir, team_databases};
+pub use places::{
+    TeamDb, archive_name_ok, newest_archive, restore_lock_path, restoring_dir, team_databases,
+};
 pub use received::ReceivedMessage;
 pub use reopen::RunOptions;
 pub use restore::ClosedBranch;

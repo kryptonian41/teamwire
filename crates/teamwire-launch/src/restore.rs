@@ -22,8 +22,8 @@ use teamwire_core::{
     Role, SessionKind, TeamName, TeamState, Timestamp,
 };
 use teamwire_store::{
-    ARCHIVE_SUMS, NO_DATABASE_HINT, Store, TeamRow, check_archive, database_path, newest_archive,
-    restore_lock_path, sha256_hex,
+    ARCHIVE_SUMS, NO_DATABASE_HINT, Store, TeamRow, archive_name_ok, check_archive, database_path,
+    newest_archive, restore_lock_path, sha256_hex,
 };
 use thiserror::Error;
 
@@ -341,14 +341,11 @@ fn pick_source(home: &Path, team: &TeamName, opts: &RestoreOpts) -> Result<Sourc
         )));
     }
     if let Some(name) = &opts.archive {
-        let plain = !name.is_empty()
-            && name != "."
-            && name != ".."
-            && !name.contains('/')
-            && !name.contains('\\');
-        if !plain {
+        if !archive_name_ok(team, name) {
             return Err(RestoreError::Refused(format!(
-                "--archive takes a folder name under {}, not a path: {name}",
+                "--archive takes the name of an archive folder under {}, not a path: {name:?}; \
+                 write {team}-YYYY-MM-DD, {team}-YYYY-MM-DD-HHMMSS or {team}-YYYY-MM-DD-HHMMSS-<n>, \
+                 as teamwire events --archive takes it",
                 archives.display()
             )));
         }

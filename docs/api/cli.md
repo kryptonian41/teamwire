@@ -488,10 +488,12 @@ into its own `$TEAMWIRE_HOME` (ADR 0065). The steps run in this order:
 1. **The source.** Restore takes the first of these that applies. A state
    folder `teams/<team>` that `close --keep-state` left is used in place,
    with no archive check and no copy. `--archive DIR` names a folder under
-   `$TEAMWIRE_HOME/archive/` by its plain name, as `teamwire events
-   --archive` does. A value with a `/`, or that is `.` or `..`, is refused. Otherwise restore
-   uses the newest archive of the team. `--archive` together with a kept
-   folder is refused, and the refusal names both.
+   `$TEAMWIRE_HOME/archive/` by its name, with the same rule as `teamwire
+   events --archive`: `<team>-YYYY-MM-DD`, `<team>-YYYY-MM-DD-HHMMSS` or
+   `<team>-YYYY-MM-DD-HHMMSS-<n>`. Any other value, such as one with `/` or
+   `..`, is refused. Otherwise restore uses the newest archive of the team.
+   `--archive` together with a kept folder is refused, and the refusal names
+   both.
 2. **The caller.** Restore makes the calling session the team's lead. So
    the caller must be an interactive session of the harness that the team's
    lead ran on. A caller on another harness, or a background session, is

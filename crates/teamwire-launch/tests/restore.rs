@@ -216,7 +216,15 @@ fn a_name_taken_by_an_open_team_is_refused_with_the_plain_reopen_command() {
 #[test]
 fn an_archive_name_must_be_a_plain_folder_name_and_not_beside_a_kept_folder() {
     let rig = Rig::new();
-    for name in ["../alpha-2026-12-01", "x/alpha", "..", "."] {
+    for name in [
+        "../alpha-2026-12-01",
+        "x/alpha",
+        "..",
+        ".",
+        "a..b",
+        "alpha-2026-12-1",
+        "beta-2026-12-01",
+    ] {
         let opts = RestoreOpts {
             archive: Some(name.to_owned()),
             ..RestoreOpts::default()

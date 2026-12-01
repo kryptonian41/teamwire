@@ -28,6 +28,38 @@ pub fn restore_lock_path(home: &Path, team: &TeamName) -> PathBuf {
     restoring_dir(home).join(format!("{team}.lock"))
 }
 
+/// `<team>-YYYY-MM-DD`, `<team>-YYYY-MM-DD-HHMMSS` or
+/// `<team>-YYYY-MM-DD-HHMMSS-<n>`, the names `close` gives an archive. A
+/// team name holds no hyphen, so the prefix is unambiguous. `teamwire events
+/// --archive` and `reopen --restore --archive` both take only such a name.
+pub fn archive_name_ok(team: &TeamName, name: &str) -> bool {
+    let Some(stamp) = name
+        .strip_prefix(team.as_str())
+        .and_then(|rest| rest.strip_prefix('-'))
+    else {
+        return false;
+    };
+    let shape = |text: &str, pattern: &str| {
+        text.len() == pattern.len()
+            && text.bytes().zip(pattern.bytes()).all(|(c, p)| match p {
+                b'9' => c.is_ascii_digit(),
+                _ => c == p,
+            })
+    };
+    let numbered = stamp.get(18..).is_some_and(|n| {
+        stamp.as_bytes().get(17) == Some(&b'-')
+            && !n.is_empty()
+            && !n.starts_with('0')
+            && n.bytes().all(|c| c.is_ascii_digit())
+    });
+    shape(stamp, "9999-99-99")
+        || shape(stamp, "9999-99-99-999999")
+        || (numbered
+            && stamp
+                .get(..17)
+                .is_some_and(|t| shape(t, "9999-99-99-999999")))
+}
+
 /// One team database found under the home.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TeamDb {

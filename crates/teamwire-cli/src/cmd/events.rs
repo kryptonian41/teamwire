@@ -8,7 +8,7 @@ use serde::Serialize;
 use serde_json::Value;
 use teamwire_core::{TeamName, shown};
 use teamwire_deliver::agent_text;
-use teamwire_store::{Store, StoreError, database_path};
+use teamwire_store::{Store, StoreError, archive_name_ok, database_path};
 
 use crate::cmd::shared::{REFUSED, STORE, carries_member_identity, fail, home_or_refuse, say};
 use crate::{EventsArgs, Global, USAGE};
@@ -173,36 +173,6 @@ fn locate(
         archive: dir.file_name().map(|n| n.to_string_lossy().into_owned()),
         unchecked: false,
     })
-}
-
-/// `<team>-YYYY-MM-DD`, `<team>-YYYY-MM-DD-HHMMSS` or
-/// `<team>-YYYY-MM-DD-HHMMSS-<n>`, the names `close` gives an archive. A team name holds no hyphen, so the prefix is unambiguous.
-fn archive_name_ok(team: &TeamName, name: &str) -> bool {
-    let Some(stamp) = name
-        .strip_prefix(team.as_str())
-        .and_then(|rest| rest.strip_prefix('-'))
-    else {
-        return false;
-    };
-    let shape = |text: &str, pattern: &str| {
-        text.len() == pattern.len()
-            && text.bytes().zip(pattern.bytes()).all(|(c, p)| match p {
-                b'9' => c.is_ascii_digit(),
-                _ => c == p,
-            })
-    };
-    let numbered = stamp.get(18..).is_some_and(|n| {
-        stamp.as_bytes().get(17) == Some(&b'-')
-            && !n.is_empty()
-            && !n.starts_with('0')
-            && n.bytes().all(|c| c.is_ascii_digit())
-    });
-    shape(stamp, "9999-99-99")
-        || shape(stamp, "9999-99-99-999999")
-        || (numbered
-            && stamp
-                .get(..17)
-                .is_some_and(|t| shape(t, "9999-99-99-999999")))
 }
 
 enum Failure {
