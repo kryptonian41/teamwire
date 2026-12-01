@@ -382,6 +382,25 @@ fn a_kept_folder_that_holds_another_team_is_refused() {
     assert_eq!(row.state, TeamState::Closed, "nothing was opened");
 }
 
+/// A kept folder that holds another team, still open, is refused by its
+/// name first: the state check alone would name the wrong team.
+#[test]
+fn a_kept_folder_that_holds_another_open_team_is_refused_by_its_name() {
+    let rig = Rig::new();
+    let beta = TeamName::parse("beta").unwrap();
+    team_named(&rig, &beta, false);
+    let teams = rig.home.path().join("teams");
+    std::fs::rename(teams.join("beta"), teams.join("alpha")).unwrap();
+    rig.harness.set_interactive_caller(sid("new-lead"));
+    let why = refusal(run(&rig, &RestoreOpts::default()));
+    assert!(
+        why.contains(
+            "holds team beta, not alpha; restore brings a team back only under its own name"
+        ),
+        "{why}"
+    );
+}
+
 /// A symbolic link in a kept folder is refused: teamwire never writes one
 /// there, and its target can be another home's files.
 #[test]

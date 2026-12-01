@@ -187,6 +187,51 @@ fn a_note_the_folder_no_longer_matches_is_removed_and_the_folder_is_kept_state()
     assert!(!bed.note().exists());
 }
 
+/// An archive whose `team.db` holds another team is refused, even when its
+/// folder carries the team's name and its list matches.
+#[test]
+fn an_archive_that_holds_another_team_is_refused() {
+    let bed = bed();
+    let beta = TeamName::parse("beta").unwrap();
+    let mut store = Store::open(bed.home.path(), &beta).unwrap();
+    let now = bed.clock.now();
+    store
+        .write(|tx| {
+            tx.create_team(
+                now,
+                &NewTeam {
+                    name: beta.clone(),
+                    title: "Beta".to_owned(),
+                    lead_harness: HarnessId::from_static(FakeHarness::ID),
+                    lead_host: HostId::from_static(FakeHost::ID),
+                    lead_route: LeadRoute::Sink,
+                    lead_session: Some((
+                        SessionId::parse("old-lead").unwrap(),
+                        SessionKind::Interactive,
+                    )),
+                },
+            )?;
+            tx.begin_close(now, Pid::new(1))?;
+            tx.finish_close(now, &CloseEnd::Completed)
+        })
+        .unwrap();
+    std::fs::remove_file(bed.archive.join("team.db")).unwrap();
+    store.backup_to(&bed.archive.join("team.db")).unwrap();
+    drop(store);
+    let db = std::fs::read(bed.archive.join("team.db")).unwrap();
+    std::fs::write(
+        bed.archive.join(ARCHIVE_SUMS),
+        format!("{}  team.db\n", sha256_hex(&db)),
+    )
+    .unwrap();
+    let why = refused(bed.restore(None));
+    assert!(why.contains("holds team beta, not alpha"), "{why}");
+    assert!(
+        !bed.home.path().join("teams/alpha").exists(),
+        "nothing was copied"
+    );
+}
+
 /// Adds `brief.md` to the bed's archive and to its `SHA256SUMS`.
 fn with_brief(bed: &mut Bed) {
     std::fs::write(bed.archive.join("brief.md"), "the brief\n").unwrap();
