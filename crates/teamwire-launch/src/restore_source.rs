@@ -7,7 +7,7 @@
 use std::path::{Path, PathBuf};
 
 use teamwire_core::{Role, TeamName, TeamState};
-use teamwire_store::{ARCHIVE_DB_FILES, Store, archive_tree, database_path, newest_archive};
+use teamwire_store::{ARCHIVE_DB_FILES, Store, archive_name_ok, archive_tree, database_path};
 
 /// The refusal for a closed team, when `team` was closed: a full close left
 /// an archive under `home`, or a `--keep-state` close left the state folder
@@ -32,7 +32,7 @@ pub fn closed_refusal(home: &Path, team: &TeamName, role: Option<&Role>) -> Opti
     } else {
         None
     };
-    let archive = newest_archive(home, team, &mut Vec::new()).map(|a| archive_dir(&a.path));
+    let archive = newest_archive_by_name(home, team);
     if kept.is_none() && archive.is_none() {
         return None;
     }
@@ -45,10 +45,33 @@ pub fn closed_refusal(home: &Path, team: &TeamName, role: Option<&Role>) -> Opti
     ))
 }
 
-/// The folder of an archived `team.db`.
-pub(crate) fn archive_dir(db: &Path) -> PathBuf {
-    db.parent()
-        .map_or_else(|| db.to_path_buf(), Path::to_path_buf)
+/// The newest archive folder of `team` under `home`, by its name. Close
+/// names each `<team>-<day>`, `<team>-<day>-HHMMSS` or
+/// `<team>-<day>-HHMMSS-<n>` (`archive_name_ok`). The day, then the time
+/// (a bare day first), then the number order them. A damaged archive is
+/// still the newest: restore's check then names its damaged file, and
+/// never falls back to an older run's archive.
+pub(crate) fn newest_archive_by_name(home: &Path, team: &TeamName) -> Option<PathBuf> {
+    let root = home.join("archive");
+    std::fs::read_dir(&root)
+        .ok()?
+        .flatten()
+        .filter_map(|entry| {
+            let name = entry.file_name().to_str()?.to_owned();
+            archive_name_ok(team, &name).then_some(name)
+        })
+        .max_by_key(|name| archive_order(team, name))
+        .map(|name| root.join(name))
+}
+
+/// The order of one team's archive names: the day, the time (none sorts
+/// first), then the number.
+fn archive_order(team: &TeamName, name: &str) -> (String, String, u64) {
+    let stamp = name.get(team.as_str().len() + 1..).unwrap_or_default();
+    let day = stamp.get(..10).unwrap_or_default().to_owned();
+    let time = stamp.get(11..17).unwrap_or_default().to_owned();
+    let n = stamp.get(18..).and_then(|n| n.parse().ok()).unwrap_or(0);
+    (day, time, n)
 }
 
 /// Says the team was closed, where its state is, and the command that brings

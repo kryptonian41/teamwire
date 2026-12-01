@@ -23,14 +23,14 @@ use teamwire_core::{
 };
 use teamwire_store::{
     ARCHIVE_SUMS, NO_DATABASE_HINT, Store, TeamRow, archive_name_ok, check_archive, database_path,
-    newest_archive, restore_lock_path, sha256_hex,
+    restore_lock_path, sha256_hex,
 };
 use thiserror::Error;
 
 use crate::restore_copy::{copy_back, remove_leftovers};
 use crate::restore_facts::{facts_env, facts_plan, reactivate_facts};
 use crate::restore_marker::{self, Marker};
-use crate::restore_source::{archive_dir, refuse_odd_files};
+use crate::restore_source::{newest_archive_by_name, refuse_odd_files};
 
 /// What a restore runs with. There is no team store yet, so no `Ctx`.
 pub struct RestoreEnv<'a> {
@@ -145,7 +145,14 @@ pub fn restore(
             source.dir().display()
         ))
     })?;
-    let found = read_source(&source)?;
+    // An archive is checked before its database is first read: a damaged
+    // `team.db` is then named as damaged.
+    let sums = match &source {
+        Source::Archive(dir) => Some(check_whole_archive(dir)?),
+        Source::Copied(_, note) => Some(note.sums_sha256.clone()),
+        Source::Kept(_) => None,
+    };
+    let found = read_source(&source, team)?;
     // A role the team never had is refused before anything changes: once
     // the store write opened the team, `--restore` cannot run again.
     if let Some(role) = &opts.role
@@ -163,26 +170,11 @@ pub fn restore(
     report.lines.push(source_line(&source, &found));
     if let Source::Archive(dir) = &source {
         report.archive = Some(dir.clone());
+        report.lines.push(
+            "archive check: every file matches SHA256SUMS, nothing else is there, and team.db passes integrity_check"
+                .to_owned(),
+        );
     }
-    let sums = match &source {
-        Source::Archive(dir) => {
-            check_archive(dir).map_err(|why| {
-                RestoreError::Refused(format!(
-                    "the archive {} failed its check: {why}",
-                    dir.display()
-                ))
-            })?;
-            report.lines.push(
-                "archive check: every file matches SHA256SUMS, nothing else is there, and team.db passes integrity_check"
-                    .to_owned(),
-            );
-            let bytes = std::fs::read(dir.join(ARCHIVE_SUMS))
-                .map_err(|e| RestoreError::Refused(format!("cannot read {ARCHIVE_SUMS}: {e}")))?;
-            Some(sha256_hex(&bytes))
-        }
-        Source::Copied(_, note) => Some(note.sums_sha256.clone()),
-        Source::Kept(_) => None,
-    };
     report
         .lines
         .push(format!("new lead: session {} (this session)", caller.id));
@@ -350,24 +342,17 @@ fn pick_source(home: &Path, team: &TeamName, opts: &RestoreOpts) -> Result<Sourc
             )));
         }
         let dir = archives.join(name);
-        let named = Store::open_read_only_at(&dir.join("team.db"))
-            .ok()
-            .and_then(|s| team_row(&Ok(s)).ok());
-        return match named {
-            Some(row) if row.name == *team => Ok(Source::Archive(dir)),
-            Some(row) => Err(RestoreError::Refused(format!(
-                "the archive {} holds team {}, not {team}",
-                dir.display(),
-                row.name
-            ))),
-            None => Err(RestoreError::Refused(format!(
-                "{} is not an archive of a team",
-                dir.display()
-            ))),
-        };
+        if dir.symlink_metadata().is_err() {
+            return Err(RestoreError::Refused(format!(
+                "there is no archive {name} under {}",
+                archives.display()
+            )));
+        }
+        // The check names what is wrong with it, a damaged `team.db` too.
+        return Ok(Source::Archive(dir));
     }
-    newest_archive(home, team, &mut Vec::new())
-        .map(|a| Source::Archive(archive_dir(&a.path)))
+    newest_archive_by_name(home, team)
+        .map(Source::Archive)
         .ok_or_else(|| {
             RestoreError::Refused(format!(
                 "no database for team {team} at {}, and no archive of it under {}. {NO_DATABASE_HINT}",
@@ -391,14 +376,35 @@ fn team_row(store: &Result<Store, teamwire_store::StoreError>) -> Result<TeamRow
         .ok_or_else(|| RestoreError::Refused("the database has no team row".to_owned()))
 }
 
+/// The archive's whole check (`check_archive`), and the hash of its
+/// `SHA256SUMS`, which `team.restored` records.
+fn check_whole_archive(dir: &Path) -> Result<String, RestoreError> {
+    check_archive(dir).map_err(|why| {
+        RestoreError::Refused(format!(
+            "the archive {} failed its check: {why}",
+            dir.display()
+        ))
+    })?;
+    let bytes = std::fs::read(dir.join(ARCHIVE_SUMS))
+        .map_err(|e| RestoreError::Refused(format!("cannot read {ARCHIVE_SUMS}: {e}")))?;
+    Ok(sha256_hex(&bytes))
+}
+
 /// The source's team row, close times and roles, read only.
 #[expect(
     clippy::redundant_closure_for_method_calls,
     reason = "`ReadTx::members` as a path does not infer the transaction's lifetime for `Store::read`"
 )]
-fn read_source(source: &Source) -> Result<Found, RestoreError> {
+fn read_source(source: &Source, team: &TeamName) -> Result<Found, RestoreError> {
     let store = Store::open_read_only_at(&source.dir().join("team.db"));
     let row = team_row(&store)?;
+    if row.name != *team {
+        return Err(RestoreError::Refused(format!(
+            "{} holds team {}, not {team}",
+            source.dir().display(),
+            row.name
+        )));
+    }
     if row.state != TeamState::Closed {
         return Err(RestoreError::Refused(format!(
             "the archive {} records team {} as {}, not closed",

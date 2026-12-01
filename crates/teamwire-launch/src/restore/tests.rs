@@ -219,3 +219,48 @@ fn an_archived_team_db_that_is_a_symbolic_link_is_refused() {
     assert!(why.contains("team.db is not a regular file"), "{why}");
     assert!(!bed.home.path().join("teams/alpha").exists());
 }
+
+/// The newest archive by name is restore's source even when it is damaged:
+/// its check names `team.db`, and an older run's archive is never used.
+#[test]
+fn a_damaged_newest_archive_is_refused_naming_team_db() {
+    let bed = bed();
+    let older = bed.home.path().join("archive/alpha-2026-11-30");
+    std::fs::create_dir_all(&older).unwrap();
+    for file in ["team.db", ARCHIVE_SUMS] {
+        std::fs::copy(bed.archive.join(file), older.join(file)).unwrap();
+    }
+    let db = bed.archive.join("team.db");
+    let mut bytes = std::fs::read(&db).unwrap();
+    bytes.truncate(100);
+    std::fs::write(&db, bytes).unwrap();
+    for named in [None, Some("alpha-2026-12-01")] {
+        let why = refused(bed.restore(named));
+        assert!(
+            why.contains(&bed.archive.display().to_string()) && why.contains("team.db"),
+            "{named:?}: {why}"
+        );
+    }
+    assert!(!bed.home.path().join("teams/alpha").exists());
+}
+
+/// Archive names order by day, then time (a bare day first), then number.
+#[test]
+fn the_newest_archive_is_the_newest_by_name() {
+    let bed = bed();
+    let root = bed.home.path().join("archive");
+    for name in [
+        "alpha-2026-12-02",
+        "alpha-2026-12-02-093000",
+        "alpha-2026-12-02-093000-2",
+        "alpha-2026-12-02-093000-10",
+        "beta-2026-12-03",
+        "alpha-notes",
+    ] {
+        std::fs::create_dir_all(root.join(name)).unwrap();
+    }
+    assert_eq!(
+        crate::restore_source::newest_archive_by_name(bed.home.path(), &alpha()),
+        Some(root.join("alpha-2026-12-02-093000-10"))
+    );
+}
