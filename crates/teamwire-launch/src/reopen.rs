@@ -285,8 +285,10 @@ fn reopen_member<'r>(
     };
     // Before anything is added back: a resume of a session whose saved file
     // is gone fails later, or starts an empty session under the old id.
+    // A restore's dry run plans every member, so it names each session.
+    let planned = adds_back || opts.restored && opts.dry_run;
     match harness.session_saved(session) {
-        Some(true) if adds_back => said.notes.push(format!("session {session} is saved")),
+        Some(true) if planned => said.notes.push(format!("session {session} is saved")),
         Some(true) => {}
         Some(false) => {
             return ReopenOutcome::refused(format!(

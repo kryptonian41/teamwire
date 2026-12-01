@@ -93,6 +93,9 @@ pub(crate) fn readd(
     };
     let checked = branch_rules(ctx, member, &rec, opts, said)?;
     if opts.dry_run {
+        // The setup is read on a dry run too, so its missing-setup warning
+        // comes while `--setup` can still be given.
+        setup_for(ctx, &member.role, opts, &mut said.warnings).map_err(ReopenOutcome::failed)?;
         said.notes.push(format!(
             "would add the worktree back at {} on branch {branch}",
             rec.path.display()
@@ -376,22 +379,7 @@ fn add_back(
         Ok(added) => excluded.extend(added),
         Err(why) => warnings.push(format!("{role}: {why}")),
     }
-    let recorded = ctx
-        .store
-        .read(|tx| tx.recorded_setup(role))
-        .map_err(|e| undo(ctx, &excluded, format!("the store could not be read: {e}")))?;
-    let setup = match (recorded, &opts.setup) {
-        (Some(cmd), _) => cmd,
-        (None, Some(cmd)) => cmd.clone(),
-        (None, None) => {
-            warnings.push(format!(
-                "{role}: the store records no setup command for this member (an older build \
-                 launched it), so its worktree has no dependencies installed; pass --setup CMD \
-                 to run one"
-            ));
-            String::new()
-        }
-    };
+    let setup = setup_for(ctx, role, opts, warnings).map_err(|why| undo(ctx, &excluded, why))?;
     if !setup.trim().is_empty() {
         let log = dirs.setup_log(role);
         if let Err(why) = run_setup_script(ctx, &team.name, role, rec.path, &setup, &log) {
@@ -437,6 +425,33 @@ fn add_back(
         rec.branch
     ));
     Ok(())
+}
+
+/// The setup command for a re-added worktree: the recorded one, else
+/// `--setup`, else none, with a warning that the checkout has no
+/// dependencies installed.
+fn setup_for(
+    ctx: &Ctx<'_>,
+    role: &Role,
+    opts: &ReopenOpts,
+    warnings: &mut Vec<String>,
+) -> Result<String, String> {
+    let recorded = ctx
+        .store
+        .read(|tx| tx.recorded_setup(role))
+        .map_err(|e| format!("the store could not be read: {e}"))?;
+    Ok(match (recorded, &opts.setup) {
+        (Some(cmd), _) => cmd,
+        (None, Some(cmd)) => cmd.clone(),
+        (None, None) => {
+            warnings.push(format!(
+                "{role}: the store records no setup command for this member (an older build \
+                 launched it), so its worktree has no dependencies installed; pass --setup CMD \
+                 to run one"
+            ));
+            String::new()
+        }
+    })
 }
 
 fn is_ancestor(ctx: &Ctx<'_>, repo: &Path, old: &str, new: &str) -> bool {

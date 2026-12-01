@@ -617,6 +617,15 @@ fn a_restore_dry_run_of_a_kept_folder_plans_the_members_and_writes_nothing() {
             run.both()
         );
     }
+    // A pane member has no worktree to add back, and the plan still names
+    // its session's state.
+    assert!(
+        run.out
+            .lines()
+            .any(|l| l.starts_with("scout: session ") && l.ends_with(" is saved")),
+        "{}",
+        run.both()
+    );
     assert_eq!(tree(rig.home.path()), before, "the dry run wrote");
     let team = rig.store().read(|tx| tx.team()).unwrap().unwrap();
     assert_eq!(team.state, TeamState::Closed);

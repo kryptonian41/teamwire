@@ -708,3 +708,28 @@ fn a_repository_that_no_longer_ignores_worktrees_is_refused_with_launchs_reason(
     assert!(why.contains(".worktrees is not ignored"), "{why}");
     assert!(!worktree.exists());
 }
+
+/// A dry run warns of a missing setup too, while `--setup` can still be
+/// given: after the real run the folder exists, and no later reopen adds it
+/// back to run a setup.
+#[test]
+fn a_dry_run_warns_that_no_setup_is_recorded() {
+    let rig = Rig::new();
+    let (mut store, cwd) = older_member(&rig);
+    let dry = ReopenOpts {
+        role: Some(Role::parse("old").unwrap()),
+        dry_run: true,
+        ..ReopenOpts::default()
+    };
+    let report = run(&rig, &mut store, &dry);
+    assert_eq!(report.members[0].1, ReopenOutcome::Reopened, "{report:?}");
+    assert!(
+        report
+            .warnings
+            .iter()
+            .any(|w| w.contains("so its worktree has no dependencies installed; pass --setup CMD")),
+        "{:?}",
+        report.warnings
+    );
+    assert!(!cwd.exists(), "a dry run adds nothing");
+}
