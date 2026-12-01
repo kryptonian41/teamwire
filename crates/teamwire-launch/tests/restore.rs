@@ -1,0 +1,249 @@
+//! `restore` (ADR 0065) against the fake harness: the caller rule, the
+//! choice of source, and the store write that opens a closed team. The
+//! archive and its copy are tested through the real binary, in
+//! `crates/teamwire-cli/tests/reopen_restore.rs`.
+
+#![expect(
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::redundant_closure_for_method_calls,
+    reason = "helper functions in an integration-test file unwrap and panic; a failure there fails the test"
+)]
+
+#[cfg(test)]
+#[path = "support/common.rs"]
+#[expect(
+    dead_code,
+    reason = "each test binary uses a different part of the shared helpers"
+)]
+mod common;
+
+use std::sync::Arc;
+
+use common::Rig;
+use serde_json::json;
+use teamwire_core::{
+    Clock, EventType, Harness, HarnessId, HostId, LeadRoute, Pid, Registry, SessionId, SessionKind,
+    TeamName, TeamState, Timestamp,
+};
+use teamwire_fakes::{FakeHarness, FakeHost};
+use teamwire_launch::{RestoreEnv, RestoreError, RestoreOpts, RestoreReport, restore};
+use teamwire_store::{CloseEnd, NewTeam, Store};
+
+fn sid(text: &str) -> SessionId {
+    SessionId::parse(text).unwrap()
+}
+
+fn alpha() -> TeamName {
+    TeamName::parse("alpha").unwrap()
+}
+
+fn at(n: i64) -> Timestamp {
+    Timestamp::from_unix_millis(1_790_000_000_000 + n).unwrap()
+}
+
+/// Team `alpha`, led by `old-lead` on the fake harness, in its state folder.
+/// With `closed`, it was closed with `--keep-state`.
+fn team(rig: &Rig, closed: bool) {
+    let mut store = Store::open(rig.home.path(), &alpha()).unwrap();
+    store
+        .write(|tx| {
+            tx.create_team(
+                at(0),
+                &NewTeam {
+                    name: alpha(),
+                    title: "Alpha".to_owned(),
+                    lead_harness: HarnessId::from_static(FakeHarness::ID),
+                    lead_host: HostId::from_static(FakeHost::ID),
+                    lead_route: LeadRoute::Sink,
+                    lead_session: Some((sid("old-lead"), SessionKind::Interactive)),
+                },
+            )?;
+            if closed {
+                tx.begin_close(at(1), Pid::new(1))?;
+                tx.finish_close(at(2), &CloseEnd::Completed)?;
+            }
+            Ok(())
+        })
+        .unwrap();
+}
+
+fn run_with(
+    rig: &Rig,
+    registry: &Registry,
+    opts: &RestoreOpts,
+) -> Result<RestoreReport, RestoreError> {
+    let nothing = |_: &str| None;
+    let env = RestoreEnv {
+        home: rig.home.path(),
+        registry,
+        platform: &*rig.platform,
+        clock: &rig.clock as &dyn Clock,
+        caller: &nothing,
+    };
+    restore(&env, &alpha(), opts)
+}
+
+fn run(rig: &Rig, opts: &RestoreOpts) -> Result<RestoreReport, RestoreError> {
+    run_with(rig, &rig.registry, opts)
+}
+
+fn refusal(result: Result<RestoreReport, RestoreError>) -> String {
+    match result {
+        Err(RestoreError::Refused(why)) => why,
+        other => panic!("expected a refusal, got {other:?}"),
+    }
+}
+
+fn team_row(rig: &Rig) -> teamwire_store::TeamRow {
+    Store::open_read_only(rig.home.path(), &alpha())
+        .unwrap()
+        .read(|tx| tx.team())
+        .unwrap()
+        .unwrap()
+}
+
+#[test]
+fn a_kept_state_folder_opens_in_place_with_the_caller_as_its_lead() {
+    let rig = Rig::new();
+    team(&rig, true);
+    rig.harness.set_interactive_caller(sid("new-lead"));
+    rig.harness
+        .set_session_cwd(sid("new-lead"), rig.work.path());
+    let report = run(&rig, &RestoreOpts::default()).unwrap();
+    let state = rig.home.path().join("teams/alpha");
+    assert!(
+        report.lines.iter().any(|l| l.starts_with(&format!(
+            "source: the kept state folder {} (team ",
+            state.display()
+        ))),
+        "{report:?}"
+    );
+    assert!(report.lines.iter().any(|l| l == "team alpha is open"));
+    let row = team_row(&rig);
+    assert_eq!(row.state, TeamState::Open);
+    assert_eq!(row.lead_session, Some(sid("new-lead")));
+    let store = Store::open_read_only(rig.home.path(), &alpha()).unwrap();
+    let restored = store
+        .read(|tx| tx.latest_event(None, EventType::TeamRestored))
+        .unwrap()
+        .unwrap();
+    assert_eq!(restored.data, json!({ "source": "kept_state" }));
+    let adopted = store
+        .read(|tx| tx.latest_event(None, EventType::TeamLeadAdopted))
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        adopted.data.get("lead_cwd").and_then(|v| v.as_str()),
+        Some(rig.work.path().to_string_lossy().as_ref())
+    );
+    // Running it again on the now open team refuses and names plain reopen.
+    let again = refusal(run(&rig, &RestoreOpts::default()));
+    assert!(again.contains("teamwire reopen alpha --role R"), "{again}");
+}
+
+#[test]
+fn a_caller_on_another_harness_is_refused_and_nothing_changes() {
+    let rig = Rig::new();
+    team(&rig, true);
+    // The team's lead harness cannot name this session; pi can.
+    rig.harness.set_caller(None);
+    let pi = Arc::new(FakeHarness::with_id(HarnessId::from_static("pi")));
+    pi.set_interactive_caller(sid("pi-session"));
+    let mut registry = Registry::new();
+    registry
+        .add_harness(Arc::clone(&rig.harness) as Arc<dyn Harness>)
+        .unwrap();
+    registry.add_harness(pi as Arc<dyn Harness>).unwrap();
+    let why = refusal(run_with(&rig, &registry, &RestoreOpts::default()));
+    assert!(
+        why.contains("this is a pi session, and team alpha was led from fake"),
+        "{why}"
+    );
+    assert!(
+        why.contains("a lead on another harness cannot restore it"),
+        "{why}"
+    );
+    assert_eq!(team_row(&rig).state, TeamState::Closed);
+    assert_eq!(team_row(&rig).lead_session, Some(sid("old-lead")));
+}
+
+#[test]
+fn a_caller_that_is_not_an_interactive_session_is_refused() {
+    let rig = Rig::new();
+    team(&rig, true);
+    rig.harness.set_background_caller(sid("bg"));
+    let why = refusal(run(&rig, &RestoreOpts::default()));
+    assert!(why.contains("not an interactive one"), "{why}");
+    rig.harness.set_caller(None);
+    let why = refusal(run(&rig, &RestoreOpts::default()));
+    assert!(
+        why.contains("does not run in an interactive fake session"),
+        "{why}"
+    );
+    assert_eq!(team_row(&rig).state, TeamState::Closed);
+}
+
+#[test]
+fn a_name_taken_by_an_open_team_is_refused_with_the_plain_reopen_command() {
+    let rig = Rig::new();
+    team(&rig, false);
+    let opts = RestoreOpts {
+        role: Some(teamwire_core::Role::parse("api").unwrap()),
+        ..RestoreOpts::default()
+    };
+    let why = refusal(run(&rig, &opts));
+    assert!(
+        why.contains("is open; --restore brings back only a closed team"),
+        "{why}"
+    );
+    assert!(
+        why.contains("run: teamwire reopen alpha --role api [--accept-moved] [--setup CMD]"),
+        "{why}"
+    );
+    assert_eq!(team_row(&rig).lead_session, Some(sid("old-lead")));
+}
+
+#[test]
+fn an_archive_name_must_be_a_plain_folder_name_and_not_beside_a_kept_folder() {
+    let rig = Rig::new();
+    for name in ["../alpha-2026-12-01", "x/alpha", "..", "."] {
+        let opts = RestoreOpts {
+            archive: Some(name.to_owned()),
+            ..RestoreOpts::default()
+        };
+        let why = refusal(run(&rig, &opts));
+        assert!(why.contains("not a path"), "{name}: {why}");
+    }
+    team(&rig, true);
+    let opts = RestoreOpts {
+        archive: Some("alpha-2026-12-01".to_owned()),
+        ..RestoreOpts::default()
+    };
+    let why = refusal(run(&rig, &opts));
+    assert!(why.contains("its state is kept in"), "{why}");
+    assert!(why.contains("--archive alpha-2026-12-01"), "{why}");
+    assert_eq!(team_row(&rig).state, TeamState::Closed);
+}
+
+#[test]
+fn a_dry_run_says_the_plan_and_writes_nothing() {
+    let rig = Rig::new();
+    team(&rig, true);
+    let db = rig.home.path().join("teams/alpha/team.db");
+    let before = std::fs::read(&db).unwrap();
+    let opts = RestoreOpts {
+        dry_run: true,
+        ..RestoreOpts::default()
+    };
+    let report = run(&rig, &opts).unwrap();
+    for start in ["caller: ", "source: ", "new lead: ", "facts: "] {
+        assert!(
+            report.lines.iter().any(|l| l.starts_with(start)),
+            "{start}: {report:?}"
+        );
+    }
+    assert_eq!(std::fs::read(&db).unwrap(), before);
+    assert_eq!(team_row(&rig).state, TeamState::Closed);
+    assert!(!rig.home.path().join("restoring").exists());
+}

@@ -327,3 +327,88 @@ fn reopen_of_a_team_closed_with_keep_state_names_the_kept_folder_and_restore() {
     }
     assert_eq!(std::fs::read(&db).unwrap(), before, "the refusal wrote");
 }
+
+/// Each file of the archive, relative to it, that close copied from the
+/// team folder (not `team.db` or `SHA256SUMS`).
+fn archived_file(archive: &Path) -> PathBuf {
+    let sums = std::fs::read_to_string(archive.join("SHA256SUMS")).unwrap();
+    let rel = sums
+        .lines()
+        .filter_map(|l| l.split_once("  ").map(|(_, p)| p.to_owned()))
+        .find(|p| p != "team.db")
+        .unwrap();
+    archive.join(rel)
+}
+
+#[test]
+fn a_changed_archive_is_refused_and_names_the_file() {
+    let rig = Rig::new();
+    rig.launch_pane();
+    let close = rig.teamwire(&["close", "alpha"], OLD_LEAD, None);
+    assert_eq!(close.code, 0, "close: {}", close.both());
+    let archive = rig.archive();
+    let file = archived_file(&archive);
+    let mut text = std::fs::read(&file).unwrap();
+    text.extend_from_slice(b"changed\n");
+    std::fs::write(&file, text).unwrap();
+    let run = rig.teamwire(&["reopen", "alpha", "--restore"], NEW_LEAD, None);
+    assert_eq!(run.code, 1, "{}", run.both());
+    let rel = file.strip_prefix(&archive).unwrap().display().to_string();
+    assert!(
+        run.err
+            .contains(&format!("archived file {rel} does not match SHA256SUMS")),
+        "{}",
+        run.err
+    );
+    assert!(!rig.home.path().join("teams/alpha").exists());
+    assert!(!rig.home.path().join("restoring").exists());
+}
+
+#[test]
+fn a_leftover_staging_copy_is_never_listed_and_the_next_restore_removes_it() {
+    let rig = Rig::new();
+    rig.launch_pane();
+    let close = rig.teamwire(&["close", "alpha"], OLD_LEAD, None);
+    assert_eq!(close.code, 0, "close: {}", close.both());
+    let archive = rig.archive();
+    let listings = |rig: &Rig| {
+        [
+            rig.teamwire(&["metrics", "--json"], NEW_LEAD, None).out,
+            rig.teamwire(&["decisions", "--grep", "a", "--json"], NEW_LEAD, None)
+                .out,
+            rig.teamwire(&["status"], NEW_LEAD, None).out,
+        ]
+    };
+    let before = listings(&rig);
+    // A restore killed after it began its copy leaves this behind.
+    let leftover = rig.home.path().join("restoring/alpha-99");
+    std::fs::create_dir_all(&leftover).unwrap();
+    std::fs::copy(archive.join("team.db"), leftover.join("team.db")).unwrap();
+    assert_eq!(listings(&rig), before, "a staging copy was listed");
+
+    let run = rig.teamwire(&["reopen", "alpha", "--restore"], NEW_LEAD, None);
+    assert_eq!(run.code, 0, "restore: {}", run.both());
+    assert!(
+        run.err.contains(&format!(
+            "warning: removed {}, a copy an earlier restore left",
+            leftover.display()
+        )),
+        "{}",
+        run.err
+    );
+    assert!(!leftover.exists());
+    assert!(
+        run.out.lines().any(|l| l == "scout reopened"),
+        "{}",
+        run.both()
+    );
+    let team = rig.store().read(|tx| tx.team()).unwrap().unwrap();
+    assert_eq!(team.state, TeamState::Open);
+    // The archive was only read.
+    let sums = std::process::Command::new("shasum")
+        .args(["-a", "256", "-c", "SHA256SUMS"])
+        .current_dir(&archive)
+        .output()
+        .unwrap();
+    assert!(sums.status.success());
+}

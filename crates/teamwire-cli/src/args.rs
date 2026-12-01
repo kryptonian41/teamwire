@@ -196,6 +196,15 @@ pub(crate) struct ReopenArgs {
     /// Print what would be reopened; open and write nothing.
     #[arg(long)]
     pub(crate) dry_run: bool,
+    /// Bring back a team that `teamwire close` closed: from its kept state
+    /// folder, else from its newest archive. The calling session becomes the
+    /// team's lead.
+    #[arg(long)]
+    pub(crate) restore: bool,
+    /// With --restore: the archive to restore, a folder name under
+    /// `$TEAMWIRE_HOME/archive/`.
+    #[arg(long, value_name = "DIR", requires = "restore")]
+    pub(crate) archive: Option<String>,
 }
 
 #[derive(Args)]

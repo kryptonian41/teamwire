@@ -6,13 +6,15 @@ use std::process::ExitCode;
 
 use teamwire_core::{Role, TeamName};
 use teamwire_launch::{
-    ReopenError, ReopenOpts, ReopenOutcome, ReopenReport, closed_refusal, reopen,
+    ReopenError, ReopenOpts, ReopenOutcome, ReopenReport, RestoreEnv, RestoreError, RestoreOpts,
+    RestoreReport, closed_refusal, reopen, restore,
 };
 use teamwire_store::Ctx;
 use teamwire_watch::UndeliveredResult;
 
 use crate::cmd::shared::{
-    PARTIAL, REFUSED, STORE, fail, refuse_member, say, state_home, warn, with_ctx, with_read_ctx,
+    PARTIAL, REFUSED, STORE, fail, home_or_refuse, refuse_member, say, state_home, warn, with_ctx,
+    with_read_ctx,
 };
 use crate::cmd::status::results_block;
 use crate::wiring::Wiring;
@@ -23,6 +25,8 @@ pub(crate) fn run(args: &ReopenArgs, global: &Global, wiring: &Wiring) -> ExitCo
         team,
         role,
         dry_run,
+        restore: restoring,
+        archive,
     } = args;
     let team = match TeamName::parse(team) {
         Ok(team) => team,
@@ -35,19 +39,32 @@ pub(crate) fn run(args: &ReopenArgs, global: &Global, wiring: &Wiring) -> ExitCo
     if let Some(code) = refuse_member("reopen") {
         return code;
     }
-    // A closed team is named as closed, with its archive and the command
-    // that brings it back, before the store is opened: after a full close
-    // there is no store to open.
-    if let Some(text) =
-        state_home(global).and_then(|home| closed_refusal(&home, &team, role.as_ref()))
-    {
-        return fail("reopen", &text, REFUSED);
-    }
-    let opts = ReopenOpts {
+    let mut opts = ReopenOpts {
         role,
         dry_run: *dry_run,
         user_home: std::env::var_os("HOME").map(PathBuf::from),
+        restored: false,
     };
+    if *restoring {
+        let restored = match restore_state(global, wiring, &team, archive.clone(), &opts) {
+            Ok(report) => report,
+            Err(code) => return code,
+        };
+        if opts.dry_run {
+            say("dry run: nothing was copied, opened or written\n");
+            return ExitCode::SUCCESS;
+        }
+        print_restored(&restored);
+        opts.restored = true;
+    } else if let Some(text) =
+        // A closed team is named as closed, with its archive and the command
+        // that brings it back, before the store is opened: after a full
+        // close there is no store to open.
+        state_home(global)
+            .and_then(|home| closed_refusal(&home, &team, opts.role.as_ref()))
+    {
+        return fail("reopen", &text, REFUSED);
+    }
     let work = |ctx: &mut Ctx<'_>| {
         let result = reopen(ctx, &opts);
         let unreceived = teamwire_watch::status_with(ctx, None).undelivered_results;
@@ -78,6 +95,54 @@ pub(crate) fn run(args: &ReopenArgs, global: &Global, wiring: &Wiring) -> ExitCo
                 ExitCode::SUCCESS
             }
         }
+    }
+}
+
+/// `--restore` up to the member step: the source, the caller, the archive's
+/// check, the copy and the store write that opens the team.
+fn restore_state(
+    global: &Global,
+    wiring: &Wiring,
+    team: &TeamName,
+    archive: Option<String>,
+    opts: &ReopenOpts,
+) -> Result<RestoreReport, ExitCode> {
+    let home = home_or_refuse("reopen", global)?;
+    let lookup = |name: &str| std::env::var(name).ok();
+    let env = RestoreEnv {
+        home: &home,
+        registry: &wiring.registry,
+        platform: wiring.platform.as_ref(),
+        clock: &wiring.clock,
+        caller: &lookup,
+    };
+    let ropts = RestoreOpts {
+        archive,
+        role: opts.role.clone(),
+        dry_run: opts.dry_run,
+    };
+    match restore(&env, team, &ropts) {
+        Ok(report) => {
+            if opts.dry_run {
+                print_restored(&report);
+            }
+            Ok(report)
+        }
+        Err(RestoreError::Refused(why)) => Err(fail("reopen", &why, REFUSED)),
+        Err(RestoreError::Failed(why)) => Err(fail("reopen", &why, STORE)),
+    }
+}
+
+fn print_restored(report: &RestoreReport) {
+    let mut out = String::new();
+    for line in &report.lines {
+        out.push_str("restore: ");
+        out.push_str(line);
+        out.push('\n');
+    }
+    say(&out);
+    for w in &report.warnings {
+        warn(&format!("warning: {w}"));
     }
 }
 

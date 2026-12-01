@@ -39,6 +39,10 @@ pub struct ReopenOpts {
     /// The user's home directory. The lead is never reopened there, because
     /// reopen would answer Claude's folder-trust dialog for it (LCH-15).
     pub user_home: Option<PathBuf>,
+    /// `--restore` just opened the team with the caller as its lead: the
+    /// old lead is not reopened, and the sleep hold starts even when no
+    /// member opens (ADR 0065).
+    pub restored: bool,
 }
 
 /// How one session's reopen ended. On a dry run `Reopened` means "would be".
@@ -139,7 +143,7 @@ pub fn reopen(ctx: &mut Ctx<'_>, opts: &ReopenOpts) -> Result<ReopenReport, Reop
     };
     // `None` is the lead. Each entry passed every check and waits for its tab.
     let mut ready: Vec<(Option<Role>, Ready<'_>)> = Vec::new();
-    if opts.role.is_none() {
+    if opts.role.is_none() && !opts.restored {
         let mut lead = None;
         report.lead = Some(reopen_lead(ctx, &team, opts, &mut lead));
         ready.extend(lead.map(|r| (None, r)));
@@ -197,7 +201,7 @@ pub fn reopen(ctx: &mut Ctx<'_>, opts: &ReopenOpts) -> Result<ReopenReport, Reop
             .members
             .iter()
             .any(|(_, o)| *o == ReopenOutcome::Reopened);
-    if opened && !opts.dry_run {
+    if (opened || opts.restored) && !opts.dry_run {
         let lead = (&team.lead_harness, team.lead_session.as_ref());
         hold::ensure_hold(ctx, &team.name, lead, &mut report.warnings);
     }
