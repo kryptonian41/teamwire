@@ -28,6 +28,7 @@ mod older;
 mod places;
 mod received;
 mod reopen;
+mod restore;
 mod standing;
 mod store;
 mod team;

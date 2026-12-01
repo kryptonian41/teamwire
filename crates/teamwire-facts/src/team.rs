@@ -1,6 +1,6 @@
-//! What launch and close ask of the sheet: a member's pointer counts, the
-//! team's entries for the archive, retiring the team's working memory, and
-//! the team's undecided proposals.
+//! What launch, close and restore ask of the sheet: a member's pointer
+//! counts, the team's entries for the archive, retiring the team's working
+//! memory and making it active again, and the team's undecided proposals.
 
 use std::path::Path;
 
@@ -102,7 +102,7 @@ pub fn retire_team_entries(
         let entries = tx.reader().entries()?.items;
         let mut retired = 0;
         for entry in entries.iter().filter(|e| retires_at_close(e, team)) {
-            tx.retire(at, &entry.ulid, "team closed", None, &Actor::User)?;
+            tx.retire(at, &entry.ulid, CLOSE_REASON, None, &Actor::User)?;
             retired += 1;
         }
         Ok(retired)
@@ -126,6 +126,65 @@ fn retires_at_close(entry: &Entry, team: &Ulid) -> bool {
     entry.scope == Scope::Team
         && entry.state == State::Active
         && entry.team_ulid.as_ref() == Some(team)
+}
+
+/// The reason close retires the team's working memory with.
+const CLOSE_REASON: &str = "team closed";
+
+/// Makes active again, in one write, the `team` entries of this team that
+/// its close retired, when `reopen --restore` brings the team back (ADR
+/// 0065), and returns how many. `closed_since` is when that close began.
+/// It opens an existing store only; running it twice changes nothing.
+pub fn reactivate_team_entries(
+    env: &FactsEnv<'_>,
+    team: &Ulid,
+    closed_since: Timestamp,
+    at: Timestamp,
+) -> Result<usize, StoreError> {
+    let Some(mut store) = FactStore::open_existing(env.home)? else {
+        return Ok(0);
+    };
+    store.write(|tx| {
+        let entries = tx.reader().entries()?.items;
+        let mut made_active = 0;
+        for entry in entries
+            .iter()
+            .filter(|e| retired_at_close(e, team, closed_since))
+        {
+            tx.reactivate(at, &entry.ulid, CLOSE_REASON, "team restored", &Actor::User)?;
+            made_active += 1;
+        }
+        Ok(made_active)
+    })
+}
+
+/// The display ids `reactivate_team_entries` would make active now,
+/// read-only, so restore's dry run can name them.
+pub fn team_entries_to_reactivate(
+    env: &FactsEnv<'_>,
+    team: &Ulid,
+    closed_since: Timestamp,
+) -> Result<Vec<String>, StoreError> {
+    let sheet = Sheet::read(env)?;
+    Ok(sheet
+        .entries
+        .iter()
+        .filter(|e| retired_at_close(e, team, closed_since))
+        .map(|e| e.display_id.clone())
+        .collect())
+}
+
+/// A `team` entry of this team that close retired: retired with close's
+/// reason, at or after the close began. Once a team is closing, its lead
+/// and members can write no entry of it, so an entry retired earlier with
+/// the same words was retired by hand, and stays retired.
+fn retired_at_close(entry: &Entry, team: &Ulid, closed_since: Timestamp) -> bool {
+    entry.scope == Scope::Team
+        && entry.state == State::Retired
+        && entry.team_ulid.as_ref() == Some(team)
+        && entry.retired_reason.as_deref() == Some(CLOSE_REASON)
+        && entry.replaced_by.is_none()
+        && entry.updated_at >= closed_since
 }
 
 /// The display ids of this team's entries still `proposed`.
