@@ -14,6 +14,7 @@
 //! a read-write open; a damaged row is reported in a `Listing`, never read as
 //! success.
 
+mod archive;
 mod completion;
 mod ctx;
 mod delivery;
@@ -36,6 +37,11 @@ mod tx;
 mod verify;
 mod watch;
 
+pub use archive::{
+    ARCHIVE_DB_FILES, ARCHIVE_DB_NEW, ARCHIVE_OWN_FILES, ARCHIVE_SUMS, ARCHIVE_SUMS_NEXT,
+    ArchiveSums, ArchiveTree, archive_tree, check_archive, check_archive_db, check_archive_files,
+    read_archive_sums, sha256_hex, slash_path,
+};
 pub use completion::{CompletionRecord, NewCompletion, ResultOutcome};
 pub use ctx::{Ctx, Party};
 pub use delivery::{DeliveryRecord, DeliveryUpdate};

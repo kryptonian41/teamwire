@@ -2,13 +2,15 @@
 //! other file of the team directory, and `SHA256SUMS`. It is checked by
 //! content before anything is deleted, and a path is never overwritten (CLS-2).
 
-use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
-use sha2::{Digest, Sha256};
 use teamwire_core::{TeamState, Timestamp};
-use teamwire_store::{Ctx, Store};
+use teamwire_store::{
+    ARCHIVE_DB_NEW as DB_NEW, ARCHIVE_SUMS as SUMS, ARCHIVE_SUMS_NEXT as SUMS_NEXT, ArchiveSums,
+    ArchiveTree as Tree, Ctx, Store, archive_tree as walk, check_archive_db, check_archive_files,
+    read_archive_sums, sha256_hex as sha256, slash_path as slash,
+};
 
 use crate::CloseOpts;
 
@@ -47,75 +49,8 @@ fn first_free(parent: &Path, team: &str, now: Timestamp) -> PathBuf {
     parent.join(name)
 }
 
-/// `team.db` and the files `SQLite` keeps beside it. The backup API writes a
-/// whole, current copy of the database, so the live files are never copied.
-const DB_FILES: [&str; 4] = ["team.db", "team.db-wal", "team.db-shm", "team.db-journal"];
-const SUMS: &str = "SHA256SUMS";
-/// The next `SHA256SUMS`, written before `team.db` is replaced and renamed
-/// into place after, so a file that checks out exists at every instant.
-const SUMS_NEXT: &str = "SHA256SUMS.next";
-/// The second backup, while it is being made.
-const DB_NEW: &str = "team.db.new";
-
 /// One file of the archive: its path under the archive and its content hash.
-type Sums = BTreeMap<String, String>;
-
-fn sha256(bytes: &[u8]) -> String {
-    hex::encode(Sha256::digest(bytes))
-}
-
-/// Paths under a directory, relative to it, each list sorted.
-struct Tree {
-    dirs: Vec<PathBuf>,
-    files: Vec<PathBuf>,
-    links: Vec<PathBuf>,
-}
-
-/// What the team directory holds, other than the database: every directory
-/// and every regular file, as paths under the team directory. A symbolic link
-/// is left out and named in the second list, because a copy of its target
-/// could reach outside the team's own files.
-fn walk(team_dir: &Path) -> Result<Tree, String> {
-    let mut dirs = Vec::new();
-    let mut files = Vec::new();
-    let mut links = Vec::new();
-    let mut pending = vec![PathBuf::new()];
-    while let Some(rel) = pending.pop() {
-        let here = team_dir.join(&rel);
-        let entries =
-            std::fs::read_dir(&here).map_err(|e| format!("cannot read {}: {e}", here.display()))?;
-        for entry in entries {
-            let entry = entry.map_err(|e| format!("cannot read {}: {e}", here.display()))?;
-            let child = rel.join(entry.file_name());
-            if rel.as_os_str().is_empty() && DB_FILES.iter().any(|d| entry.file_name() == *d) {
-                continue;
-            }
-            let kind = entry
-                .file_type()
-                .map_err(|e| format!("cannot stat {}: {e}", child.display()))?;
-            if kind.is_symlink() {
-                links.push(child);
-            } else if kind.is_dir() {
-                dirs.push(child.clone());
-                pending.push(child);
-            } else if kind.is_file() {
-                files.push(child);
-            } else {
-                links.push(child);
-            }
-        }
-    }
-    dirs.sort();
-    files.sort();
-    Ok(Tree { dirs, files, links })
-}
-
-fn slash(rel: &Path) -> String {
-    rel.components()
-        .map(|c| c.as_os_str().to_string_lossy())
-        .collect::<Vec<_>>()
-        .join("/")
-}
+type Sums = ArchiveSums;
 
 fn write_sums(ctx: &Ctx<'_>, dest: &Path, sums: &Sums, name: &str) -> Result<(), String> {
     let text = sums.iter().fold(String::new(), |mut text, (path, hash)| {
@@ -129,21 +64,7 @@ fn write_sums(ctx: &Ctx<'_>, dest: &Path, sums: &Sums, name: &str) -> Result<(),
 }
 
 fn read_sums(dest: &Path) -> Result<Sums, String> {
-    read_sums_named(dest, SUMS)
-}
-
-fn read_sums_named(dest: &Path, name: &str) -> Result<Sums, String> {
-    let text = std::fs::read_to_string(dest.join(name))
-        .map_err(|e| format!("cannot read {name} in {}: {e}", dest.display()))?;
-    let mut sums = Sums::new();
-    for line in text.lines().filter(|l| !l.is_empty()) {
-        let (hash, path) = line
-            .split_once("  ")
-            .filter(|(hash, _)| hash.len() == 64)
-            .ok_or_else(|| format!("{name} has a line that is not `<sha256>  <path>`: {line}"))?;
-        sums.insert(path.to_owned(), hash.to_owned());
-    }
-    Ok(sums)
+    read_archive_sums(dest, SUMS)
 }
 
 /// Where an archive is built before it gets its final name. A team name has
@@ -282,45 +203,11 @@ pub(crate) fn verify(
     verify_db(ctx, dest, expect_closed)
 }
 
-/// The file checks of `verify`. While the second backup replaces `team.db`,
-/// the archive may hold a `SHA256SUMS.next`; `team.db` then may match either
-/// list, and nothing else may differ between them.
+/// The file checks of `verify`: the archive's own check in the store
+/// (`check_archive_files`), then every file in the team directory must be in
+/// the archive with the same hash.
 fn verify_files(team_dir: &Path, dest: &Path) -> Result<(), String> {
-    let sums = read_sums(dest)?;
-    let next = if dest.join(SUMS_NEXT).is_file() {
-        Some(read_sums_named(dest, SUMS_NEXT)?)
-    } else {
-        None
-    };
-    for (path, want) in &sums {
-        let file = dest.join(path);
-        let bytes = std::fs::read(&file)
-            .map_err(|e| format!("archived file {path} cannot be read: {e}"))?;
-        let got = sha256(&bytes);
-        let also = next
-            .as_ref()
-            .filter(|_| path == "team.db")
-            .and_then(|n| n.get(path));
-        if &got != want && also != Some(&got) {
-            return Err(format!(
-                "archived file {path} does not match {SUMS}: the archive is not trusted"
-            ));
-        }
-    }
-    let archived = walk(dest)?;
-    let extra: Vec<String> = archived
-        .files
-        .iter()
-        .map(|p| slash(p))
-        .filter(|p| ![SUMS, SUMS_NEXT, "team.db", DB_NEW].contains(&p.as_str()))
-        .filter(|p| !sums.contains_key(p))
-        .collect();
-    if !extra.is_empty() {
-        return Err(format!(
-            "the archive holds files {SUMS} does not list: {}",
-            extra.join(", ")
-        ));
-    }
+    let sums = check_archive_files(dest)?;
     let sources = walk(team_dir)?;
     for rel in &sources.files {
         let name = slash(rel);
@@ -344,14 +231,7 @@ fn verify_files(team_dir: &Path, dest: &Path) -> Result<(), String> {
 }
 
 fn verify_db(ctx: &Ctx<'_>, dest: &Path, expect_closed: bool) -> Result<(), String> {
-    let db = Store::open_read_only_at(&dest.join("team.db"))
-        .map_err(|e| format!("the archived database cannot be opened: {e}"))?;
-    let integrity = db
-        .integrity_check()
-        .map_err(|e| format!("the archived database cannot be checked: {e}"))?;
-    if integrity != "ok" {
-        return Err(format!("the archived database is damaged: {integrity}"));
-    }
+    let db = check_archive_db(dest)?;
     let archived = read_team(&db)?;
     let live = read_team(ctx.store)?;
     if archived != live {
