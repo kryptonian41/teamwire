@@ -5,12 +5,14 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use teamwire_core::{Role, TeamName};
-use teamwire_launch::{ReopenError, ReopenOpts, ReopenOutcome, ReopenReport, reopen};
+use teamwire_launch::{
+    ReopenError, ReopenOpts, ReopenOutcome, ReopenReport, closed_refusal, reopen,
+};
 use teamwire_store::Ctx;
 use teamwire_watch::UndeliveredResult;
 
 use crate::cmd::shared::{
-    PARTIAL, REFUSED, STORE, fail, refuse_member, say, warn, with_ctx, with_read_ctx,
+    PARTIAL, REFUSED, STORE, fail, refuse_member, say, state_home, warn, with_ctx, with_read_ctx,
 };
 use crate::cmd::status::results_block;
 use crate::wiring::Wiring;
@@ -32,6 +34,14 @@ pub(crate) fn run(args: &ReopenArgs, global: &Global, wiring: &Wiring) -> ExitCo
     };
     if let Some(code) = refuse_member("reopen") {
         return code;
+    }
+    // A closed team is named as closed, with its archive and the command
+    // that brings it back, before the store is opened: after a full close
+    // there is no store to open.
+    if let Some(text) =
+        state_home(global).and_then(|home| closed_refusal(&home, &team, role.as_ref()))
+    {
+        return fail("reopen", &text, REFUSED);
     }
     let opts = ReopenOpts {
         role,

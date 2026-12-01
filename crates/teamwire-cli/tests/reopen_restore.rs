@@ -239,3 +239,91 @@ fn a_fully_closed_team_comes_back_with_restore() {
         Some(NEW_LEAD)
     );
 }
+
+impl Rig {
+    /// Launches team `alpha` with the pane member `scout` and waits out its
+    /// first turn.
+    fn launch_pane(&self) {
+        self.lead_session_file();
+        let spec = json!({"team": "alpha", "title": "Alpha", "children": [
+            {"role": "scout", "title": "Scout", "mode": "pane", "cwd": self.work.path(),
+             "task": "look around"}]});
+        let run = self.teamwire(&["launch"], OLD_LEAD, Some(&spec.to_string()));
+        assert_eq!(run.code, 0, "launch: {}", run.both());
+        self.wait_for_first_turns();
+    }
+
+    /// The one archive under the home.
+    fn archive(&self) -> PathBuf {
+        let mut all: Vec<PathBuf> = std::fs::read_dir(self.home.path().join("archive"))
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .collect();
+        assert_eq!(all.len(), 1, "{all:?}");
+        all.pop().unwrap()
+    }
+}
+
+/// Plain reopen of a closed team refuses with exit 1, and says the team was
+/// closed, where its newest archive is, and the command that brings it back.
+fn assert_names_the_way_back(run: &Run, archive: &Path, command: &str) {
+    assert_eq!(run.code, 1, "{}", run.both());
+    let err = &run.err;
+    assert!(err.starts_with("teamwire reopen: "), "{err}");
+    assert!(err.contains("team alpha was closed"), "{err}");
+    assert!(
+        err.contains(&format!("its newest archive is {}", archive.display())),
+        "{err}"
+    );
+    assert!(err.contains(&format!("run: {command}\n")), "{err}");
+    assert!(!err.contains("$TEAMWIRE_HOME"), "{err}");
+}
+
+#[test]
+fn reopen_of_a_fully_closed_team_names_its_archive_and_restore() {
+    let rig = Rig::new();
+    rig.launch_pane();
+    let close = rig.teamwire(&["close", "alpha"], OLD_LEAD, None);
+    assert_eq!(close.code, 0, "close: {}", close.both());
+    let archive = rig.archive();
+    for (args, command) in [
+        (&["reopen", "alpha"][..], "teamwire reopen alpha --restore"),
+        (
+            &["reopen", "alpha", "--dry-run"],
+            "teamwire reopen alpha --restore",
+        ),
+        (
+            &["reopen", "alpha", "--role", "scout"],
+            "teamwire reopen alpha --restore --role scout",
+        ),
+    ] {
+        let run = rig.teamwire(args, NEW_LEAD, None);
+        assert_names_the_way_back(&run, &archive, command);
+        assert!(!run.err.contains("no database"), "{}", run.err);
+    }
+    assert!(!rig.home.path().join("teams/alpha").exists());
+}
+
+#[test]
+fn reopen_of_a_team_closed_with_keep_state_names_the_kept_folder_and_restore() {
+    let rig = Rig::new();
+    rig.launch_pane();
+    let close = rig.teamwire(&["close", "alpha", "--keep-state"], OLD_LEAD, None);
+    assert_eq!(close.code, 0, "close: {}", close.both());
+    let archive = rig.archive();
+    let db = rig.home.path().join("teams/alpha/team.db");
+    let before = std::fs::read(&db).unwrap();
+    for args in [&["reopen", "alpha"][..], &["reopen", "alpha", "--dry-run"]] {
+        let run = rig.teamwire(args, NEW_LEAD, None);
+        assert_names_the_way_back(&run, &archive, "teamwire reopen alpha --restore");
+        assert!(
+            run.err.contains(&format!(
+                "with --keep-state; its state is kept in {}",
+                rig.home.path().join("teams/alpha").display()
+            )),
+            "{}",
+            run.err
+        );
+    }
+    assert_eq!(std::fs::read(&db).unwrap(), before, "the refusal wrote");
+}
