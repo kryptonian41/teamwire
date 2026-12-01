@@ -14,6 +14,7 @@ mod strings;
 
 pub mod completion;
 pub mod config;
+pub mod decisions;
 pub mod dialog;
 pub mod event;
 pub mod exclude;
@@ -43,6 +44,7 @@ pub mod who;
 
 pub use completion::{Completion, CompletionStatus, FinalSource, ReportGaps, ReportState};
 pub use config::{Config, OtelConfig};
+pub use decisions::{DecisionsReader, sees_decisions};
 pub use dialog::{
     ANSWER_TAKE_WAIT, DENIED_MARKER, DialogKind, DialogState, DialogVerdict, PERMISSION_COUNTDOWN,
     PERMISSION_HOOK_TIMEOUT_S, PERMISSION_INPUT_MAX, PERMISSION_WAIT, PermissionAnswer,
