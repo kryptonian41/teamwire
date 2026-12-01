@@ -80,6 +80,7 @@ fn closed(rig: &Rig, setup: Option<&str>, step: Option<Value>) -> Closed {
     let data = step.unwrap_or_else(|| json!({ "tips": { "api": tip } }));
     let mut data = data.as_object().unwrap().clone();
     data.insert("step".to_owned(), json!("remove_worktrees"));
+    data.insert("outcome".to_owned(), json!("ok"));
     let at = rig.clock.now();
     store
         .write(|tx| {
@@ -498,6 +499,58 @@ fn a_dry_run_checks_the_branch_and_adds_nothing() {
         "{notes:?}"
     );
     assert!(!worktree.exists());
+    assert!(readded(&store).is_empty());
+    assert!(rig.host.log().calls().iter().all(|c| c.name != "spawn"));
+}
+
+/// A second team on the same branch gets the same worktree path. After the
+/// close, a folder there is that team's checkout, not the member's: reopen
+/// refuses the member as for a taken path and leaves the folder alone.
+#[test]
+fn a_checkout_another_team_made_at_the_path_is_refused() {
+    let rig = Rig::new();
+    let Closed {
+        mut store,
+        repo,
+        worktree,
+    } = closed(&rig, None, None);
+    git(
+        &repo,
+        &["worktree", "add", &worktree.to_string_lossy(), "api"],
+    );
+    write(&worktree.join("TASK.md"), "the other team's brief\n");
+    let why = refused(&run(&rig, &mut store, &opts(false)));
+    assert!(why.contains("already exists"), "{why}");
+    assert_eq!(
+        std::fs::read_to_string(worktree.join("TASK.md")).unwrap(),
+        "the other team's brief\n"
+    );
+    assert!(readded(&store).is_empty());
+    assert!(rig.host.log().calls().iter().all(|c| c.name != "spawn"));
+}
+
+/// A setup that fails after it made a file leaves a worktree that git will
+/// not remove without force. The next reopen must not take that folder as
+/// the member's worktree and resume the member there with no setup.
+#[test]
+fn a_worktree_a_failed_setup_left_is_not_used_by_the_next_reopen() {
+    let rig = Rig::new();
+    let marker = rig.work.path().join("fail-setup");
+    let script = format!(
+        "test ! -e {} || {{ touch junk.txt; exit 4; }}",
+        marker.display()
+    );
+    let Closed {
+        mut store,
+        worktree,
+        ..
+    } = closed(&rig, Some(&script), None);
+    write(&marker, "");
+    let first = refused(&run(&rig, &mut store, &opts(false)));
+    assert!(first.contains("setup exited 4"), "{first}");
+    assert!(worktree.join("junk.txt").is_file(), "git kept the folder");
+    let again = refused(&run(&rig, &mut store, &opts(false)));
+    assert!(again.contains("already exists"), "{again}");
     assert!(readded(&store).is_empty());
     assert!(rig.host.log().calls().iter().all(|c| c.name != "spawn"));
 }

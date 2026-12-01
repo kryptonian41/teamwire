@@ -60,6 +60,37 @@ impl ReadTx<'_> {
             .map(|r| r.record.head_sha.clone()))
     }
 
+    /// The `seq` of the newest `remove_worktrees` close step that ended
+    /// `ok`: every worktree of the team was gone after it. `None` when no
+    /// close removed the team's worktrees.
+    pub fn last_worktree_removal(&self) -> Result<Option<u64>, StoreError> {
+        let steps = self.events_at(&self.seqs_of(None, &[EventType::CloseStep])?)?;
+        Ok(steps
+            .iter()
+            .rev()
+            .find(|e| {
+                e.data.get("step").and_then(Value::as_str) == Some("remove_worktrees")
+                    && e.data.get("outcome").and_then(Value::as_str) == Some("ok")
+            })
+            .map(|e| e.seq))
+    }
+
+    /// True when a close removed `role`'s worktree after launch or a reopen
+    /// last made it, so a folder at its recorded path now belongs to someone
+    /// else, or is what a re-add that stopped left (ADR 0065).
+    pub fn worktree_removed_by_close(&self, role: &Role) -> Result<bool, StoreError> {
+        let Some(removal) = self.last_worktree_removal()? else {
+            return Ok(false);
+        };
+        let made = self
+            .seqs_of(
+                Some(role),
+                &[EventType::MemberStarted, EventType::MemberWorktreeReadded],
+            )?
+            .pop();
+        Ok(made.is_none_or(|seq| seq < removal))
+    }
+
     /// The setup command `role`'s newest `member.creating` event recorded:
     /// `Some("")` for a member with none, `None` for a store written before
     /// launch recorded it.

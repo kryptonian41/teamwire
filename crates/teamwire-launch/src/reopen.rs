@@ -16,15 +16,15 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use teamwire_core::{
-    Address, Harness, Host, Liveness, Member, MemberLaunch, MemberState, Mode, Place, Role,
-    SpawnRequest, StartupOutcome, TeamState, TrustPolicy,
+    Address, Harness, Host, Liveness, Member, MemberLaunch, MemberState, Place, Role, SpawnRequest,
+    StartupOutcome, TeamState, TrustPolicy,
 };
 use teamwire_store::{Ctx, RunOptions};
 use thiserror::Error;
 
 use crate::member_steps::{not_open, spawn};
 use crate::reopen_lead::reopen_lead;
-use crate::reopen_worktree::{Said, readd, scratch_again};
+use crate::reopen_worktree::{Said, needs_readd, readd, scratch_again};
 use crate::{hold, watch_command};
 
 const ALIVE_TIMEOUT: Duration = Duration::from_secs(5);
@@ -264,7 +264,10 @@ fn reopen_member<'r>(
     }
     // A worktree a close removed comes back below; on a dry run it is only
     // checked, so its folder is still missing after that.
-    let adds_back = member.mode == Mode::Worktree && !member.cwd.is_dir();
+    let adds_back = match needs_readd(ctx, member) {
+        Ok(adds_back) => adds_back,
+        Err(outcome) => return outcome,
+    };
     // Before anything is added back: a resume of a session whose saved file
     // is gone fails later, or starts an empty session under the old id.
     match harness.session_saved(session) {

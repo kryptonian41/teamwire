@@ -40,9 +40,25 @@ struct Recorded<'m> {
     path: &'m Path,
 }
 
-/// Re-adds the worktree of `member` when its folder is gone and it worked in
-/// one. `Ok` with nothing to do for any other member. On a dry run it only
-/// checks, and says in `notes` what it would do. A refusal changes nothing.
+/// True when `member` worked in a worktree that reopen must add back: its
+/// folder is gone, or a close removed it since launch or a reopen last made
+/// it. A folder at the path after such a close is not the member's: another
+/// team's member on the same branch gets the same path, and a re-add that
+/// stopped leaves its folder there too.
+pub(crate) fn needs_readd(ctx: &Ctx<'_>, member: &Member) -> Result<bool, ReopenOutcome> {
+    if member.mode != teamwire_core::Mode::Worktree {
+        return Ok(false);
+    }
+    let removed = ctx
+        .store
+        .read(|tx| tx.worktree_removed_by_close(&member.role))
+        .map_err(|e| ReopenOutcome::failed(format!("the store could not be read: {e}")))?;
+    Ok(removed || !member.cwd.is_dir())
+}
+
+/// Re-adds the worktree of `member` when `needs_readd` says so. `Ok` with
+/// nothing to do for any other member. On a dry run it only checks, and
+/// says in `notes` what it would do. A refusal changes nothing.
 pub(crate) fn readd(
     ctx: &mut Ctx<'_>,
     team: &TeamRow,
@@ -50,7 +66,7 @@ pub(crate) fn readd(
     opts: &ReopenOpts,
     said: &mut Said,
 ) -> Result<(), ReopenOutcome> {
-    if member.mode != teamwire_core::Mode::Worktree || member.cwd.is_dir() {
+    if !needs_readd(ctx, member)? {
         return Ok(());
     }
     let (Some(repo), Some(branch)) = (&member.repo, &member.branch) else {
