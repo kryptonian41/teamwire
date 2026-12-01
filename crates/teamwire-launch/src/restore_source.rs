@@ -1,13 +1,21 @@
 //! Where a closed team's state can come back from: the state folder that
-//! `close --keep-state` left in place, or an archive under
-//! `$TEAMWIRE_HOME/archive/`, and what reopen says about a closed team.
+//! `close --keep-state` left in place, a copy an earlier restore left there,
+//! or an archive under `$TEAMWIRE_HOME/archive/`. Restore's source step picks
+//! one and reads its team row read-only; reopen says here what it says about
+//! a closed team.
 //!
 //! Never: write anything; read an archive outside `$TEAMWIRE_HOME/archive/`.
 
 use std::path::{Path, PathBuf};
 
-use teamwire_core::{Role, TeamName, TeamState};
-use teamwire_store::{ARCHIVE_DB_FILES, Store, archive_name_ok, archive_tree, database_path};
+use teamwire_core::{EventType, Role, TeamName, TeamState, Timestamp};
+use teamwire_store::{
+    ARCHIVE_DB_FILES, NO_DATABASE_HINT, Store, TeamRow, archive_name_ok, archive_tree,
+    database_path,
+};
+
+use crate::restore::{RestoreError, RestoreOpts};
+use crate::restore_marker::{self, Marker};
 
 /// The refusal for a closed team, when `team` was closed: a full close left
 /// an archive under `home`, or a `--keep-state` close left the state folder
@@ -153,4 +161,220 @@ pub(crate) fn refuse_odd_files(dir: &Path, archive: bool) -> Result<(), String> 
         ));
     }
     Ok(())
+}
+
+/// Where the closed team's state comes from.
+#[derive(PartialEq, Eq)]
+pub(crate) enum Source {
+    /// `teams/<team>`, left by `close --keep-state`.
+    Kept(PathBuf),
+    /// An archive folder under `$TEAMWIRE_HOME/archive/`.
+    Archive(PathBuf),
+    /// `teams/<team>`, the copy of an archive that an earlier restore made
+    /// and did not open: it stopped between its rename and its store write.
+    Copied(PathBuf, Marker),
+}
+
+impl Source {
+    pub(crate) fn dir(&self) -> &Path {
+        match self {
+            Self::Kept(dir) | Self::Archive(dir) | Self::Copied(dir, _) => dir,
+        }
+    }
+
+    /// The archive the team's state comes from, and its `SHA256SUMS` hash
+    /// once checked.
+    pub(crate) fn archive(&self) -> Option<&Path> {
+        match self {
+            Self::Kept(_) => None,
+            Self::Archive(dir) => Some(dir),
+            Self::Copied(_, note) => Some(&note.archive),
+        }
+    }
+}
+
+/// What the source's database says about the team.
+pub(crate) struct Found {
+    pub(crate) row: TeamRow,
+    pub(crate) closed_at: Option<Timestamp>,
+    pub(crate) closing_since: Option<Timestamp>,
+    pub(crate) roles: Vec<Role>,
+}
+
+/// The kept state folder, `--archive DIR`, or the newest archive.
+#[expect(
+    clippy::redundant_closure_for_method_calls,
+    reason = "`ReadTx::last_event_seq` as a path does not infer the transaction's lifetime for `Store::read`"
+)]
+pub(crate) fn pick_source(
+    home: &Path,
+    team: &TeamName,
+    opts: &RestoreOpts,
+) -> Result<Source, RestoreError> {
+    let db = database_path(home, team);
+    let state_dir = home.join("teams").join(team.as_str());
+    let archives = home.join("archive");
+    if db.is_file() {
+        let store = Store::open_read_only(home, team);
+        let row = team_row(&store)?;
+        if row.name != *team {
+            return Err(RestoreError::Refused(format!(
+                "{} holds team {}, not {team}; restore brings a team back only under its own \
+                 name, so move that folder away",
+                state_dir.display(),
+                row.name
+            )));
+        }
+        if row.state != TeamState::Closed {
+            let role = opts
+                .role
+                .as_ref()
+                .map_or_else(|| " --role R".to_owned(), |r| format!(" --role {r}"));
+            return Err(RestoreError::Refused(format!(
+                "team {team} in {} is {}; --restore brings back only a closed team. To bring \
+                 back its members, run: teamwire reopen {team}{role} [--accept-moved] [--setup CMD]",
+                state_dir.display(),
+                row.state
+            )));
+        }
+        let seq = store
+            .as_ref()
+            .ok()
+            .and_then(|s| s.read(|tx| tx.last_event_seq()).ok());
+        if let Some(note) = restore_marker::matching(home, team, &row, seq) {
+            if let Some(name) = &opts.archive
+                && archives.join(name) != note.archive
+            {
+                return Err(RestoreError::Refused(format!(
+                    "{} is the copy of the archive {} that an earlier restore made and did not \
+                     open, and --archive {name} names another archive; run again without \
+                     --archive to finish that restore, or move {} away to restore {name}",
+                    state_dir.display(),
+                    note.archive.display(),
+                    state_dir.display()
+                )));
+            }
+            return Ok(Source::Copied(state_dir, note));
+        }
+        if let Some(name) = &opts.archive {
+            return Err(RestoreError::Refused(format!(
+                "team {team} was closed with --keep-state, so its state is kept in {}, and \
+                 --archive {name} names another source; run again without --archive to restore \
+                 the kept folder, or move that folder away to restore the archive",
+                state_dir.display()
+            )));
+        }
+        return Ok(Source::Kept(state_dir));
+    }
+    if state_dir.symlink_metadata().is_ok() {
+        return Err(RestoreError::Refused(format!(
+            "{} exists but holds no team database; move it away, then run again",
+            state_dir.display()
+        )));
+    }
+    if let Some(name) = &opts.archive {
+        if !archive_name_ok(team, name) {
+            return Err(RestoreError::Refused(format!(
+                "--archive takes the name of an archive folder under {}, not a path: {name:?}; \
+                 write {team}-YYYY-MM-DD, {team}-YYYY-MM-DD-HHMMSS or {team}-YYYY-MM-DD-HHMMSS-<n>, \
+                 as teamwire events --archive takes it",
+                archives.display()
+            )));
+        }
+        let dir = archives.join(name);
+        if dir.symlink_metadata().is_err() {
+            return Err(RestoreError::Refused(format!(
+                "there is no archive {name} under {}",
+                archives.display()
+            )));
+        }
+        // The check names what is wrong with it, a damaged `team.db` too.
+        return Ok(Source::Archive(dir));
+    }
+    newest_archive_by_name(home, team)
+        .map(Source::Archive)
+        .ok_or_else(|| {
+            RestoreError::Refused(format!(
+                "no database for team {team} at {}, and no archive of it under {}. {NO_DATABASE_HINT}",
+                db.display(),
+                archives.display()
+            ))
+        })
+}
+
+#[expect(
+    clippy::redundant_closure_for_method_calls,
+    reason = "`ReadTx::team` as a path does not infer the transaction's lifetime for `Store::read`"
+)]
+fn team_row(store: &Result<Store, teamwire_store::StoreError>) -> Result<TeamRow, RestoreError> {
+    let store = store
+        .as_ref()
+        .map_err(|e| RestoreError::Failed(format!("the team's database cannot be read: {e}")))?;
+    store
+        .read(|tx| tx.team())
+        .map_err(|e| RestoreError::Failed(format!("the team row cannot be read: {e}")))?
+        .ok_or_else(|| RestoreError::Refused("the database has no team row".to_owned()))
+}
+
+/// The source's team row, close times and roles, read only.
+#[expect(
+    clippy::redundant_closure_for_method_calls,
+    reason = "`ReadTx::members` as a path does not infer the transaction's lifetime for `Store::read`"
+)]
+pub(crate) fn read_source(source: &Source, team: &TeamName) -> Result<Found, RestoreError> {
+    let store = Store::open_read_only_at(&source.dir().join("team.db"));
+    let row = team_row(&store)?;
+    if row.name != *team {
+        return Err(RestoreError::Refused(format!(
+            "{} holds team {}, not {team}",
+            source.dir().display(),
+            row.name
+        )));
+    }
+    if row.state != TeamState::Closed {
+        return Err(RestoreError::Refused(format!(
+            "the archive {} records team {} as {}, not closed",
+            source.dir().display(),
+            row.name,
+            row.state
+        )));
+    }
+    let time = |kind| {
+        store
+            .as_ref()
+            .ok()
+            .and_then(|s| s.read(|tx| tx.latest_event(None, kind)).ok().flatten())
+            .map(|e| e.time)
+    };
+    let roles = store
+        .as_ref()
+        .ok()
+        .and_then(|s| s.read(|tx| tx.members()).ok())
+        .map(|members| members.items.into_iter().map(|m| m.role).collect())
+        .unwrap_or_default();
+    Ok(Found {
+        closed_at: time(EventType::TeamClosed),
+        closing_since: time(EventType::TeamClosing),
+        row,
+        roles,
+    })
+}
+
+pub(crate) fn source_line(source: &Source, found: &Found) -> String {
+    let what = match source {
+        Source::Kept(dir) => format!("the kept state folder {}", dir.display()),
+        Source::Archive(dir) => format!("the archive {}", dir.display()),
+        Source::Copied(dir, note) => format!(
+            "{}, the copy of the archive {} that an earlier restore made and did not open",
+            dir.display(),
+            note.archive.display()
+        ),
+    };
+    let closed = found
+        .closed_at
+        .map_or_else(|| "an unknown time".to_owned(), |t| t.to_string());
+    format!(
+        "source: {what} (team {}, closed at {closed})",
+        found.row.ulid
+    )
 }

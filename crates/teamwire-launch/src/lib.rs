@@ -33,6 +33,7 @@ mod plan_rules;
 mod plan_sets;
 mod plan_worktree;
 mod reopen;
+mod reopen_branch;
 mod reopen_lead;
 mod reopen_worktree;
 mod restore;
