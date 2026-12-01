@@ -28,7 +28,7 @@ use thiserror::Error;
 
 use crate::restore_copy::{copy_back, remove_leftovers};
 use crate::restore_facts::{facts_env, facts_plan, reactivate_facts};
-use crate::restore_source::archive_dir;
+use crate::restore_source::{archive_dir, refuse_odd_files};
 
 /// What a restore runs with. There is no team store yet, so no `Ctx`.
 pub struct RestoreEnv<'a> {
@@ -112,6 +112,14 @@ pub fn restore(
 ) -> Result<RestoreReport, RestoreError> {
     let mut report = RestoreReport::default();
     let source = pick_source(env.home, team, opts)?;
+    if let Source::Archive(dir) = &source {
+        refuse_odd_files(dir, true).map_err(|why| {
+            RestoreError::Refused(format!(
+                "the archive {} failed its check: {why}",
+                dir.display()
+            ))
+        })?;
+    }
     let found = read_source(&source)?;
     // A role the team never had is refused before anything changes: once
     // the store write opened the team, `--restore` cannot run again.

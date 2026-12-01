@@ -120,12 +120,21 @@ pub fn read_archive_sums(dest: &Path, name: &str) -> Result<ArchiveSums, String>
 }
 
 /// Checks the archive's files by their own content and returns its list.
-/// Every file `SHA256SUMS` names must hash to what it says, and the archive
+/// The list must name `team.db`. Every file `SHA256SUMS` names must hash to
+/// what it says, and the archive
 /// must hold nothing else besides close's own files. While close's second
 /// backup replaces `team.db`, the archive may hold a `SHA256SUMS.next`;
 /// `team.db` then may match either list.
 pub fn check_archive_files(dest: &Path) -> Result<ArchiveSums, String> {
     let sums = read_archive_sums(dest, ARCHIVE_SUMS)?;
+    // The hash loop checks only the files the list names, and `integrity_check`
+    // passes any whole database, so a list without `team.db` would let
+    // another team's database through.
+    if !sums.contains_key("team.db") {
+        return Err(format!(
+            "{ARCHIVE_SUMS} lists no team.db: the archive is not trusted"
+        ));
+    }
     let next = if dest.join(ARCHIVE_SUMS_NEXT).is_file() {
         Some(read_archive_sums(dest, ARCHIVE_SUMS_NEXT)?)
     } else {

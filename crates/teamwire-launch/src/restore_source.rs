@@ -7,7 +7,7 @@
 use std::path::{Path, PathBuf};
 
 use teamwire_core::{Role, TeamName, TeamState};
-use teamwire_store::{Store, database_path, newest_archive};
+use teamwire_store::{ARCHIVE_DB_FILES, Store, archive_tree, database_path, newest_archive};
 
 /// The refusal for a closed team, when `team` was closed: a full close left
 /// an archive under `home`, or a `--keep-state` close left the state folder
@@ -81,4 +81,53 @@ pub(crate) fn closed_text(
         "{state}. Reopen brings back only an open team. To bring this team back, run: \
          teamwire reopen {team} --restore{role}"
     )
+}
+
+/// Restore's own refusals for its source folder, beside the archive check
+/// close shares: the folder or anything in it is a symbolic link, or
+/// `team.db` is not a regular file. teamwire never makes a link there, and a
+/// link can point at another home's files or into an archive. For an
+/// archive, also the files `SQLite` keeps beside a database (`team.db-wal`,
+/// `-shm`, `-journal`) at its root: close's backup never writes them, and
+/// `SQLite` reads a `-wal` when restore opens `team.db` to copy it. Close's
+/// own check leaves those alone, because close may hold the archived
+/// database open while it checks.
+pub(crate) fn refuse_odd_files(dir: &Path, archive: bool) -> Result<(), String> {
+    let is_link = |p: &Path| {
+        p.symlink_metadata()
+            .is_ok_and(|m| m.file_type().is_symlink())
+    };
+    if is_link(dir) {
+        return Err(format!(
+            "{} is a symbolic link; restore reads only a folder teamwire wrote",
+            dir.display()
+        ));
+    }
+    let db = dir.join("team.db");
+    if !db.symlink_metadata().is_ok_and(|m| m.file_type().is_file()) {
+        return Err(format!("{} is not a regular file", db.display()));
+    }
+    if archive {
+        let side: Vec<&str> = ARCHIVE_DB_FILES
+            .iter()
+            .copied()
+            .filter(|f| *f != "team.db" && dir.join(f).symlink_metadata().is_ok())
+            .collect();
+        if !side.is_empty() {
+            return Err(format!(
+                "the archive holds {}, which close never writes beside the backup of team.db",
+                side.join(", ")
+            ));
+        }
+    }
+    let links = archive_tree(dir)?.links;
+    if !links.is_empty() {
+        let names: Vec<String> = links.iter().map(|l| l.display().to_string()).collect();
+        return Err(format!(
+            "{} holds a symbolic link or a special file, which teamwire never writes: {}",
+            dir.display(),
+            names.join(", ")
+        ));
+    }
+    Ok(())
 }

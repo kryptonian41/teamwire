@@ -184,3 +184,20 @@ fn the_tree_leaves_out_links_and_the_database_files_at_the_top() {
     assert_eq!(tree.dirs, [PathBuf::from("reports")]);
     assert_eq!(tree.links, [PathBuf::from("link.md")]);
 }
+
+/// A list without a `team.db` line would let any whole database through:
+/// the hash loop checks only the files the list names.
+#[test]
+fn a_list_without_team_db_is_refused() {
+    let home = TestHome::new().unwrap();
+    let dest = archive(&home);
+    write_sums(&dest, ARCHIVE_SUMS, &["brief.md", "reports/api.md"]);
+    let checked = check_archive_files(&dest);
+    assert!(
+        checked
+            .as_ref()
+            .is_err_and(|why| why.contains("lists no team.db")),
+        "{checked:?}"
+    );
+    assert!(check_archive(&dest).is_err());
+}

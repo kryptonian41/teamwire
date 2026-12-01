@@ -773,3 +773,45 @@ fn a_facts_step_that_failed_during_restore_runs_again_on_the_next_reopen() {
     );
     assert_eq!(rig.fact_state("f001"), "active");
 }
+
+/// A `team.db-wal` beside the archived `team.db` is refused before restore
+/// opens the database to copy it: close's backup never writes one, and
+/// `SQLite` would read it into the copy.
+#[test]
+fn an_archive_with_a_database_side_file_is_refused() {
+    let rig = Rig::new();
+    rig.launch_pane();
+    let close = rig.teamwire(&["close", "alpha"], OLD_LEAD, None);
+    assert_eq!(close.code, 0, "close: {}", close.both());
+    let archive = rig.archive();
+    std::fs::write(archive.join("team.db-wal"), b"").unwrap();
+    let run = rig.teamwire(&["reopen", "alpha", "--restore"], NEW_LEAD, None);
+    assert_eq!(run.code, 1, "{}", run.both());
+    assert!(run.err.contains("holds team.db-wal"), "{}", run.err);
+    assert!(!rig.home.path().join("teams/alpha").exists());
+}
+
+/// An archived file replaced by a symbolic link is refused, even when the
+/// link's target has the same bytes, so its hash still matches.
+#[test]
+fn an_archive_with_a_symbolic_link_is_refused() {
+    let rig = Rig::new();
+    rig.launch_pane();
+    let close = rig.teamwire(&["close", "alpha"], OLD_LEAD, None);
+    assert_eq!(close.code, 0, "close: {}", close.both());
+    let archive = rig.archive();
+    let file = archived_file(&archive);
+    let outside = rig.work.path().join("same-bytes");
+    std::fs::copy(&file, &outside).unwrap();
+    std::fs::remove_file(&file).unwrap();
+    std::os::unix::fs::symlink(&outside, &file).unwrap();
+    let run = rig.teamwire(&["reopen", "alpha", "--restore"], NEW_LEAD, None);
+    assert_eq!(run.code, 1, "{}", run.both());
+    let rel = file.strip_prefix(&archive).unwrap().display().to_string();
+    assert!(
+        run.err.contains("symbolic link") && run.err.contains(&rel),
+        "{}",
+        run.err
+    );
+    assert!(!rig.home.path().join("teams/alpha").exists());
+}
