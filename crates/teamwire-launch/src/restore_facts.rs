@@ -41,6 +41,9 @@ pub(crate) fn facts_plan(
         warnings.push(NO_CLOSE_TIME.to_owned());
         return "facts: none to make active again".to_owned();
     };
+    if no_fact_store(facts, warnings) {
+        return "facts: none to make active again".to_owned();
+    }
     match teamwire_facts::team_entries_to_reactivate(facts, team, since) {
         Ok(ids) if ids.is_empty() => "facts: no team entry that close retired".to_owned(),
         Ok(ids) => format!("facts: would make active again {}", ids.join(", ")),
@@ -59,6 +62,9 @@ pub(crate) fn reactivate_facts(
     now: Timestamp,
     warnings: &mut Vec<String>,
 ) -> String {
+    if no_fact_store(facts, warnings) {
+        return "facts: none made active again".to_owned();
+    }
     match reactivate(facts, retired, now, warnings) {
         Some(0) => "facts: no team entry that close retired".to_owned(),
         Some(n) => made_active(n),
@@ -126,6 +132,22 @@ fn reactivate(
             None
         }
     }
+}
+
+/// True, with a warning, when there is no fact store: the facts library
+/// reads a missing store as one with no entries, which would let restore
+/// say that close retired none. Plain reopen's rerun of the step stays
+/// quiet, so the warning is not repeated on every reopen.
+fn no_fact_store(facts: &FactsEnv<'_>, warnings: &mut Vec<String>) -> bool {
+    let path = teamwire_store::facts_path(facts.home);
+    if path.is_file() {
+        return false;
+    }
+    warnings.push(format!(
+        "there is no fact store at {}, so the team's retired facts cannot be made active again",
+        path.display()
+    ));
+    true
 }
 
 fn made_active(n: usize) -> String {

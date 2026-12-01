@@ -265,6 +265,42 @@ fn a_dry_run_says_the_plan_and_writes_nothing() {
     assert!(!rig.home.path().join("restoring").exists());
 }
 
+/// With no `facts.db` at all, the restore and its dry run warn that the
+/// team's retired facts cannot come back, rather than say none were retired.
+#[test]
+fn a_missing_fact_store_gives_a_warning() {
+    let rig = Rig::new();
+    team(&rig, true);
+    rig.harness.set_interactive_caller(sid("new-lead"));
+    let facts = rig.home.path().join("facts/facts.db");
+    assert!(!facts.exists());
+    let warned = |report: &RestoreReport| {
+        report.warnings.iter().any(|w| {
+            w == &format!(
+                "there is no fact store at {}, so the team's retired facts cannot be made \
+                 active again",
+                facts.display()
+            )
+        })
+    };
+    let dry = RestoreOpts {
+        dry_run: true,
+        ..RestoreOpts::default()
+    };
+    let report = run(&rig, &dry).unwrap();
+    assert!(warned(&report), "{report:?}");
+    let report = run(&rig, &RestoreOpts::default()).unwrap();
+    assert!(warned(&report), "{report:?}");
+    assert!(
+        !report
+            .lines
+            .iter()
+            .any(|l| l == "facts: no team entry that close retired"),
+        "{report:?}"
+    );
+    assert!(!facts.exists(), "restore never makes a fact store");
+}
+
 /// A restore waits for the restore lock that a close or another restore of
 /// the team holds, and refuses when the wait ends. Nothing changed.
 #[test]
