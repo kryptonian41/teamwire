@@ -21,6 +21,11 @@ pub struct LeadStart {
     pub new_session: SessionId,
     /// The first prompt of the new session.
     pub prompt: String,
+    /// Each name of `Harness::lead_start_env` that is set and not empty in
+    /// the environment of the command that hands off. Only names: a value
+    /// never reaches the harness, so it can never be printed or stored.
+    #[serde(default)]
+    pub caller_env_set: Vec<String>,
 }
 
 /// A fresh lead's command line, the old flags it leaves out, and what the
@@ -36,6 +41,11 @@ pub struct LeadStartSpec {
     /// --handoff` and its dry run, such as a permission mode from the old
     /// transcript that the new lead cannot be started with. Never a secret.
     pub warnings: Vec<String>,
+    /// One line each, printed as a plain line by `teamwire lead --handoff`
+    /// and its dry run, such as whether the new lead keeps a connection of
+    /// the old one. Never a secret.
+    #[serde(default)]
+    pub notes: Vec<String>,
 }
 
 /// Which old flags a harness carries to a new lead.

@@ -17,6 +17,7 @@ use teamwire_deliver::locate_session;
 use teamwire_store::{Store, TeamRow, open_teams};
 
 use crate::handoff::HandoffError;
+use crate::handoff_order::Said;
 use crate::lead_handoff::LeadHandoffOpts;
 use crate::lead_prompt::{FirstPrompt, first_prompt};
 
@@ -164,11 +165,15 @@ pub(crate) struct Planned<'r> {
 
 /// Runs every check of step 2 and builds the new lead's start. The new
 /// pane gets the state directory the caller named and the config folder of
-/// the lead's own harness, from `opts`.
+/// the lead's own harness, from `opts`. The harness hears which of the
+/// caller's variables it reads are set, by name only. Its notes are said as
+/// soon as the start is built, so a later refusal still says them.
 pub(crate) fn plan<'r>(
     ctx: &LeadHandoffCtx<'r>,
+    caller: &LeadCaller<'_>,
     seat: LeadSeat,
     opts: &LeadHandoffOpts,
+    say: &mut dyn FnMut(Said),
 ) -> Result<Planned<'r>, HandoffError> {
     let refused = |why: String| HandoffError::Refused(why);
     let harness = ctx
@@ -197,6 +202,7 @@ pub(crate) fn plan<'r>(
         );
         Vec::new()
     });
+    let caller_env_set = caller_env_set(harness, caller);
     let start = |adopt_first: bool| {
         let prompt = first_prompt(
             &caps,
@@ -212,6 +218,7 @@ pub(crate) fn plan<'r>(
             old_args: old_args.clone(),
             new_session: new_session.clone(),
             prompt,
+            caller_env_set: caller_env_set.clone(),
         })
     };
     let spec: LeadStartSpec = start(false).map_err(|e| {
@@ -220,6 +227,11 @@ pub(crate) fn plan<'r>(
             seat.harness
         ))
     })?;
+    // A refusal below prints a command to run by hand, built from this
+    // start, so the user needs the notes about it as much as on a handoff.
+    for note in &spec.notes {
+        say(Said::Line(note.clone()));
+    }
     let host = ctx
         .registry
         .host(&host_id)
@@ -271,6 +283,17 @@ pub(crate) fn plan<'r>(
         dropped: spec.dropped,
         warnings,
     })
+}
+
+/// Each name of `harness.lead_start_env()` that is set and not empty in the
+/// caller's environment. The value is read only to test it, and dropped.
+fn caller_env_set(harness: &dyn Harness, caller: &LeadCaller<'_>) -> Vec<String> {
+    harness
+        .lead_start_env()
+        .iter()
+        .filter(|name| (caller.env)(name).is_some_and(|value| !value.is_empty()))
+        .map(|name| (*name).to_owned())
+        .collect()
 }
 
 /// The old lead's folder: what its harness reads of the session, else the

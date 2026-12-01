@@ -349,8 +349,16 @@ pub trait Harness: Send + Sync {
     /// newest mode `claude --permission-mode` does not accept passes no
     /// permission flag at all, drops each old one, and gives a warning. pi:
     /// `pi --session-id <new> <carried> -- <prompt>`. Claude Code and pi
-    /// refuse a missing id. Default `Unsupported`.
+    /// refuse a missing id. Default `Unsupported`. Claude Code puts
+    /// `--remote-control` right after the program when `caller_env_set` names
+    /// `CLAUDE_CODE_BRIDGE_SESSION_ID`, replaces an old `--remote-control` or
+    /// `--rc`, and gives one note that says whether remote control is passed
+    /// to the new lead, and why (ADR 0064).
     fn lead_start(&self, req: &LeadStart) -> Result<LeadStartSpec, HarnessError>;
+    /// The caller's environment variables whose presence `lead_start` reads.
+    /// Launch passes the names that are set and not empty, never a value.
+    /// Claude Code: `CLAUDE_CODE_BRIDGE_SESSION_ID`. Default none (pi).
+    fn lead_start_env(&self) -> &'static [&'static str];
     /// The lead setup `install`, `uninstall` and `doctor` reach this harness's
     /// lead through (ADR 0031). Default `None`, for a harness that cannot lead.
     fn lead_setup(&self) -> Option<&dyn LeadSetup>;
@@ -799,14 +807,22 @@ impl SplitRequest {
 /// What `Harness::lead_start` takes. `old_args` is the old lead process's
 /// arguments, `argv[0]` first, or empty when they cannot be read.
 /// `new_session` is the id teamwire chose for the new lead.
+/// `caller_env_set` holds each name of `lead_start_env` that is set and not
+/// empty in the handoff command's environment: names only (serde default
+/// empty).
 pub struct LeadStart { pub old_session: SessionId, pub old_args: Vec<String>,
-                       pub new_session: SessionId, pub prompt: String }
+                       pub new_session: SessionId, pub prompt: String,
+                       pub caller_env_set: Vec<String> }
 /// The new lead's argv, with the prompt last, and each old flag not carried,
 /// by name only: a value can hold a secret (`pi --api-key`).
 /// `warnings` are one line each, printed as `warning:` lines by `teamwire lead
 /// --handoff` and its dry run, and never a secret; the contract checks both.
+/// `notes` are one line each, printed as plain lines on a handoff and its
+/// dry run, never a secret (serde default empty). The contract also starts
+/// a lead with every `lead_start_env` name set and requires the prompt to
+/// stay last and unchanged.
 pub struct LeadStartSpec { pub argv: Vec<String>, pub dropped: Vec<String>,
-                           pub warnings: Vec<String> }
+                           pub warnings: Vec<String>, pub notes: Vec<String> }
 /// An allow list of old flags. `replaced` names the flags the new start
 /// sets itself, such as the session to resume, and whether each takes a
 /// value; they are neither carried nor dropped.

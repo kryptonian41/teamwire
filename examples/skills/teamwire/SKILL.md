@@ -1197,8 +1197,10 @@ Then run `teamwire lead --handoff` as the last action of your turn. It starts
 a fresh lead session in a pane beside yours, gives it every team you lead,
 moves the sleep hold and closes your pane. The new lead loads this skill,
 reads the document, runs `teamwire status` for each team and
-`teamwire lead --missed`, and starts the watches. "Lead handoff" in
-`reference.md` holds the point, the setting, each refusal and the recovery.
+`teamwire lead --missed`, and starts the watches. A Claude Code lead with a
+remote control connection gets a new lead with remote control on. "Lead
+handoff" in `reference.md` holds the point, the setting, remote control, each
+refusal and the recovery.
 
 ## After the last wave: integrate, then verify
 
