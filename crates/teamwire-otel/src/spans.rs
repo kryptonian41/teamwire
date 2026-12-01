@@ -93,6 +93,8 @@ pub(crate) fn spans_ending(h: &History, e: &Event, team: &str, team_ulid: &str) 
         | EventType::DeliveryResent
         | EventType::DeliveryReentered
         | EventType::TeamRefsAdded
+        | EventType::TeamRestored
+        | EventType::MemberWorktreeReadded
         | EventType::DeliveryRecipientStopped
         | EventType::ResultDelivering
         | EventType::ResultUnconfirmed
