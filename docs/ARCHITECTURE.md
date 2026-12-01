@@ -55,7 +55,7 @@ and no host (ADP-1).
 
 | Crate | What it does |
 | --- | --- |
-| `teamwire-core` | Shared types (team, member, message, completion, event), the error codes, the `Harness`, `LeadSetup`, `Host`, `Platform` and `Clock` traits, the lead setup's shared apply loop (ADR 0031), the capability record, the adapter registry keyed by string ids, the text sanitiser, and the lead handoff's point and file paths (`Fill::lead_handoff_at`, `HandoffFiles`, ADR 0051). No I/O. |
+| `teamwire-core` | Shared types (team, member, message, completion, event), the error codes, the `Harness`, `LeadSetup`, `Host`, `Platform` and `Clock` traits, the lead setup's shared apply loop (ADR 0031), the capability record, the adapter registry keyed by string ids, the text sanitiser, the lead handoff's point and file paths (`Fill::lead_handoff_at`, `HandoffFiles`, ADR 0051), and the rule for which "Decisions I made" blocks a reader sees (`sees_decisions`, ADR 0066). No I/O. |
 | `teamwire-store` | Opens a team's SQLite database, and the fact sheet's `facts.db`, with the required settings, runs migrations, and offers typed transactions for every table. The open and migrate code takes a schema (an `application_id` and a migration list), so both stores share it. The only code that writes state. |
 | `teamwire-platform` | Operating-system facts: pid liveness, a process's environment and arguments, running a command in its own process group with a timeout, atomic file writes, creating and removing directories, file locks (`flock`, through `Platform::lock_file`), and the sleep hold (`caffeinate` on macOS). |
 | `teamwire-host-herdr` | The `Host` trait for herdr, through herdr's JSON CLI. Also sets herdr labels once at launch. |

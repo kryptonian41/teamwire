@@ -1013,6 +1013,31 @@ pub fn parse_cite(cite: &str) -> Result<(String, u32), FactRefusal>;      // the
 decisions --ref` does. It lives in `teamwire-core` so the decisions reader
 and the fact sheet share it.
 
+`teamwire_core::decisions` holds the one rule for which "Decisions I made"
+blocks a reader sees (ADR 0066). `team_decisions` and `teamwire decisions`
+both reach it through `teamwire_report::read_decisions`.
+
+```rust
+pub enum DecisionsReader {                 // Default: User
+    User, Lead,
+    Member { member: Box<Member>,          // the row at read time
+             launched_at: Option<Timestamp> }, // first generation's start; None hides every block from a quiet member
+}
+impl DecisionsReader {
+    pub fn sees_all(&self) -> bool;        // the user, the lead, a closer, a member that is not quiet
+}
+/// A reader that does not see all sees `author`'s blocks only when the
+/// author's newest completion is in its current generation and was stored
+/// before `launched_at`. Completions of other roles are passed over.
+pub fn sees_decisions(reader: &DecisionsReader, author: &Member, completions: &[Completion]) -> bool;
+
+// teamwire-report
+pub struct DecisionsQuery { /* team, role, grep, reference, scope, */ pub reader: DecisionsReader }
+/// The member's row and, only when the rule limits it, the time of its
+/// newest `member.creating` event. `None` when the team has no such member.
+pub fn decisions_reader(tx: &ReadTx, role: &Role) -> Result<Option<DecisionsReader>, StoreError>;
+```
+
 ## 7. Store (`teamwire-store`)
 
 ```rust

@@ -14,13 +14,12 @@ mod write;
 use std::path::Path;
 use std::process::ExitCode;
 
-use teamwire_core::{Actor, Role, TeamName};
+use teamwire_core::TeamName;
 use teamwire_facts::{Caller, FactError, FactsEnv, TeamInfo};
-use teamwire_msg::CallerEnv;
-use teamwire_store::Ctx;
 
+pub(super) use crate::cmd::shared::Access;
 use crate::cmd::shared::{
-    Opening, REFUSED, STORE, caller_env, fail, home_or_refuse, with_ctx_using, with_read_ctx,
+    REFUSED, STORE, caller_env, claims_member, fail, home_or_refuse, proven_member,
 };
 use crate::wiring::Wiring;
 use crate::{FactsArgs, FactsCommand, Global};
@@ -62,14 +61,6 @@ pub(super) struct At<'a> {
     env: FactsEnv<'a>,
 }
 
-/// Whether the caller's proof may record a refusal in the team's store: a
-/// write does, a read changes nothing (WAT-11).
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Access {
-    Read,
-    Write,
-}
-
 /// Who calls. A process that carries any member variable must prove itself
 /// as that member; it never falls back to the user.
 pub(super) fn caller(
@@ -79,19 +70,28 @@ pub(super) fn caller(
     repo: Option<&Path>,
 ) -> Result<Caller, ExitCode> {
     let identity = caller_env(None);
-    // A set TEAMWIRE_TOKEN_FILE marks a member's session even when its file
-    // cannot be read, as the user's proof for `teamwire send` holds.
-    let token_file = identity
-        .token_file
-        .as_deref()
-        .is_some_and(|v| !v.is_empty());
-    if identity.is_member_session() || token_file {
+    if claims_member(&identity) {
         if access == Access::Write && repo.is_some() {
             return Err(refuse(
                 "invalid.argument: a member writes in its own cwd; leave out --repo",
             ));
         }
-        let caller = member(at, &identity, access)?;
+        let caller = proven_member(
+            at.global,
+            at.wiring,
+            COMMAND,
+            &identity,
+            access,
+            |tx, role| {
+                Ok(match (tx.member(role)?, tx.team()?) {
+                    (Some(member), Some(row)) => Some(Caller::Member {
+                        member: Box::new(member),
+                        team: TeamInfo::from(&row),
+                    }),
+                    _ => None,
+                })
+            },
+        )?;
         if access == Access::Write
             && let Some(named) = team
             && caller.team().is_some_and(|t| t.name.as_str() != named)
@@ -108,55 +108,6 @@ pub(super) fn caller(
         None => std::env::current_dir().ok(),
     };
     Ok(Caller::Shell { team, dir })
-}
-
-/// A member proven by its token, with its row and its team's as they are
-/// now. The store is closed when this returns.
-fn member(at: &At<'_>, identity: &CallerEnv, access: Access) -> Result<Caller, ExitCode> {
-    let (Some(team), Some(role), Some(_)) = (&identity.team, &identity.role, &identity.token)
-    else {
-        return Err(refuse(
-            "refused.identity: TEAMWIRE_TEAM, TEAMWIRE_ROLE and TEAMWIRE_TOKEN are not all set",
-        ));
-    };
-    let (Ok(team), Ok(role)) = (TeamName::parse(team), Role::parse(role)) else {
-        return Err(refuse(
-            "refused.identity: the team or role name is not valid",
-        ));
-    };
-    let rows = |ctx: &mut Ctx<'_>| -> Result<Caller, ExitCode> {
-        let proved = if access == Access::Write {
-            teamwire_msg::prove_actor_logged(ctx, identity)
-        } else {
-            teamwire_msg::prove_actor(ctx, identity)
-        };
-        if proved.ok() != Some(Actor::Member(role.clone())) {
-            return Err(refuse(
-                "refused.identity: the token does not belong to this member",
-            ));
-        }
-        match ctx.store.read(|tx| Ok((tx.member(&role)?, tx.team()?))) {
-            Ok((Some(member), Some(row))) => Ok(Caller::Member {
-                member: Box::new(member),
-                team: TeamInfo::from(&row),
-            }),
-            Ok(_) => Err(refuse(&format!(
-                "refused.identity: no member {role} in team {team}"
-            ))),
-            Err(e) => Err(fail(COMMAND, &e.to_string(), STORE)),
-        }
-    };
-    let opened = if access == Access::Write {
-        let opening = Opening {
-            command: COMMAND,
-            refusal_prefix: "refused.identity: ",
-            ..Opening::default()
-        };
-        with_ctx_using(at.global, at.wiring, &team, "facts", opening, rows)
-    } else {
-        with_read_ctx(at.global, at.wiring, &team, rows)
-    };
-    opened.and_then(|r| r)
 }
 
 /// The team `name` from its running store, else from its newest archive.
