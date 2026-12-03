@@ -132,9 +132,12 @@ CodeReviewBench, JudgeBench and the vendor guides. The same command with
 the file held 6 `concurrency_data_loss` entries. The new ones come from
 Spaghetti Bench, the DDBench study and the Gemini model guide.
 
-Every entry's model now matches an id that pi or Claude Code lists. The
-review round renamed the two ids that did not match. The section "Changes
-after review" lists each renamed entry.
+Every entry this refresh added or changed now names a model that pi or
+Claude Code reaches. The review round renamed the two ids that did not
+match, and the section "Changes after review" lists each renamed entry.
+Twelve older entries still name a model no harness reaches, such as
+`claude-opus-4-20250514` and `deepseek-v3.2-exp` on the Aider board. This
+refresh did not add or change any of them.
 
 ## Claims this note could not verify
 
