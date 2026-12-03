@@ -6054,7 +6054,7 @@
     {
       "task_class": "contained_feature",
       "model": "kimi-k3.1-pro",
-      "effort": "max",
+      "effort": null,
       "rank": 31,
       "claim": "FrontierCode-AA 2.0 (Cognition's FrontierCode 2.0 tasks run by Artificial Analysis; an attempt scores 0 if it fails any blocking check, else 70% to 100%): mean reward 22.0% over 396 attempts in Kimi Code CLI; ranked among all the rows the file keeps from this part.",
       "source": "Artificial Analysis Coding Agent Index: FrontierCode-AA 2.0",
@@ -6351,7 +6351,7 @@
     {
       "task_class": "contained_feature",
       "model": "kimi-k3.1-pro",
-      "effort": "max",
+      "effort": null,
       "rank": 1,
       "claim": "Terminal-Bench 4.1 as Artificial Analysis runs it (each attempt passes or fails): mean reward 67.2% over 198 attempts in Kimi Code CLI; ranked among all the rows the file keeps from this part.",
       "source": "Artificial Analysis Coding Agent Index: Terminal-Bench 4.1 (AA)",
@@ -7308,7 +7308,7 @@
     {
       "task_class": "contained_feature",
       "model": "deepseek-v4-flash-0731",
-      "effort": "max",
+      "effort": null,
       "rank": 5,
       "claim": "Terminal Bench 2.1 (DeepSeek vendor table): V4-Flash-0731 82.7. Added for comparison with the target model(s) of this page.",
       "source": "DeepSeek-V4-Pro-0813 model card: Terminal Bench 2.1",
@@ -7374,7 +7374,7 @@
     {
       "task_class": "contained_feature",
       "model": "deepseek-v4-flash-0731",
-      "effort": "max",
+      "effort": null,
       "rank": 5,
       "claim": "DeepSWE (DeepSeek vendor table): V4-Flash-0731 54.4. Added for comparison with the target model(s) of this page.",
       "source": "DeepSeek-V4-Pro-0813 model card: DeepSWE",
