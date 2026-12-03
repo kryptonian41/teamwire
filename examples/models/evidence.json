@@ -8630,10 +8630,10 @@
       "model": "gpt-5.5",
       "effort": null,
       "rank": 1,
-      "claim": "DepBench (203 real dependency-upgrade tasks in npm, Maven, Go, Cargo and Python, graded by hidden tests, 30 minutes a task): GPT-5.5 solves 104 of 203 (51.2%) in its best harness, Codex. In Claude Code it solves 71 of 203. The paper says the spread between Codex and Claude Code is 33 tasks for GPT-5.5. The page states no effort.",
+      "claim": "DepBench, version 3 of the paper (revised 2026-11-23; 203 real dependency-upgrade tasks in npm, Maven, Go, Cargo and Python, graded by hidden tests, 60 minutes a task): GPT-5.5 solves 100 of 203 (49.3%) in its best harness, Copilot CLI. It solves 99 in Codex, 81 in OpenCode and 70 in Claude Code. The paper says the harness spread for GPT-5.5 is 30 tasks. The page states no effort.",
       "source": "DepBench dependency-upgrade study (arXiv 2608.30300)",
       "url": "https://arxiv.org/abs/2608.30300",
-      "published": "2026-08-31",
+      "published": "2026-11-23",
       "kind": "benchmark"
     },
     {
@@ -8641,10 +8641,10 @@
       "model": "claude-opus-4-8",
       "effort": null,
       "rank": 2,
-      "claim": "DepBench (203 real dependency-upgrade tasks in npm, Maven, Go, Cargo and Python, graded by hidden tests, 30 minutes a task): Claude Opus 4.8 solves 83 of 203 (40.9%) in its best harness, Copilot CLI. In Claude Code it solves 79 of 203. The paper says the spread between Copilot CLI and Claude Code is 4 tasks for Claude Opus 4.8. The page states no effort.",
+      "claim": "DepBench, version 3 of the paper (revised 2026-11-23; 203 real dependency-upgrade tasks in npm, Maven, Go, Cargo and Python, graded by hidden tests, 60 minutes a task): Claude Opus 4.8 solves 88 of 203 (43.3%) in its best harness, Copilot CLI. It solves 84 in Claude Code and 79 in OpenCode. The paper says the harness spread for Claude Opus 4.8 is 9 tasks. The page states no effort.",
       "source": "DepBench dependency-upgrade study (arXiv 2608.30300)",
       "url": "https://arxiv.org/abs/2608.30300",
-      "published": "2026-08-31",
+      "published": "2026-11-23",
       "kind": "benchmark"
     },
     {
@@ -8652,10 +8652,10 @@
       "model": "gemini-3.5-flash",
       "effort": null,
       "rank": 3,
-      "claim": "DepBench (203 real dependency-upgrade tasks in npm, Maven, Go, Cargo and Python, graded by hidden tests, 30 minutes a task): Gemini 3.5 Flash solves 53 of 203 (26.1%) in its best harness, Claude Code. It solves 51 of 203 in OpenCode and 52 in Copilot CLI. The paper says the spread between OpenCode and Claude Code is 2 tasks for Gemini. The page states no effort.",
+      "claim": "DepBench, version 3 of the paper (revised 2026-11-23; 203 real dependency-upgrade tasks in npm, Maven, Go, Cargo and Python, graded by hidden tests, 60 minutes a task): Gemini 3.5 Flash solves 57 of 203 (28.1%) in its two best harnesses, Claude Code and Copilot CLI. It solves 53 in OpenCode. The paper says the harness spread for Gemini is 4 tasks. The page states no effort.",
       "source": "DepBench dependency-upgrade study (arXiv 2608.30300)",
       "url": "https://arxiv.org/abs/2608.30300",
-      "published": "2026-08-31",
+      "published": "2026-11-23",
       "kind": "benchmark"
     },
     {
@@ -8773,10 +8773,10 @@
       "model": "claude-opus-4-6",
       "effort": "Adaptive High",
       "rank": 1,
-      "claim": "DDBench (tier 1: 31 bugs in distributed systems whose repair hinges on cross-process causality, concurrency and protocol invariants; hidden reproduction test; mini-swe-agent; models measured in August 2026): Claude Opus 4.6 passes 67.7% from the symptom alone and 67.7% when given extra debug context. The four concurrency-hazard bugs gain the most from debug context, but no per-model concurrency figure is given.",
+      "claim": "DDBench, version 2 of the paper (revised 2026-11-07; tier 1: 31 bugs in distributed systems whose repair hinges on cross-process causality, concurrency and protocol invariants; hidden reproduction test; mini-swe-agent): Claude Opus 4.6 passes 51.6% from the symptom alone and 64.5% when given extra debug context. The four concurrency-hazard bugs gain the most from debug context, but no per-model concurrency figure is given.",
       "source": "DDBench distributed-system repair study (arXiv 2608.14863)",
       "url": "https://arxiv.org/abs/2608.14863",
-      "published": "2026-08-14",
+      "published": "2026-11-07",
       "kind": "benchmark"
     },
     {
@@ -8784,10 +8784,10 @@
       "model": "gpt-5.4-mini",
       "effort": "High",
       "rank": 2,
-      "claim": "DDBench (tier 1: 31 bugs in distributed systems whose repair hinges on cross-process causality, concurrency and protocol invariants; hidden reproduction test; mini-swe-agent; models measured in August 2026): GPT-5.4 mini passes 45.2% from the symptom alone and 61.3% when given extra debug context. The four concurrency-hazard bugs gain the most from debug context, but no per-model concurrency figure is given.",
+      "claim": "DDBench, version 2 of the paper (revised 2026-11-07; tier 1: 31 bugs in distributed systems whose repair hinges on cross-process causality, concurrency and protocol invariants; hidden reproduction test; mini-swe-agent): GPT-5.4 mini passes 45.2% from the symptom alone and 61.3% when given extra debug context. The four concurrency-hazard bugs gain the most from debug context, but no per-model concurrency figure is given.",
       "source": "DDBench distributed-system repair study (arXiv 2608.14863)",
       "url": "https://arxiv.org/abs/2608.14863",
-      "published": "2026-08-14",
+      "published": "2026-11-07",
       "kind": "benchmark"
     },
     {
@@ -8795,10 +8795,10 @@
       "model": "claude-sonnet-4-6",
       "effort": "Adaptive High",
       "rank": 3,
-      "claim": "DDBench (tier 1: 31 bugs in distributed systems whose repair hinges on cross-process causality, concurrency and protocol invariants; hidden reproduction test; mini-swe-agent; models measured in August 2026): Claude Sonnet 4.6 passes 41.9% from the symptom alone and 61.3% when given extra debug context. The four concurrency-hazard bugs gain the most from debug context, but no per-model concurrency figure is given.",
+      "claim": "DDBench, version 2 of the paper (revised 2026-11-07; tier 1: 31 bugs in distributed systems whose repair hinges on cross-process causality, concurrency and protocol invariants; hidden reproduction test; mini-swe-agent): Claude Sonnet 4.6 passes 41.9% from the symptom alone and 58.1% when given extra debug context. The four concurrency-hazard bugs gain the most from debug context, but no per-model concurrency figure is given.",
       "source": "DDBench distributed-system repair study (arXiv 2608.14863)",
       "url": "https://arxiv.org/abs/2608.14863",
-      "published": "2026-08-14",
+      "published": "2026-11-07",
       "kind": "benchmark"
     },
     {
@@ -8806,10 +8806,10 @@
       "model": "gpt-5.4",
       "effort": "High",
       "rank": 3,
-      "claim": "DDBench (tier 1: 31 bugs in distributed systems whose repair hinges on cross-process causality, concurrency and protocol invariants; hidden reproduction test; mini-swe-agent; models measured in August 2026): GPT-5.4 passes 41.9% from the symptom alone and 67.7% when given extra debug context. The four concurrency-hazard bugs gain the most from debug context, but no per-model concurrency figure is given.",
+      "claim": "DDBench, version 2 of the paper (revised 2026-11-07; tier 1: 31 bugs in distributed systems whose repair hinges on cross-process causality, concurrency and protocol invariants; hidden reproduction test; mini-swe-agent): GPT-5.4 passes 41.9% from the symptom alone and 67.7% when given extra debug context. The four concurrency-hazard bugs gain the most from debug context, but no per-model concurrency figure is given.",
       "source": "DDBench distributed-system repair study (arXiv 2608.14863)",
       "url": "https://arxiv.org/abs/2608.14863",
-      "published": "2026-08-14",
+      "published": "2026-11-07",
       "kind": "benchmark"
     },
     {
@@ -8817,10 +8817,10 @@
       "model": "kimi-k2.5",
       "effort": null,
       "rank": 4,
-      "claim": "DDBench (tier 1: 31 bugs in distributed systems whose repair hinges on cross-process causality, concurrency and protocol invariants; hidden reproduction test; mini-swe-agent; models measured in August 2026): Kimi K2.5 passes 32.3% from the symptom alone and 38.7% when given extra debug context. The four concurrency-hazard bugs gain the most from debug context, but no per-model concurrency figure is given.",
+      "claim": "DDBench, version 2 of the paper (revised 2026-11-07; tier 1: 31 bugs in distributed systems whose repair hinges on cross-process causality, concurrency and protocol invariants; hidden reproduction test; mini-swe-agent): Kimi K2.5 passes 32.3% from the symptom alone and 38.7% when given extra debug context. The four concurrency-hazard bugs gain the most from debug context, but no per-model concurrency figure is given.",
       "source": "DDBench distributed-system repair study (arXiv 2608.14863)",
       "url": "https://arxiv.org/abs/2608.14863",
-      "published": "2026-08-14",
+      "published": "2026-11-07",
       "kind": "benchmark"
     },
     {
@@ -8828,10 +8828,10 @@
       "model": "glm-5",
       "effort": "Enabled",
       "rank": 5,
-      "claim": "DDBench (tier 1: 31 bugs in distributed systems whose repair hinges on cross-process causality, concurrency and protocol invariants; hidden reproduction test; mini-swe-agent; models measured in August 2026): GLM-5 passes 29.0% from the symptom alone and 45.2% when given extra debug context. The four concurrency-hazard bugs gain the most from debug context, but no per-model concurrency figure is given.",
+      "claim": "DDBench, version 2 of the paper (revised 2026-11-07; tier 1: 31 bugs in distributed systems whose repair hinges on cross-process causality, concurrency and protocol invariants; hidden reproduction test; mini-swe-agent): GLM-5 passes 29.0% from the symptom alone and 45.2% when given extra debug context. The four concurrency-hazard bugs gain the most from debug context, but no per-model concurrency figure is given.",
       "source": "DDBench distributed-system repair study (arXiv 2608.14863)",
       "url": "https://arxiv.org/abs/2608.14863",
-      "published": "2026-08-14",
+      "published": "2026-11-07",
       "kind": "benchmark"
     },
     {
@@ -8839,10 +8839,10 @@
       "model": "gemma-4-31b-it",
       "effort": "Enabled",
       "rank": 6,
-      "claim": "DDBench (tier 1: 31 bugs in distributed systems whose repair hinges on cross-process causality, concurrency and protocol invariants; hidden reproduction test; mini-swe-agent; models measured in August 2026): Gemma 4 31B, self-hosted passes 19.4% from the symptom alone and 38.7% when given extra debug context. The four concurrency-hazard bugs gain the most from debug context, but no per-model concurrency figure is given.",
+      "claim": "DDBench, version 2 of the paper (revised 2026-11-07; tier 1: 31 bugs in distributed systems whose repair hinges on cross-process causality, concurrency and protocol invariants; hidden reproduction test; mini-swe-agent): Gemma 4 31B, self-hosted passes 19.4% from the symptom alone and 38.7% when given extra debug context. The four concurrency-hazard bugs gain the most from debug context, but no per-model concurrency figure is given.",
       "source": "DDBench distributed-system repair study (arXiv 2608.14863)",
       "url": "https://arxiv.org/abs/2608.14863",
-      "published": "2026-08-14",
+      "published": "2026-11-07",
       "kind": "benchmark"
     },
     {
@@ -8850,10 +8850,10 @@
       "model": "glm-4.7",
       "effort": "Enabled",
       "rank": 7,
-      "claim": "DDBench (tier 1: 31 bugs in distributed systems whose repair hinges on cross-process causality, concurrency and protocol invariants; hidden reproduction test; mini-swe-agent; models measured in August 2026): GLM-4.7 passes 9.7% from the symptom alone and 48.4% when given extra debug context. The four concurrency-hazard bugs gain the most from debug context, but no per-model concurrency figure is given.",
+      "claim": "DDBench, version 2 of the paper (revised 2026-11-07; tier 1: 31 bugs in distributed systems whose repair hinges on cross-process causality, concurrency and protocol invariants; hidden reproduction test; mini-swe-agent): GLM-4.7 passes 9.7% from the symptom alone and 48.4% when given extra debug context. The four concurrency-hazard bugs gain the most from debug context, but no per-model concurrency figure is given.",
       "source": "DDBench distributed-system repair study (arXiv 2608.14863)",
       "url": "https://arxiv.org/abs/2608.14863",
-      "published": "2026-08-14",
+      "published": "2026-11-07",
       "kind": "benchmark"
     },
     {
@@ -8861,10 +8861,10 @@
       "model": "gpt-oss-120b",
       "effort": "Enabled",
       "rank": 8,
-      "claim": "DDBench (tier 1: 31 bugs in distributed systems whose repair hinges on cross-process causality, concurrency and protocol invariants; hidden reproduction test; mini-swe-agent; models measured in August 2026): GPT-OSS 120B, self-hosted passes 6.5% from the symptom alone and 29.0% when given extra debug context. The four concurrency-hazard bugs gain the most from debug context, but no per-model concurrency figure is given.",
+      "claim": "DDBench, version 2 of the paper (revised 2026-11-07; tier 1: 31 bugs in distributed systems whose repair hinges on cross-process causality, concurrency and protocol invariants; hidden reproduction test; mini-swe-agent): GPT-OSS 120B, self-hosted passes 6.5% from the symptom alone and 29.0% when given extra debug context. The four concurrency-hazard bugs gain the most from debug context, but no per-model concurrency figure is given.",
       "source": "DDBench distributed-system repair study (arXiv 2608.14863)",
       "url": "https://arxiv.org/abs/2608.14863",
-      "published": "2026-08-14",
+      "published": "2026-11-07",
       "kind": "benchmark"
     },
     {
