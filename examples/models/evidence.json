@@ -883,7 +883,7 @@
     },
     {
       "task_class": "contained_feature",
-      "model": "qwen3-coder-480b-a35b",
+      "model": "qwen3-coder",
       "effort": null,
       "rank": 10,
       "claim": "SWE-Bench Pro public set v1 (731 tasks, copyleft repos): 38.70% ±3.55.",
@@ -2632,7 +2632,7 @@
     },
     {
       "task_class": "read_only_survey",
-      "model": "mistral-large-4",
+      "model": "mistral-large-4-0",
       "effort": "high",
       "rank": 14,
       "claim": "SWE-Atlas-QnA-AA (Scale's 124 codebase questions, run three times each and graded by Artificial Analysis): mean reward 58.9% in Mistral Vibe.",
@@ -3303,7 +3303,7 @@
     },
     {
       "task_class": "judgement",
-      "model": "mistral-large-4",
+      "model": "mistral-large-4-0",
       "effort": "no reasoning",
       "rank": 44,
       "claim": "Raw review of 50 real PRs (158 core goldens), no tools, 3 passes, cross-family 3-judge panel: F2 33.8 (95% interval 24-45), precision 10.7, recall 73.2, $0.054 per PR, median 50 s.",
@@ -5360,7 +5360,7 @@
     },
     {
       "task_class": "contained_feature",
-      "model": "mistral-large-4",
+      "model": "mistral-large-4-0",
       "effort": "max",
       "rank": 36,
       "claim": "Terminal-Bench 4.1 (330 trials, multi-step command-line tasks; the board re-scored its 4.0 rows as 4.1): 27.58% ±3.9 in Claude Code, $718.40.",
@@ -5899,7 +5899,7 @@
     },
     {
       "task_class": "read_only_survey",
-      "model": "mistral-large-4",
+      "model": "mistral-large-4-0",
       "effort": "medium",
       "rank": 29,
       "claim": "SWE-Atlas-QnA-AA (Scale's 124 codebase questions, run three times each and graded by Artificial Analysis): mean reward 44.6% in Mistral Vibe.",
@@ -6009,7 +6009,7 @@
     },
     {
       "task_class": "contained_feature",
-      "model": "mistral-large-4",
+      "model": "mistral-large-4-0",
       "effort": "high",
       "rank": 36,
       "claim": "FrontierCode-AA 2.0 (Cognition's FrontierCode 2.0 tasks run by Artificial Analysis; an attempt scores 0 if it fails any blocking check, else 70% to 100%): mean reward 20.5% over 396 attempts in Mistral Vibe; ranked among all the rows the file keeps from this part.",
@@ -6064,7 +6064,7 @@
     },
     {
       "task_class": "contained_feature",
-      "model": "mistral-large-4",
+      "model": "mistral-large-4-0",
       "effort": "medium",
       "rank": 40,
       "claim": "FrontierCode-AA 2.0 (Cognition's FrontierCode 2.0 tasks run by Artificial Analysis; an attempt scores 0 if it fails any blocking check, else 70% to 100%): mean reward 17.9% over 396 attempts in Mistral Vibe; ranked among all the rows the file keeps from this part.",
@@ -6306,7 +6306,7 @@
     },
     {
       "task_class": "contained_feature",
-      "model": "mistral-large-4",
+      "model": "mistral-large-4-0",
       "effort": "high",
       "rank": 22,
       "claim": "Terminal-Bench 4.1 as Artificial Analysis runs it (each attempt passes or fails): mean reward 42.4% over 197 attempts in Mistral Vibe; ranked among all the rows the file keeps from this part.",
@@ -6361,7 +6361,7 @@
     },
     {
       "task_class": "contained_feature",
-      "model": "mistral-large-4",
+      "model": "mistral-large-4-0",
       "effort": "medium",
       "rank": 30,
       "claim": "Terminal-Bench 4.1 as Artificial Analysis runs it (each attempt passes or fails): mean reward 26.3% over 198 attempts in Mistral Vibe; ranked among all the rows the file keeps from this part.",
@@ -6636,7 +6636,7 @@
     },
     {
       "task_class": "contained_feature",
-      "model": "mistral-large-4",
+      "model": "mistral-large-4-0",
       "effort": null,
       "rank": 25,
       "claim": "Terminal-Bench 4.0 (66 tasks, Mini-SWE-agent harness, Vals AI runs it): 26.26% at $2.73 per test, row 36 of 72 on the board (the board lists 72 Mini-SWE-agent rows).",
@@ -7868,7 +7868,7 @@
     },
     {
       "task_class": "contained_feature",
-      "model": "mistral-large-4",
+      "model": "mistral-large-4-0",
       "effort": null,
       "rank": 1,
       "claim": "FrontierCode 2.0 (Mistral vendor chart): 19.7%, the top of a six-model chart that Mistral drew. The score is read from the chart's data, which pairs each model name with its value. The chart states no reasoning mode. The page's mode table marks High as the default.",
@@ -8748,7 +8748,7 @@
     },
     {
       "task_class": "concurrency_data_loss",
-      "model": "qwen3-coder-480b-a35b",
+      "model": "qwen3-coder",
       "effort": null,
       "rank": 4,
       "claim": "Spaghetti Bench (39 Java concurrency bugs; the 11 Spaghetti-Hard bugs are real Apache Kafka races; a patch counts only if Fray, a thread-schedule explorer, finds no failure; OpenHands scaffold; models measured in February 2026): with default tools Qwen 3 Coder 480B fixes 18.2% of the Kafka bugs and 70.0% of the 28 small single-file bugs on one try. The page states no effort. Ranking uses the Kafka bugs without Fray, the first of its two columns.",
@@ -9243,7 +9243,7 @@
     },
     {
       "task_class": "contained_feature",
-      "model": "mistral-large-4",
+      "model": "mistral-large-4-0",
       "effort": "high",
       "rank": 20,
       "claim": "FrontierCode-AA 2.0 (Artificial Analysis's run of Cognition's FrontierCode 2.0, 132 tasks): 15.0%. The score is read from the page's embedded model data, not from visible text. The page labels the row 'Mistral Large 4 (High)'.",
@@ -9441,7 +9441,7 @@
     },
     {
       "task_class": "contained_feature",
-      "model": "mistral-large-4",
+      "model": "mistral-large-4-0",
       "effort": "high",
       "rank": 17,
       "claim": "Terminal-Bench 4.1 (66 tasks, mini-swe-agent harness, pass@1 over three repeats, run by Artificial Analysis): 24.7%. The score is read from the page's embedded model data, not from visible text. The page labels the row 'Mistral Large 4 (High)'.",
