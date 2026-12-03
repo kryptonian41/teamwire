@@ -26,11 +26,11 @@ Every count in this note is the count after those changes.
 
 ## What changed
 
-`examples/models/evidence.json` now holds 1020 entries. Before this refresh it held 439. The refresh added 583 entries and removed 2. It changed 35 existing entries: it reworded two OpenAI Codex guide entries and 30 Artificial Analysis entries, and gave three entries the id pi lists. So 439 + 583 − 2 = 1020. Of the 583 added entries, 389 came from the three reports' drafts and 194 are board rows that the review found missing.
+`examples/models/evidence.json` now holds 1023 entries. Before this refresh it held 439. The refresh added 586 entries and removed 2. It changed 35 existing entries: it reworded two OpenAI Codex guide entries and 30 Artificial Analysis entries, and gave three entries the id pi lists. So 439 + 586 − 2 = 1023. Of the 586 added entries, 389 came from the three reports' drafts and 197 are board rows that the review found missing.
 
 | Report | Drafts | Applied as drafted | Changed before they went in | Left out |
 | --- | --- | --- | --- | --- |
-| srcboards: new rows on boards the file cites, and changes to old entries | 164 | 145 | 19 | 0 |
+| srcboards: new rows on boards the file cites, and changes to old entries | 164 | 144 | 20 | 0 |
 | srcmodels: new sources for in-scope models with no entry | 133 | 91 | 32 | 10 |
 | srcthin: new sources for the three thin classes | 105 | 77 | 28 | 0 |
 
@@ -39,13 +39,13 @@ The srcboards report's 164 drafts are 161 new rows, two changes to old entries a
 | Class | Before | After | Change |
 | --- | --- | --- | --- |
 | `concurrency_data_loss` | 6 | 21 | +15 |
-| `contained_feature` | 201 | 611 | +410 |
+| `contained_feature` | 201 | 614 | +413 |
 | `cross_cutting` | 82 | 86 | +4 |
 | `judgement` | 66 | 96 | +30 |
 | `mechanical_edit` | 18 | 108 | +90 |
 | `read_only_survey` | 55 | 67 | +12 |
 | `root_cause` | 11 | 31 | +20 |
-| total | 439 | 1020 | +581 |
+| total | 439 | 1023 | +584 |
 
 The two removed entries were both in `judgement`. The 32 added `judgement` entries are IronBee and Qodo review rows, so the class gains 30 net.
 
@@ -153,7 +153,7 @@ refresh did not add or change any of them.
 - **Board rows whose model is unclear.** The review added every in-scope row
   of six boards. Some rows stayed out because their name does not fix one
   listed model: "Muse Spark 1.3 Max" (a model, or Muse Spark 1.3 at max
-  effort), "DeepSeek V4" (Pro or Flash), "Mistral Large 4 Preview", "Gemini 3
+  effort; its Vals link names its own page, `meta_muse_spark_1_3_max`), "Mistral Large 4 Preview", "Gemini 3
   Pro (11/25)", "Gemini 2.5 Pro", "Hy4 Preview" and "Wonder Full". The section
   "Changes after review" lists every row left out of each board.
 - **Names matched through OpenRouter's display name.** OpenRouter names
@@ -494,6 +494,7 @@ Each row compares the draft with its entry in the file now. Reasons marked "fix 
 | srcboards | 36 | `gemini-3-flash-preview` | model id `gemini-3-flash` → `gemini-3-flash-preview` | the file had no form for this model; pi lists `gemini-3-flash-preview` |
 | srcboards | 39 | `gemini-3.1-pro-preview` | model id `gemini-3.1-pro` → `gemini-3.1-pro-preview` | the file had no form for this model; pi lists `gemini-3.1-pro-preview` |
 | srcboards | 40 | `gemini-3-flash-preview` | model id `gemini-3-flash` → `gemini-3-flash-preview` | the file had no form for this model; pi lists `gemini-3-flash-preview` |
+| srcboards | 45 | `glm-5.3-flash` | effort `none` → none stated; claim "Terminal-Bench 4.1 (330 trials, multi-step command-line tasks; the board re-scored its 4.0 rows as 4.1): 35.45% ±3.6 in Claude Code, $118.74." → "Terminal-Bench 4.1 (330 trials, multi-step command-line tasks; the board re-scored its 4.0 rows as 4.1): 35.45% ±3.6 in Claude Code, $118.74. The board's visible table shows only GLM-5.3-Flash at max. This row comes from the page's data, and only that data names an effort, so the effort is left empty." | fix round 2: only hidden page data names this row's effort |
 | srcboards | 50 | `mistral-large-4-0` | model id `mistral-large-4` → `mistral-large-4-0` | fix round 1: renamed to the id pi lists |
 | srcboards | 58 | `gemini-3.1-pro-preview` | model id `gemini-3.1-pro` → `gemini-3.1-pro-preview` | the file had no form for this model; pi lists `gemini-3.1-pro-preview` |
 | srcboards | 65 | `beam-1.0-501b-a23b` | model id `beam-1.0` → `beam-1.0-501b-a23b` | the file had no form for this model; pi lists `beam-1.0-501b-a23b` |
@@ -596,7 +597,7 @@ Six new groups ranked only the drafted rows, so in-scope rows that scored higher
 
 #### Artificial Analysis evaluations: FrontierCode-AA 2.0 (models)
 
-The group now holds 24 entries: 18 rows were added, and 6 earlier rows changed rank.
+The group now holds 24 entries: 18 rows were added in review, and 6 earlier rows changed rank.
 
 | Model | Effort | Score | Rank before review | Rank now | Added in review |
 | --- | --- | --- | --- | --- | --- |
@@ -629,7 +630,7 @@ Rows left out, because no harness lists the model or the name does not fix one m
 
 #### Artificial Analysis evaluations: Terminal-Bench 4.1 (models run in mini-swe-agent)
 
-The group now holds 24 entries: 18 rows were added, and 6 earlier rows changed rank.
+The group now holds 24 entries: 18 rows were added in review, and 6 earlier rows changed rank.
 
 | Model | Effort | Score | Rank before review | Rank now | Added in review |
 | --- | --- | --- | --- | --- | --- |
@@ -662,7 +663,7 @@ Rows left out, because no harness lists the model or the name does not fix one m
 
 #### Vals AI: SWE-bench Verified leaderboard
 
-The group now holds 64 entries: 56 rows were added, and 8 earlier rows changed rank.
+The group now holds 65 entries: 57 rows were added in review, and 8 earlier rows changed rank.
 
 | Model | Effort | Score | Rank before review | Rank now | Added in review |
 | --- | --- | --- | --- | --- | --- |
@@ -697,6 +698,7 @@ The group now holds 64 entries: 56 rows were added, and 8 earlier rows changed r
 | `gpt-5.3-codex` | none stated | 78.00% | – | 24 | yes |
 | `inkling` | none stated | 77.60% | 5 | 25 | no |
 | `claude-sonnet-4-6` | none stated | 77.40% | – | 26 | yes |
+| `deepseek-v4-pro` | none stated | 77.40% | – | 26 | yes |
 | `claude-opus-4-5` | `thinking` | 76.40% | – | 27 | yes |
 | `gpt-5.5` | none stated | 76.40% | – | 27 | yes |
 | `gpt-5.5` | none stated | 76.20% | – | 28 | yes |
@@ -731,11 +733,11 @@ The group now holds 64 entries: 56 rows were added, and 8 earlier rows changed r
 | `mistral-large-2512` | none stated | 41.40% | – | 48 | yes |
 | `gpt-oss-120b` | none stated | 33.60% | – | 49 | yes |
 
-Rows left out, because no harness lists the model or the name does not fix one model: "row 14 Muse Spark 1.2", "row 17 Qwen 3.8 Max", "row 21 Muse Spark 1.1", "row 25 Composer 2.5", "row 36 DeepSeek V4", "row 39 Gemini 3 Pro (11/25)", "row 40 GLM 5.1", "row 47 MiniMax-M2.1", "row 48 Muse Spark", "row 50 MiMo V2.5 Pro", "row 52 Qwen 3.6 Plus", "row 54 Qwen 3.6 Max Preview", "row 59 Qwen 3.5 Plus", "row 60 MiMo V2.5", "row 69 Qwen 3.7 Max", "row 74 Qwen 3.5 Flash", "row 78 Kimi K2 Thinking", "row 79 Grok 4", "row 80 Laguna M.1", "row 81 Laguna XS.2", "row 82 Gemini 2.5 Pro", "row 84 Grok 4 Fast (Reasoning)", "row 85 Grok 4.1 Fast (Reasoning)", "row 88 Command A".
+Rows left out, because no harness lists the model or the name does not fix one model: "row 14 Muse Spark 1.2", "row 17 Qwen 3.8 Max", "row 21 Muse Spark 1.1", "row 25 Composer 2.5", "row 39 Gemini 3 Pro (11/25)", "row 40 GLM 5.1", "row 47 MiniMax-M2.1", "row 48 Muse Spark", "row 50 MiMo V2.5 Pro", "row 52 Qwen 3.6 Plus", "row 54 Qwen 3.6 Max Preview", "row 59 Qwen 3.5 Plus", "row 60 MiMo V2.5", "row 69 Qwen 3.7 Max", "row 74 Qwen 3.5 Flash", "row 78 Kimi K2 Thinking", "row 79 Grok 4", "row 80 Laguna M.1", "row 81 Laguna XS.2", "row 82 Gemini 2.5 Pro", "row 84 Grok 4 Fast (Reasoning)", "row 85 Grok 4.1 Fast (Reasoning)", "row 88 Command A".
 
 #### Vals AI: Terminal-Bench 4.0 leaderboard
 
-The group now holds 58 entries: 45 rows were added, and 13 earlier rows changed rank.
+The group now holds 59 entries: 46 rows were added in review, and 13 earlier rows changed rank.
 
 | Model | Effort | Score | Rank before review | Rank now | Added in review |
 | --- | --- | --- | --- | --- | --- |
@@ -784,25 +786,26 @@ The group now holds 58 entries: 45 rows were added, and 13 earlier rows changed 
 | `inkling-2-small` | none stated | 12.63% | 8 | 37 | no |
 | `gemini-3.7-flash` | none stated | 12.12% | – | 38 | yes |
 | `gpt-5.6-luna` | none stated | 11.62% | – | 39 | yes |
-| `claude-sonnet-5` | none stated | 10.61% | – | 40 | yes |
-| `muse-spark-1.3` | none stated | 10.61% | – | 40 | yes |
-| `grok-4.5` | none stated | 8.59% | 9 | 41 | no |
-| `inkling-2-mini` | none stated | 6.57% | 10 | 42 | no |
-| `muse-spark-open` | none stated | 6.57% | 10 | 42 | no |
-| `gemini-3.5-flash` | none stated | 6.06% | – | 43 | yes |
-| `beam-1.0-501b-a23b` | none stated | 4.04% | – | 44 | yes |
-| `gemini-3.1-pro-preview` | none stated | 2.52% | – | 45 | yes |
-| `gpt-5.4-mini` | none stated | 2.52% | – | 45 | yes |
-| `minimax-m3` | none stated | 1.01% | – | 46 | yes |
-| `inkling` | none stated | 0.51% | 11 | 47 | no |
-| `inkling-small` | none stated | 0.00% | – | 48 | yes |
-| `nemotron-3.5-super-vl` | none stated | 0.00% | – | 48 | yes |
+| `deepseek-v4-pro` | none stated | 11.11% | – | 40 | yes |
+| `claude-sonnet-5` | none stated | 10.61% | – | 41 | yes |
+| `muse-spark-1.3` | none stated | 10.61% | – | 41 | yes |
+| `grok-4.5` | none stated | 8.59% | 9 | 42 | no |
+| `inkling-2-mini` | none stated | 6.57% | 10 | 43 | no |
+| `muse-spark-open` | none stated | 6.57% | 10 | 43 | no |
+| `gemini-3.5-flash` | none stated | 6.06% | – | 44 | yes |
+| `beam-1.0-501b-a23b` | none stated | 4.04% | – | 45 | yes |
+| `gemini-3.1-pro-preview` | none stated | 2.52% | – | 46 | yes |
+| `gpt-5.4-mini` | none stated | 2.52% | – | 46 | yes |
+| `minimax-m3` | none stated | 1.01% | – | 47 | yes |
+| `inkling` | none stated | 0.51% | 11 | 48 | no |
+| `inkling-small` | none stated | 0.00% | – | 49 | yes |
+| `nemotron-3.5-super-vl` | none stated | 0.00% | – | 49 | yes |
 
-Rows left out, because no harness lists the model or the name does not fix one model: "row 11 Wonder Full", "row 18 Qwen 4 Max", "row 19 MiniMax-M4", "row 26 Qwen 3.8 Max 0902", "row 30 Qwen 3.8 Max", "row 32 Step 5 Preview", "row 35 Mistral Large 4 Preview", "row 38 Muse Spark 1.3 Max", "row 54 DeepSeek V4", "row 58 Hy4 Preview", "row 62 Muse Spark 1.2", "row 64 Mercury 3", "row 69 MiMo V2.5 Pro", "row 72 Mercury 2.5".
+Rows left out, because no harness lists the model or the name does not fix one model: "row 11 Wonder Full", "row 18 Qwen 4 Max", "row 19 MiniMax-M4", "row 26 Qwen 3.8 Max 0902", "row 30 Qwen 3.8 Max", "row 32 Step 5 Preview", "row 35 Mistral Large 4 Preview", "row 38 Muse Spark 1.3 Max", "row 58 Hy4 Preview", "row 62 Muse Spark 1.2", "row 64 Mercury 3", "row 69 MiMo V2.5 Pro", "row 72 Mercury 2.5".
 
 #### Vals AI: Terminal-Bench 2.1 leaderboard
 
-The group now holds 59 entries: 50 rows were added, and 9 earlier rows changed rank.
+The group now holds 60 entries: 51 rows were added in review, and 9 earlier rows changed rank.
 
 | Model | Effort | Score | Rank before review | Rank now | Added in review |
 | --- | --- | --- | --- | --- | --- |
@@ -852,6 +855,7 @@ The group now holds 59 entries: 50 rows were added, and 9 earlier rows changed r
 | `kimi-k2.6` | none stated | 53.56% | – | 34 | yes |
 | `minimax-m3` | none stated | 53.56% | – | 34 | yes |
 | `nemotron-3-ultra-550b-a55b` | none stated | 50.94% | 4 | 35 | no |
+| `deepseek-v4-pro` | none stated | 50.19% | – | 36 | yes |
 | `gemini-3.5-flash-lite` | none stated | 50.19% | – | 36 | yes |
 | `ling-3.0-flash` | none stated | 50.19% | – | 36 | yes |
 | `minimax-m2.7` | none stated | 48.69% | 5 | 37 | no |
@@ -866,11 +870,11 @@ The group now holds 59 entries: 50 rows were added, and 9 earlier rows changed r
 | `command-a-plus` | none stated | 17.60% | – | 45 | yes |
 | `nemotron-3.5-lightning` | none stated | 10.86% | – | 46 | yes |
 
-Rows left out, because no harness lists the model or the name does not fix one model: "row 12 Muse Spark 1.3 Max", "row 29 Muse Spark 1.2", "row 30 Muse Spark 1.1", "row 35 Qwen 3.8 Max", "row 39 Qwen 3.7 Max", "row 40 MiMo V2.5", "row 41 Composer 2.5", "row 47 MiMo V2.5 Pro", "row 48 GLM 5.1", "row 50 Hy4 Preview", "row 56 Qwen 3.6 Plus", "row 57 Qwen 3.7 Plus", "row 61 Ling 3.0 Flash Fin", "row 62 DeepSeek V4", "row 71 Mercury 2.5", "row 73 Laguna M.1", "row 74 Laguna XS.2".
+Rows left out, because no harness lists the model or the name does not fix one model: "row 12 Muse Spark 1.3 Max", "row 29 Muse Spark 1.2", "row 30 Muse Spark 1.1", "row 35 Qwen 3.8 Max", "row 39 Qwen 3.7 Max", "row 40 MiMo V2.5", "row 41 Composer 2.5", "row 47 MiMo V2.5 Pro", "row 48 GLM 5.1", "row 50 Hy4 Preview", "row 56 Qwen 3.6 Plus", "row 57 Qwen 3.7 Plus", "row 61 Ling 3.0 Flash Fin", "row 71 Mercury 2.5", "row 73 Laguna M.1", "row 74 Laguna XS.2".
 
 #### Vals AI Code Migration v1.1 leaderboard
 
-The group now holds 26 entries: 7 rows were added, and 3 earlier rows changed rank.
+The group now holds 26 entries: 7 rows were added in review, and 3 earlier rows changed rank.
 
 | Model | Effort | Score | Rank before review | Rank now | Added in review |
 | --- | --- | --- | --- | --- | --- |
@@ -930,6 +934,9 @@ The DepBench entries cite <https://arxiv.org/abs/2608.30300>, which now serves v
 | Artificial Analysis Coding Agent Index: Terminal-Bench 4.1 (AA) | `kimi-k3.1-pro` | `max` | none stated | the row's label shows no effort; only a hidden data field says `max` |
 | DeepSeek-V4-Pro-0813 model card: Terminal Bench 2.1 | `deepseek-v4-flash-0731` | `max` | none stated | the card states max effort only for DeepSeek-V4-Pro-0813, not for this column |
 | DeepSeek-V4-Pro-0813 model card: DeepSWE | `deepseek-v4-flash-0731` | `max` | none stated | the card states max effort only for DeepSeek-V4-Pro-0813, not for this column |
+| Terminal-Bench 4.1 leaderboard | `glm-5.3-flash` | `none` | none stated | fix round 2: the visible table shows only GLM-5.3-Flash at max; only hidden page data names this row's effort |
+
+The GLM-5.3-Flash entry also gained a sentence that says its row comes from the page's data. Its score and rank did not change.
 
 ### Phrases the page does not hold, and a url
 
@@ -962,6 +969,21 @@ With the old ids, `teamwire models --harness pi --for contained_feature` showed 
 | Spaghetti Bench concurrency bug fixing (CMU PASTA Lab) | `concurrency_data_loss` | none stated | 4 | `qwen3-coder-480b-a35b` | `qwen3-coder` |
 | Artificial Analysis evaluations: FrontierCode-AA 2.0 (models) | `contained_feature` | `high` | 20 | `mistral-large-4` | `mistral-large-4-0` |
 | Artificial Analysis evaluations: Terminal-Bench 4.1 (models run in mini-swe-agent) | `contained_feature` | `high` | 17 | `mistral-large-4` | `mistral-large-4-0` |
+
+### Second review round
+
+A closer checked the first round's changes on 2026-12-04 and reported two more findings. Both held against their pages.
+
+- On the three Vals boards, the row named "DeepSeek V4" links to Vals' model page `deepseek_deepseek-v4-pro`. The boards' other DeepSeek rows link to their own pages, such as `deepseek_deepseek-v4-pro-0813`. Pi lists `deepseek-v4-pro`, so the lead ruled that the three rows go in. They had been left out as "Pro or Flash".
+- One Terminal-Bench 4.1 entry took effort `none` from hidden page data only. Its effort is now empty, by the rule this note states.
+
+| Source | Board row | Score | Rank now |
+| --- | --- | --- | --- |
+| Vals AI: SWE-bench Verified leaderboard | 36 | 77.40% | 26 |
+| Vals AI: Terminal-Bench 4.0 leaderboard | 54 | 11.11% | 40 |
+| Vals AI: Terminal-Bench 2.1 leaderboard | 62 | 50.19% | 36 |
+
+On SWE-bench Verified and Terminal-Bench 2.1 the new row ties an existing score, so no other rank moved. On Terminal-Bench 4.0, every entry below 11.11% moved down one rank. The table for each board above shows the ranks as they are now.
 
 ### Repeated keys
 
@@ -1020,7 +1042,7 @@ Each table covers one report. "Applied" means the draft went in as drafted. "Cha
 | 42 | Terminal-Bench 4.1 leaderboard | `contained_feature` | `gemini-4-argon` | `high` | 14 | applied |
 | 43 | Terminal-Bench 4.1 leaderboard | `contained_feature` | `muse-wonder` | `xhigh` | 23 | applied |
 | 44 | Terminal-Bench 4.1 leaderboard | `contained_feature` | `glm-5.3-flash` | `max` | 32 | applied |
-| 45 | Terminal-Bench 4.1 leaderboard | `contained_feature` | `glm-5.3-flash` | `none` | 33 | applied |
+| 45 | Terminal-Bench 4.1 leaderboard | `contained_feature` | `glm-5.3-flash` | none stated | 33 | changed |
 | 46 | Terminal-Bench 4.1 leaderboard | `contained_feature` | `deepseek-v4.1-flash-1017` | `max` | 30 | applied |
 | 47 | Terminal-Bench 4.1 leaderboard | `contained_feature` | `hy4` | `max` | 31 | applied |
 | 48 | Terminal-Bench 4.1 leaderboard | `contained_feature` | `hy4-flash` | `none` | 51 | applied |
@@ -1154,10 +1176,10 @@ Each table covers one report. "Applied" means the draft went in as drafted. "Cha
 | 7 | Vals AI: Terminal-Bench 4.0 leaderboard | `contained_feature` | `minimax-m3.1-flash` | none stated | 26 | applied |
 | 8 | Vals AI: Terminal-Bench 4.0 leaderboard | `contained_feature` | `deepseek-v4-pro-0813` | none stated | 35 | applied |
 | 9 | Vals AI: Terminal-Bench 4.0 leaderboard | `contained_feature` | `inkling-2-small` | none stated | 37 | applied |
-| 10 | Vals AI: Terminal-Bench 4.0 leaderboard | `contained_feature` | `grok-4.5` | none stated | 41 | applied |
-| 11 | Vals AI: Terminal-Bench 4.0 leaderboard | `contained_feature` | `inkling-2-mini` | none stated | 42 | applied |
-| 12 | Vals AI: Terminal-Bench 4.0 leaderboard | `contained_feature` | `muse-spark-open` | none stated | 42 | applied |
-| 13 | Vals AI: Terminal-Bench 4.0 leaderboard | `contained_feature` | `inkling` | none stated | 47 | applied |
+| 10 | Vals AI: Terminal-Bench 4.0 leaderboard | `contained_feature` | `grok-4.5` | none stated | 42 | applied |
+| 11 | Vals AI: Terminal-Bench 4.0 leaderboard | `contained_feature` | `inkling-2-mini` | none stated | 43 | applied |
+| 12 | Vals AI: Terminal-Bench 4.0 leaderboard | `contained_feature` | `muse-spark-open` | none stated | 43 | applied |
+| 13 | Vals AI: Terminal-Bench 4.0 leaderboard | `contained_feature` | `inkling` | none stated | 48 | applied |
 | 14 | Vals AI: SWE-bench Verified leaderboard | `contained_feature` | `deepseek-v4-pro-0813` | none stated | 2 | changed |
 | 15 | Vals AI: SWE-bench Verified leaderboard | `contained_feature` | `grok-4.5` | none stated | 12 | changed |
 | 16 | Vals AI: SWE-bench Verified leaderboard | `contained_feature` | `qwen3.8-2.4t-a95b` | none stated | – | left out |
