@@ -47,7 +47,20 @@ The two removed entries were both in `judgement`. The 32 added `judgement` entri
 
 The file's `as_of` moved from 2026-11-30 to 2026-12-03. Only the entries named in this note were read on 2026-12-03. Every other entry keeps the reading date its own note gives.
 
-Six (source, model, effort, class) keys now appear twice. Each pair is the same model in two harnesses on one Artificial Analysis part, such as GPT-6 Luna at `max` in Codex and in pi. The claim names the harness, so the two entries say different things. The file held three such pairs before this refresh. The brief's rule on duplicates covers two drafts of one row, and no two drafts here carry one row.
+10 (source, model, effort, class) keys appear more than once. Each repeat is the same model in a different harness on one board, and each claim names its harness. The lead ruled on 2026-12-03 that such rows stay. The file held three repeated keys before this refresh, each twice.
+
+| Source | Model | Effort | Class | Entries | Harnesses the claims name |
+| --- | --- | --- | --- | --- | --- |
+| Artificial Analysis Coding Agent Index: FrontierCode-AA 2.0 | `glm-5.3-flash` | `max` | `contained_feature` | 3 | Claude Code, Opencode, Pi |
+| Artificial Analysis Coding Agent Index: FrontierCode-AA 2.0 | `gpt-6-luna` | `max` | `contained_feature` | 3 | Codex, Claude Code, pi |
+| Artificial Analysis Coding Agent Index: SWE-Atlas-QnA-AA | `glm-5.3-flash` | `max` | `read_only_survey` | 3 | Claude Code, Mistral Vibe, Pi |
+| Artificial Analysis Coding Agent Index: SWE-Atlas-QnA-AA | `gpt-6-luna` | `max` | `read_only_survey` | 3 | Codex, Claude Code, pi |
+| Artificial Analysis Coding Agent Index: Terminal-Bench 4.1 (AA) | `glm-5.3-flash` | `max` | `contained_feature` | 2 | Claude Code, Pi |
+| Artificial Analysis Coding Agent Index: Terminal-Bench 4.1 (AA) | `gpt-6-luna` | `max` | `contained_feature` | 3 | Codex, Claude Code, pi |
+| Vals AI: SWE-bench Verified leaderboard | `claude-opus-4-8` | none stated | `contained_feature` | 2 | Mini-SWE-agent, Claude Code |
+| Vals AI: SWE-bench Verified leaderboard | `gpt-5.5` | none stated | `contained_feature` | 3 | Mini-SWE-agent, Codex, Factory |
+| Vals AI: Terminal-Bench 2.1 leaderboard | `claude-opus-4-8` | none stated | `contained_feature` | 2 | Terminus 2, Claude Code |
+| Vals AI: Terminal-Bench 2.1 leaderboard | `gpt-5.5` | none stated | `contained_feature` | 3 | Terminus 2, Codex, Factory |
 
 ## Decisions this refresh followed
 
