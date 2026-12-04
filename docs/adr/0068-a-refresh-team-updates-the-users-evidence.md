@@ -75,6 +75,11 @@ These follow from them:
   because the team adds no tests.
 - A git folder whose `.gitignore` lacks `.worktrees/` gets the line and a
   commit from `refresh`, because launch refuses a worktree member otherwise.
+- A second `refresh` of the same team refuses while
+  `$TEAMWIRE_HOME/evidence-work/<team>/` exists (lead, 2026-12-04).
+  `--force` writes the plan again, but a work repository that holds any
+  commit after its seed commit is never seeded again, because that would
+  put the user's older copy over the team's unapplied work.
 
 ## Alternatives considered
 

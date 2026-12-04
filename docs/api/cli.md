@@ -1559,8 +1559,15 @@ there. It prints the files, the order of the waves, `teamwire launch
 and for a folder without git `teamwire evidence apply --from <repo>`.
 
 Refuses with exit 1 when the user has no copy, and when DIR already holds a
-`wave1.json`, unless `--force`. A NAME that is not a team name is a usage
-error, exit 3.
+`wave1.json`, unless `--force`. It also refuses when an earlier refresh of
+the same team left `$TEAMWIRE_HOME/evidence-work/<team>/`, plan or work
+repository, and names the path: pick another `--team` name or remove the
+folder. `--force` writes the plan again, and reseeds a work repository only
+while it holds nothing but its seed commit. A work repository with any
+commit after the seed, on any branch (`git rev-list --all --count` above
+1), is never copied over, even with `--force`; the message says to run
+`teamwire evidence apply --from <repo>` first. A NAME that is not a team
+name is a usage error, exit 3.
 
 ### `teamwire evidence apply --from DIR [--replace] [--dry-run]`
 

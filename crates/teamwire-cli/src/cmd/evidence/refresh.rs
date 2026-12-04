@@ -7,8 +7,9 @@
 //! folder without git, they work on a copy at
 //! `<home>/evidence-work/<team>/repo/`, which `evidence apply` copies back.
 //!
-//! Never: overwrite a spec without `--force`, or change the user's folder
-//! beyond adding `.worktrees/` to a git folder's `.gitignore`.
+//! Never: overwrite a spec without `--force`, seed a work repository that
+//! holds a team's commits, or change the user's folder beyond adding
+//! `.worktrees/` to a git folder's `.gitignore`.
 
 mod plan;
 
@@ -57,6 +58,9 @@ pub(super) fn run(
         .out
         .clone()
         .unwrap_or_else(|| work_dir(home, &team).join("plan"));
+    if let Err(why) = earlier_refresh(platform, &work_dir(home, &team), &team, args.force) {
+        return fail(COMMAND, &why, REFUSED);
+    }
     if out.join("wave1.json").exists() && !args.force {
         return fail(
             COMMAND,
@@ -74,6 +78,51 @@ pub(super) fn run(
         }
         Err(e) => fail(COMMAND, &e, REFUSED),
     }
+}
+
+/// Refuses when an earlier refresh of `team` left `work`, so a second run
+/// never copies the user's older evidence over a team's work. `force`
+/// lets the plan be written again, but a work repository that holds a
+/// commit after its seed commit, on any branch, is never seeded again.
+fn earlier_refresh(
+    platform: &dyn Platform,
+    work: &Path,
+    team: &str,
+    force: bool,
+) -> Result<(), String> {
+    if !work.exists() {
+        return Ok(());
+    }
+    let repo = work.join("repo");
+    if repo.exists() && !only_seeded(platform, &repo) {
+        return Err(format!(
+            "{} holds work of an earlier refresh of team {team}, commits after its seed \
+             commit, and refresh never copies over it; run teamwire evidence apply --from {} \
+             first, then remove {}, or pick another --team name",
+            repo.display(),
+            repo.display(),
+            work.display()
+        ));
+    }
+    if force {
+        return Ok(());
+    }
+    Err(format!(
+        "{} already exists from an earlier refresh of team {team}; pick another --team name, \
+         remove the folder, or pass --force to write its plan again",
+        work.display()
+    ))
+}
+
+/// True when `repo` is a git repository whose every branch holds only the
+/// seed commit `refresh` made. Anything else, a folder git cannot read
+/// included, counts as work.
+fn only_seeded(platform: &dyn Platform, repo: &Path) -> bool {
+    platform
+        .run(&git(repo, &["rev-list", "--all", "--count"]), GIT_TIMEOUT)
+        .ok()
+        .filter(teamwire_core::RunOutput::success)
+        .is_some_and(|o| o.stdout_trimmed() == "1")
 }
 
 /// Reads the user's copy, makes the repository the members work on, and

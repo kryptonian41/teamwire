@@ -284,6 +284,104 @@ fn a_git_folder_without_the_worktrees_line_gets_it_committed() {
     assert_eq!(spec(&plan, 2)["children"][0]["base"], "trunk");
 }
 
+/// A second refresh of a team must not copy the user's older evidence over
+/// the work its team merged or committed in the work repository.
+#[test]
+fn a_second_refresh_of_a_team_never_copies_over_its_work() {
+    let home = home_with_evidence(false);
+    let args = ["evidence", "refresh", "--team", "evr"];
+    assert_eq!(teamwire(home.path(), &[], &args).code, 0);
+    let work = home.path().join("evidence-work/evr");
+    let repo = work.join("repo");
+    // The team's merged result, then a branch it has not merged.
+    let merged = evidence_text().replace("2026-12-01", "2026-12-20");
+    std::fs::write(repo.join("evidence.json"), &merged).unwrap();
+    git(&repo, &["commit", "-q", "-am", "merge evr/evdata"]);
+    let other = home.path().join("other");
+    let out = other.to_str().unwrap();
+    for extra in [
+        &["--out", out][..],
+        &["--out", out, "--force"],
+        &["--force"],
+    ] {
+        let run = teamwire(home.path(), &[], &[&args[..], extra].concat());
+        assert_eq!(run.code, 1, "{extra:?}: {}{}", run.out, run.err);
+        assert!(
+            run.err.contains(&format!(
+                "{} holds work of an earlier refresh of team evr",
+                repo.display()
+            )),
+            "{extra:?}: {}",
+            run.err
+        );
+        assert!(
+            run.err.contains(&format!(
+                "teamwire evidence apply --from {}",
+                repo.display()
+            )),
+            "{}",
+            run.err
+        );
+    }
+    assert_eq!(
+        std::fs::read_to_string(repo.join("evidence.json")).unwrap(),
+        merged
+    );
+    assert_eq!(git(&repo, &["rev-list", "--count", "HEAD"]), "2");
+    assert!(!other.exists());
+}
+
+#[test]
+fn a_commit_on_an_unmerged_branch_is_work_too() {
+    let home = home_with_evidence(false);
+    let args = ["evidence", "refresh", "--team", "evr"];
+    assert_eq!(teamwire(home.path(), &[], &args).code, 0);
+    let repo = home.path().join("evidence-work/evr/repo");
+    git(&repo, &["checkout", "-q", "-b", "evr/evdata"]);
+    std::fs::write(repo.join("notes/draft.md"), "draft\n").unwrap();
+    git(&repo, &["add", "-A"]);
+    git(&repo, &["commit", "-q", "-m", "draft"]);
+    git(&repo, &["checkout", "-q", "main"]);
+    let run = teamwire(home.path(), &[], &[&args[..], &["--force"]].concat());
+    assert_eq!(run.code, 1, "{}{}", run.out, run.err);
+    assert!(
+        run.err.contains("holds work of an earlier refresh"),
+        "{}",
+        run.err
+    );
+}
+
+#[test]
+fn a_second_refresh_needs_another_name_or_force_to_rewrite_its_plan() {
+    let home = home_with_evidence(false);
+    let args = ["evidence", "refresh", "--team", "evr"];
+    assert_eq!(teamwire(home.path(), &[], &args).code, 0);
+    let work = home.path().join("evidence-work/evr");
+    let other = home.path().join("other");
+    let run = teamwire(
+        home.path(),
+        &[],
+        &[&args[..], &["--out", other.to_str().unwrap()]].concat(),
+    );
+    assert_eq!(run.code, 1, "{}{}", run.out, run.err);
+    assert!(
+        run.err.contains(&format!(
+            "{} already exists from an earlier refresh of team evr; pick another --team name",
+            work.display()
+        )),
+        "{}",
+        run.err
+    );
+    assert!(!other.exists());
+    // Only the seed commit is there, so --force writes the plan again.
+    let forced = teamwire(home.path(), &[], &[&args[..], &["--force"]].concat());
+    assert_eq!(forced.code, 0, "{}{}", forced.out, forced.err);
+    assert_eq!(
+        git(&work.join("repo"), &["rev-list", "--all", "--count"]),
+        "1"
+    );
+}
+
 // ---- the specs pass launch's validation ----
 
 /// A platform that runs real processes (the launch check asks git about the
