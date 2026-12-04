@@ -146,14 +146,17 @@ export function parseArchiveName(dir: string): { team: string; date: string; tim
   return { team: m[1]!, date: m[2]!, time: m[3] ?? "" };
 }
 
-/** The archive's directory when its name parses and it is a real directory under `archive/`. */
-export async function archiveDir(home: string, dir: string): Promise<string | null> {
+/** With exactName, return the canonical path of this named archive, never
+ * a sibling reached by an alias. The archive root itself may live elsewhere. */
+export async function archiveDir(home: string, dir: string, { exactName = false } = {}): Promise<string | null> {
   if (!parseArchiveName(dir)) return null;
   const path = join(home, "archive", dir);
   try {
     const [realBase, real] = await Promise.all([realpath(join(home, "archive")), realpath(path)]);
-    if (!inside(realBase, real) || relative(realBase, real).includes(sep)) return null;
-    return (await stat(real)).isDirectory() ? path : null;
+    const child = relative(realBase, real);
+    if (!inside(realBase, real) || child.includes(sep) || (exactName && child !== dir)) return null;
+    if (!(await stat(real)).isDirectory()) return null;
+    return exactName ? real : path;
   } catch {
     return null;
   }
@@ -162,8 +165,8 @@ export async function archiveDir(home: string, dir: string): Promise<string | nu
 /** Only an absent facts.json is unavailable. Neither a bad file nor a sibling
  * archive under the same team name is evidence of an empty snapshot. */
 export async function readArchiveMemory(home: string, dir: string): Promise<{ ok: true; snapshot: FactSnapshot | null } | { ok: false; problem: Problem }> {
-  const archive = await archiveDir(home, dir);
-  if (!archive || await realpath(archive) !== join(await realpath(home), "archive", dir)) return notFound(`no archive named ${dir}`);
+  const archive = await archiveDir(home, dir, { exactName: true });
+  if (!archive) return notFound(`no archive named ${dir}`);
   const unsafe = { ok: false, problem: { code: "forbidden", detail: "facts.json must be a regular unlinked file in this archive" } } as const;
   const tooLarge = { ok: false, problem: { code: "too_large", detail: `facts.json exceeds the ${MAX_FILE_BYTES} byte snapshot limit` } } as const;
   let file;

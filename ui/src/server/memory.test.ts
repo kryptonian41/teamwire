@@ -7,6 +7,7 @@ import snapshot from "../../fixtures/archive-memory.json";
 import { MAX_FILE_BYTES } from "../shared/api.ts";
 import { createApp } from "./app.ts";
 import { createRunner } from "./cli.ts";
+import { readArchiveMemory } from "./files.ts";
 import { createPoller } from "./poller.ts";
 import { createSecurity } from "./security.ts";
 
@@ -133,6 +134,16 @@ for (const [day,code] of [[4,"shape_changed"],[5,"too_large"],[6,"forbidden"],[7
   expect(await res.json()).toMatchObject({code});
   expect(res.ok).toBe(false);
 });
+test("a symlinked archive root keeps the selected snapshot and refuses a sibling alias", async () => {
+  const linkedHome = join(home, "linked-home");
+  await mkdir(linkedHome);
+  await symlink(join(home, "archive"), join(linkedHome, "archive"));
+  const saved = await readArchiveMemory(linkedHome, archive(1));
+  expect(saved).toMatchObject({ok:true, snapshot:{entries:[{display_id:"f003"}]}});
+  expect(await readArchiveMemory(linkedHome, archive(2))).toEqual({ok:true, snapshot:{entries:[],errors:[]}});
+  expect(await readArchiveMemory(linkedHome, archive(10))).toMatchObject({ok:false, problem:{code:"not_found"}});
+});
+
 test("an archive alias or encoded path cannot read a sibling snapshot", async () => {
   for (const name of [archive(10),"..%2Fmembers",`${archive(1)}%2Fother`]) {
     const res = await get(`/api/archives/${name}/memory`);
