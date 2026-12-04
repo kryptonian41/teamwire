@@ -41,9 +41,12 @@ claims into evidence and write one integrated report.
   builds reuse them. Members can have different setups (cargo, bun).
   Your brief names each member's setup command; when it does not, write
   that under 'Questions for the parent' and run the checks without it.
-  Run each one once in the clone, the first time you check that member:
-  put the clone's path where the command reads `$1`, and run it from the
-  clone's directory. That install is allowed,
+  Run each one once in the clone, the first time you check that member,
+  as launch ran it: write the command, unchanged, to a file in your scratch
+  folder, then run
+  `cd <clone> && TEAMWIRE_ROLE=<role> TEAMWIRE_CHILD_CWD="$PWD" sh -c "$(cat <setup file>)" teamwire-setup "$PWD"`.
+  Then `$1`, `$TEAMWIRE_CHILD_CWD` and the directory all name the clone,
+  whichever of them the command reads. That install is allowed,
   as an exception to the no-installs rule. Never copy `target/`,
   `node_modules` or any build folder from another checkout: each copied
   file is a new file that the machine's security agent scans, so a copy

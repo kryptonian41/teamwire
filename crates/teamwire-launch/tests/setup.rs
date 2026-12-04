@@ -736,3 +736,92 @@ fn the_added_exclude_lines_are_recorded_when_the_member_starts() {
         ]
     );
 }
+
+/// The closer replays each member's `setup` in its own clone. Its seat rules
+/// give the exact command, and that command hands the snippet the clone the
+/// way launch hands it the worktree: as `$1`, as `$TEAMWIRE_CHILD_CWD` and as
+/// the working directory, with the member's role. A snippet in either form
+/// the skill recommends, `$1` or a script given `"$TEAMWIRE_CHILD_CWD"`, then
+/// sets up the clone and never an empty path.
+#[test]
+fn the_closer_replays_a_setup_with_the_clone_as_launch_gives_the_worktree() {
+    use teamwire_core::{Command, MemberKind, Platform, Role, TeamName};
+    use teamwire_launch::{ContractParts, render_contract};
+
+    let rig = Rig::new();
+    let team = TeamName::parse("demo").unwrap();
+    let contract = render_contract(&ContractParts {
+        team: &team,
+        role: &Role::parse("closer").unwrap(),
+        kind: MemberKind::Closer,
+        report_file: &rig.work.path().join("closer.md"),
+        outbox_dir: &rig.work.path().join("outbox"),
+        teamwire_bin: std::path::Path::new("/opt/x/teamwire"),
+        check: None,
+        owns: &[],
+        quiet: false,
+    });
+    let flat = contract.split_whitespace().collect::<Vec<_>>().join(" ");
+    let replay = flat
+        .split('`')
+        .skip(1)
+        .step_by(2)
+        .find(|span| span.contains("teamwire-setup"));
+    assert!(
+        replay.is_some(),
+        "the closer's seat rules give no command that replays a setup: {flat}"
+    );
+    let replay = replay.unwrap_or_default();
+
+    let clone = rig.work.path().join("clone");
+    std::fs::create_dir_all(&clone).unwrap();
+    let record = rig.work.path().join("record.sh");
+    common::write(
+        &record,
+        "printf '%s|%s|%s|%s' \"$1\" \"$TEAMWIRE_CHILD_CWD\" \"$TEAMWIRE_ROLE\" \"$(pwd)\" > \"$1/out-script.txt\"\n",
+    );
+    let snippets = [
+        (
+            "out-dollar-one.txt",
+            "printf '%s|%s|%s|%s' \"$1\" \"$TEAMWIRE_CHILD_CWD\" \"$TEAMWIRE_ROLE\" \"$(pwd)\" > \"$1/out-dollar-one.txt\"".to_owned(),
+        ),
+        (
+            "out-script.txt",
+            format!("sh '{}' \"$TEAMWIRE_CHILD_CWD\"", record.display()),
+        ),
+    ];
+    let clone_text = clone.display().to_string();
+    for (out, snippet) in snippets {
+        let file = rig.work.path().join("setup-api.txt");
+        common::write(&file, &snippet);
+        let line = replay
+            .replace("<clone>", &clone_text)
+            .replace("<setup file>", &file.display().to_string())
+            .replace("<role>", "api");
+        // The closer's shell has its own role and no member variables.
+        let run = rig
+            .platform
+            .run(
+                &Command::new("sh")
+                    .args(["-c", line.as_str()])
+                    .env("TEAMWIRE_ROLE", "closer"),
+                std::time::Duration::from_secs(30),
+            )
+            .unwrap();
+        assert!(
+            run.success(),
+            "{line}: {}",
+            String::from_utf8_lossy(&run.stderr)
+        );
+        let got = std::fs::read_to_string(clone.join(out)).unwrap_or_default();
+        let (vars, dir) = got.rsplit_once('|').unwrap_or_default();
+        let want = [clone_text.as_str(), &clone_text, "api"].join("|");
+        assert_eq!(vars, want, "{out} from {line}");
+        // The shell may print the directory through a symlinked parent.
+        assert_eq!(
+            std::fs::canonicalize(dir).ok(),
+            std::fs::canonicalize(&clone).ok(),
+            "{out} ran in {dir}"
+        );
+    }
+}
