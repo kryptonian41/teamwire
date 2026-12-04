@@ -169,8 +169,9 @@ fn a_blocking_question_is_settled_first_and_a_later_choice_waits() {
 }
 
 /// A normal verify runs the member's check. The lead reads one captured
-/// copy, keeps the exit code through a pipe, and runs verify again only for
-/// a new final verdict. A waiver runs no check.
+/// copy, keeps a failing exit status as the line's own status, and runs
+/// verify again only for a new final verdict. A waiver runs no check. The
+/// loop over roles fails when any role fails, not only the last one.
 #[test]
 fn a_normal_verify_runs_the_check_and_its_output_is_read_once() {
     let skill = example("skills/teamwire/SKILL.md");
@@ -188,12 +189,14 @@ fn a_normal_verify_runs_the_check_and_its_output_is_read_once() {
              code",
             "instead of running verify again to filter or count",
             "out=/abs/path/verify-api.txt; teamwire verify <team> --role api > \"$out\" 2>&1; \
-             code=$?; cat \"$out\"; echo \"exit $code\"",
+             code=$?; cat \"$out\"; echo \"exit $code\"; test \"$code\" -eq 0",
             "`--waive` runs no check: it works out the member's diff flags again at its current \
              HEAD and stores one waiver",
             "Run verify again for a new final verdict after",
             "does not forbid a justified retry or the closer's own runs",
-            "for r in api web; do teamwire verify <team> --role \"$r\"; done",
+            "rc=0; for r in api web; do teamwire verify <team> --role \"$r\" || rc=1; done; \
+             test \"$rc\" -eq 0",
+            "A line's status is its last command's",
         ],
     );
 }

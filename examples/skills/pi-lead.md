@@ -15,8 +15,8 @@ This skill was written for Claude Code. These changes hold in every section.
   `teamwire watch <team>` with Monitor, call the `teamwire_watch` tool with
   the team's name. Each line reaches you as a message from teamwire once
   your turn's tool calls finish, and starts a turn when you are idle. Never
-  run `teamwire watch` through bash: the lead package refuses it. Where this
-  skill quotes a line that names Monitor, teamwire prints these instead:
+  run `teamwire watch` through bash: the lead package refuses it. In place
+  of lines that name Monitor, teamwire prints these:
 
   ```
   watch: call the teamwire_watch tool with team <team>

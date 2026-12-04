@@ -1583,7 +1583,9 @@ fn the_speckit_fix_round_states_what_the_pilot_showed() {
 #[test]
 fn every_amendment_notice_merges_with_no_ff() {
     for (place, text) in [
-        ("skill", flat(&example("skills/teamwire/SKILL.md"))),
+        // The contract split's amendment sits in reference.md, which the
+        // main skill's shape table names for a contract split.
+        ("reference", flat(&example("skills/teamwire/reference.md"))),
         ("speckit.md", flat(&example("skills/teamwire/speckit.md"))),
         ("contract-split", flat(&preset_text("contract-split"))),
         ("speckit", flat(&preset_text("speckit"))),
@@ -1601,6 +1603,23 @@ fn every_amendment_notice_merges_with_no_ff() {
             "{place} does not say why"
         );
     }
+    // The main skill routes a contract split to the section, and the lead
+    // sends the amendment as a note, which starts no new generation.
+    let skill = example("skills/teamwire/SKILL.md");
+    assert!(
+        skill.contains(
+            "| `contract-split` | Last resort: one feature split across implementers \
+             (\"Contract splits\" in `reference.md`). |"
+        ),
+        "the shape table does not route a contract split"
+    );
+    let reference = flat(&example("skills/teamwire/reference.md"));
+    let (_, contract) = reference.split_once("## Contract splits").unwrap();
+    let (contract, _) = contract.split_once(" ## ").unwrap();
+    assert!(
+        contract.contains("with `--type note`, `CONTRACT AMENDMENT:"),
+        "the amendment is not sent as a note: {contract}"
+    );
 }
 
 /// Doctor now checks the BEFORE rule, so the lead reads its `spec-kit`

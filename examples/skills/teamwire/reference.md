@@ -6,6 +6,8 @@ section you need:
 
 - you set up a machine or troubleshoot an install: "Setting up a machine";
 - launch, `doctor` or `team_status` refuses or warns: "Launch";
+- you run a contract split: "Contract splits";
+- you pick a member's `task_class`: "Task classes";
 - you fill in a spec field you are unsure of: "Spec fields";
 - you pick the skills and plugins of a member: "Skills in members";
 - a watch line you do not know arrives: "Watch lines";
@@ -130,6 +132,16 @@ comes from a mistyped or closed team, so check the name with
 `teamwire teams` first. Any other `refused.identity` means this session is
 not the team's recorded lead. Run `teamwire lead --adopt <team>`, then call
 again.
+
+## Contract splits
+
+Follow the rules `teamwire preset contract-split` prints. For a hole found
+mid-run, the contract member commits the fix, and you send each affected
+member, with `--type note`,
+`CONTRACT AMENDMENT: run 'git merge --no-ff --no-edit <sha>' now.` with what
+changed. `--no-ff` makes the merge a merge commit even before the member's
+first commit, so verify skips it. Set every member's `base` to the contract
+branch, or verify flags the amended files.
 
 ## Spec fields
 
@@ -603,6 +615,23 @@ store raises no flag and adds one `fact-stale: not checked` line. The result
 file of a member that wrote facts gets a `## Facts written` section. Close
 writes `facts.json` into the archive and retires the team's working memory
 ("Close" above).
+
+## Task classes
+
+A member's `kind` sets its role, and its `task_class` says how hard its
+task is to reason about. When a task fits two classes, pick the harder one:
+a class set too low costs a retry on a weaker model, and one set too high
+costs only tokens.
+
+| `task_class` | The task | Example |
+| --- | --- | --- |
+| `mechanical_edit` | A change a script could nearly make: a rename across files, a moved function, a dependency bump with call-site edits. | Rename one function in every crate that calls it. |
+| `contained_feature` | One feature or fix inside one module, with its test. | Add a `--json` flag to one command. |
+| `cross_cutting` | A change to a shared interface and every caller of it. | Add a parameter to a trait method and update every implementation. |
+| `root_cause` | Finding why something fails, before any fix. | Find why one test fails only in CI. |
+| `concurrency_data_loss` | Reasoning about ordering, races, crashes or data loss. | Show that a crash between two writes cannot lose a message. |
+| `read_only_survey` | Reading code and data to map how something works. Writes nothing. | Map every caller of a queue and what each one assumes. |
+| `judgement` | Judging other agents' work: a review, a plan review or the closer's checks. | Review an implementer's finished diff. |
 
 ## Other commands
 
