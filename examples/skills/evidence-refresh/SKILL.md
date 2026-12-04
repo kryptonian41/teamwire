@@ -39,7 +39,18 @@ reads only. Then use the command that fits the request:
   the team's branch is merged there, `apply` copies the result and its notes
   back.
 
-Pass `--replace` only when the user said yes to that replacement.
+Pass `--replace` only when the user said yes to that replacement. When the
+user says no, the copy stays as it was: without `--replace` and without a
+terminal, `pull` and `apply` print "nothing was replaced" and the command
+that would replace it.
+
+`status` and `check` also read the built-in copy, when the user has none.
+`refresh` and `apply` need the user's own copy. Without one, each refuses
+with "you have no evidence at ..." and names `teamwire evidence pull`. With
+no user copy, `pull` writes one and replaces nothing, so it makes no backup.
+It also makes the copy's folder a git repository. Ask the user whether they
+want that, then pass `--git yes` or `--git no`. Without the flag the answer
+is yes, because a script has no terminal to ask.
 
 ## Running a refresh team
 
@@ -61,6 +72,20 @@ branch only after the user agrees.
 
 ## Done when
 
-`teamwire evidence status` shows the copy the user agreed to, with its new
-date, and `teamwire evidence check` passes on it. Tell the user where the
-backup is when a replace made one.
+A check or a status changes nothing. It ends when you have told the user
+what `status` showed and each problem `check` printed.
+
+A pull or an apply can find nothing to change: it prints that the user's
+copy is already teamwire's, or already the refreshed copy. When that
+happens, or when the user says no to a replace, the user's copy is
+unchanged, and no new date is expected. Tell the user the copy was kept.
+
+A first pull ends when `teamwire evidence status` shows the new copy and
+`teamwire evidence check` passes on it.
+
+A replace ends when `teamwire evidence status` shows the copy the user
+agreed to, with its new date, and `teamwire evidence check` passes on it.
+Tell the user where the backup is.
+
+A refresh team ends when its result has been applied, or the user said no
+to it, as above.

@@ -1124,3 +1124,56 @@ fn the_skill_says_how_to_refresh_the_evidence() {
         }
     }
 }
+
+/// Each request the evidence-refresh skill takes has its own end: a check or
+/// a status changes nothing, a pull that finds teamwire's copy or a replace
+/// the user declines leaves the copy as it was, and only a replace brings a
+/// new date. `refresh` and `apply` need the user's own copy and refuse
+/// without one, while `status` and `check` also read the built-in copy. A
+/// first pull writes a copy and asks no replace question, so the skill says
+/// how the git choice is made.
+#[test]
+fn the_evidence_refresh_skill_states_each_requests_precondition_and_end() {
+    let text = example("skills/evidence-refresh/SKILL.md");
+    let start = section(&text, "## Start here");
+    assert_has(
+        "\"Start here\"",
+        &start,
+        &[
+            "`status` and `check` also read the built-in copy",
+            "`refresh` and `apply` need the user's own copy",
+            "you have no evidence at",
+            "With no user copy, `pull` writes one and replaces nothing",
+            "pass `--git yes` or `--git no`",
+            "Without the flag the answer is yes",
+            "When the user says no, the copy stays as it was",
+        ],
+    );
+    let done = section(&text, "## Done when");
+    assert_has(
+        "\"Done when\"",
+        &done,
+        &[
+            "A check or a status changes nothing",
+            "already teamwire's",
+            "already the refreshed copy",
+            "the user's copy is unchanged, and no new date is expected",
+            "A first pull ends when `teamwire evidence status` shows the new copy",
+            "A replace ends when",
+            "Tell the user where the backup is",
+        ],
+    );
+    let raw = raw("skills/evidence-refresh/SKILL.md");
+    let raw_done = raw
+        .split_once("## Done when")
+        .map(|(_, rest)| rest)
+        .unwrap_or_default();
+    for paragraph in raw_done.split("\n\n") {
+        if paragraph.contains("new date") && !paragraph.contains("no new date") {
+            assert!(
+                paragraph.contains("A replace ends when"),
+                "a new date is asked of more than a replace: {paragraph}"
+            );
+        }
+    }
+}
