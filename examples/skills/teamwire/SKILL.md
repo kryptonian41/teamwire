@@ -19,10 +19,8 @@ new member; do the work yourself only when the user says so. Your tool hook
 adds a note when you edit, build, test, commit, merge or push in a team's
 repository.
 
-Use a team when the user asks for one, for parallel agents, or for work that
-goes on while they are away; for one standalone task, prompt a fresh agent
-in a split pane. For a run the user will not be present for, use
-`/teamwire:afk`, which needs a Claude Code lead. State lives in
+For one standalone task, prompt a fresh agent in a split pane instead. For a
+run the user will not be present for, use `/teamwire:afk`. State lives in
 `$TEAMWIRE_HOME` (default `~/.teamwire`). Agent names are `tw_<team>_<role>`,
 with no hyphen. A watch line starts `[teamwire:<team> HH:MM:SSZ]`, a message
 `[teamwire:<team> msg <id> <type> from <sender>]`, and any other line, a
@@ -89,7 +87,7 @@ team, and `teamwire preset <name>` prints one with its rules.
 
 | Shape | Use when |
 | --- | --- |
-| `implement-then-review` | Sequential work. One implementer writes all of it, and one review round reads the finished diff: one fresh reviewer, or one reviewer set. Then the owner gets at most two fix rounds. Never a second review round on the same diff. |
+| `implement-then-review` | Sequential work. One implementer writes all of it, and one review round reads the finished diff: one fresh reviewer, or one reviewer set. Never a second review round on the same diff. |
 | `parallel-tickets` | Tickets in different modules; no integration. |
 | `dependent-tickets` | Tickets with real blocking edges; waves follow the edges. |
 | `survey` | Read-only investigation across several areas. |
@@ -208,12 +206,10 @@ of two that fit.
 teamwire names no model for a kind. AFK runs are the one exception: launch
 warns below the AFK skill's table.
 
-1. Run `teamwire models --harness claude-code` and `teamwire models --harness pi`.
-   The `family` column names each model's family.
-2. Run `teamwire models --for <class>` per class in the plan, and weigh its
-   sources yourself.
-3. **Pick `model` and `effort` yourself**, with a one-line reason per member.
-4. **Set the member's `harness` from the model's family.** A Claude model runs on Claude Code: `"harness": "claude-code"`.
+1. Run `teamwire models --harness claude-code` and `teamwire models --harness pi`
+   and `teamwire models --for <class>` per class. The `family` column names each model's family.
+2. **Pick `model` and `effort` yourself**, with a one-line reason per member.
+3. **Set the member's `harness` from the model's family.** A Claude model runs on Claude Code: `"harness": "claude-code"`.
    When Claude Code is not working, put the member on pi with the same Claude model.
    A model of any other family, such as a GPT or a Gemini model, runs on pi: `"harness": "pi"`.
    When pi's list does not hold the model, use a harness whose list does.
@@ -242,8 +238,7 @@ output, use the diagnosing-bugs skill before your second fix attempt." For a pi 
 sentences only when its harness has the skills. Never ask a member to use a
 skill that waits for a human or starts sub-agents ("Skills in members" in
 `reference.md`). Never set `PONYTAIL_DEFAULT_MODE=off`: it deletes a mode
-file every session in the repository shares. A plugin switch does not cover
-a plain user skill under `~/.claude/skills/`. When
+file every session in the repository shares. When
 `command -v promptwire` finds the tool, load `teamwire:promptwire` before
 you write the briefs.
 
@@ -253,19 +248,15 @@ Start from `teamwire preset <name>`. Titles are at most 28 characters and
 differ from siblings; a team name matches `^[a-z][a-z0-9]{0,11}$`, a role
 `^[a-z][a-z0-9_]{0,15}$`.
 
-- `mode`: `worktree` for a member that writes code, `pane` for reading.
-- `check` and `owns` on every implementer. Verify runs `check` with `sh -c`; list
-  paths in full, never in an unquoted variable, which zsh keeps as one word.
-- `base` on every member of a contract split or stacked branches.
-- `refs`: the tickets, as `[{"provider": "linear", "id": "GKA-580"}]`.
+Give every implementer `mode: worktree`, a `check` and `owns`, and a reader
+`mode: pane`. Verify runs `check` with `sh -c`, so list paths in full, never
+in an unquoted variable. Set `base` on every member of a contract split or
+stacked branches. Add `.worktrees/` to `.gitignore` first.
+
 - `set` puts a member in a set of readers (`sets.md`).
 - `quiet`: `"quiet": true` makes a member of any kind send no message.
-- `plugins`, `deadline_s` (default 1800) and `context_handoff_tokens`.
 
-Each field's rules are in "Spec fields" in `reference.md`.
-
-Add `.worktrees/` to `.gitignore` first; launch refuses a worktree member
-until git ignores it.
+`refs`, `plugins`, `deadline_s` and the rest are in "Spec fields" in `reference.md`.
 
 **Every coding member needs `setup`.** `setup` is a shell snippet, not a file name. Launch runs it
 as `sh -c <setup> teamwire-setup <dir>` before the tab opens, so `$1` is that directory, and so is `$TEAMWIRE_CHILD_CWD`.
@@ -285,9 +276,9 @@ Give every brief these sections:
 2. **The end state**.
 3. **Done when**: checkable criteria.
 4. **Out of scope**.
-5. **When to do nothing**: preconditions for changing nothing, such as a bug
-   that does not reproduce on the base, or every comment of a pull request fix round is already addressed at its current HEAD.
-6. **Where you are**: worktree, branch, base commit, and that it is set up.
+5. **When to do nothing**: such as a bug that does not reproduce on the
+   base, or every comment of a pull request fix round is already addressed at its current HEAD.
+6. **Where you are**: worktree, branch, base commit, setup done.
 7. **Read first, in this order**.
 8. **Decisions already made**, with dates and examples.
 9. **What already exists**.
@@ -330,14 +321,13 @@ teamwire launch --spec team.json
 
 A spec that fails validation starts no member. A member that fails stops
 only itself; re-add only those with `--add`. Right after launch, start the
-watch and call `team_status` once. A `refused.identity` that says no
-session id reached the server means you use the shell; any other means you
-run `teamwire lead --adopt <team>` first.
+watch and call `team_status` once; a `refused.identity` is in "Launch" in
+`reference.md`.
 
 ## Your context holds the design
 
 Read code only to design. Pass work by path, never by pasting a report, a
-diff or a log. Read a member's result file and its report's summary.
+diff or a log.
 Quiet members write their questions under `Questions for the parent`, right after its summary; answer them in a reprompt.
 Never read a raw diff or a gate log.
 
@@ -353,8 +343,7 @@ teamwire watch <team>
 
 `Monitor` stops a command after 30 minutes. With no watch running, your Stop
 hook holds your stop once. A healthy wave wakes you twice: `WATCHING` and `TEAM-COMPLETE`. A line
-printed before your last `--add` or reprompt is old: check
-`teamwire status`. Restart an expired watch at once, unless it printed
+printed before your last `--add` or reprompt is old. Restart an expired watch at once, unless it printed
 `TEAM-COMPLETE` and no wave is due; start a new one after a later `--add`.
 A line you do not know is in "Watch lines" in `reference.md`.
 
@@ -391,8 +380,7 @@ cannot print until you reprompt the member or remove it.
 teamwire send <team> --to <role[,role]|lead> --type <type> --text "..."   # or --file PATH
 ```
 
-Types are `notice`, `finding`, `question`, `answer` (`--re <id>`),
-`reprompt` (new work: a new generation) and `note` (no new work). A reprompt from you or the user that is longer than 300 characters gets no excerpt:
+A `reprompt` is new work and starts a new generation; a `note` is not. A reprompt from you or the user that is longer than 300 characters gets no excerpt:
 its line says "Read the full instruction first, before you act". A reminder after a member's tool call is not reading.
 
 A send succeeded only when its receipt names a message id and the target role, as in
@@ -533,8 +521,8 @@ That round is one reviewer, or one reviewer set and its reconciler.
    names that commit. When every comment is addressed, the owner records
    `nothing to do:`, and `no-commits`, if raised, is waived with its report.
 
-Give mechanical work over the reports to a fresh cheaper subagent, with
-only the file paths, never to a fork of yourself.
+Give mechanical work over the reports to a fresh cheaper subagent, by path,
+never to a fork of yourself.
 
 **Done when** the closer reported, each fix round is verified, and each flag
 on a shipping branch is read and waived or fixed.

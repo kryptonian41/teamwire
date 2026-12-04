@@ -681,14 +681,15 @@ fn the_promptwire_skill_names_only_commands_that_exist() {
 
 #[test]
 fn the_skill_names_only_commands_and_tools_that_exist() {
-    // A command named only in the reference file is checked too.
+    // A command named only in a file beside the skill is checked too.
     let skill = example("skills/teamwire/SKILL.md");
-    let reference = example("skills/teamwire/reference.md");
     assert!(
         skill.starts_with("---\nname: teamwire\ndescription: "),
         "the front matter names the skill"
     );
-    let skill = format!("{skill}\n{reference}");
+    let beside = ["reference.md", "recovery.md", "sets.md", "speckit.md"]
+        .map(|name| example(&format!("skills/teamwire/{name}")));
+    let skill = format!("{skill}\n{}", beside.join("\n"));
 
     let commands = subcommands();
     assert!(commands.iter().any(|c| c == "launch"), "{commands:?}");

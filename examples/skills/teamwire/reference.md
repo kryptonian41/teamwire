@@ -31,6 +31,8 @@ through `claude plugin`, plus `claude mcp remove` and deleting an older
 install's skill folder. Install writes one plugin, `teamwire@teamwire`, to
 `$TEAMWIRE_HOME/claude-plugin/` and registers it at user scope. It carries
 this skill, the lead's MCP server and the lead's Stop and tool hooks.
+`examples/mcp/lead.json` shows the same server for reference only, and
+registering it beside the plugin starts a second server.
 
 1. Install the binary (`cargo install --locked --path crates/teamwire-cli`)
    and run `teamwire doctor`, which changes nothing. Until step 3 it prints a
@@ -156,14 +158,14 @@ has a hyphen, and `lead` is reserved.
   never assumes a provider. `--add` may name more refs, and none is ever
   removed. Later teams find this team's decisions by ref.
 - `context_handoff_tokens` sets the token count at which a member is told to
-  hand off (see "When a member's context runs high").
+  hand off ("Context handoff" in `recovery.md`).
 - `set` puts a member in a set of readers: members with the same label in
   one team form one set, such as `"set": "revset"`. A label matches
   `^[a-z][a-z0-9_]{0,15}$`. Launch stores the label, so a later `--add`
   sees the set's earlier members, and prints a set warning for a set that
   breaks a rule ("Launch warnings for a set" in `reference.md`).
 - `quiet`: `"quiet": true` makes a member of any kind send no message, as
-  "Roles" says.
+  "Roles: every member has one" in `SKILL.md` says.
 - `deadline_s` (default 1800) sets when `LATE` fires. `"dispatch": false`
   starts a member idle, for you to prompt. With `"accept_trust": false`,
   launch does not answer the folder-trust prompt, and it fails the member
@@ -329,11 +331,6 @@ your next tool call and turn end, with the file to read. Read the file, then
 run `teamwire received <team> <id>` for a message, or
 `teamwire received <team> <role>` for a result, so the hook and
 `teamwire status` stop listing it. Never resend it to yourself.
-
-Keep a question dialog to the user short while members run. While it stays
-open, members that need your decision wait, and a line that could not be
-typed into your pane is never typed again. After any question to the user, run `teamwire status <team>`
-and read each item your hooks list as missed before you act.
 
 The user can message your implementers and investigators, as
 `user`, with a `reprompt` or a `note`, and can send you a `note`. Each
