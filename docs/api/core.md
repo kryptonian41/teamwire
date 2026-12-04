@@ -525,6 +525,15 @@ pub trait Platform: Send + Sync {
     /// `Unsupported`. Launch's and close's exclude, worktree and user-key
     /// locks all go through it.
     fn lock_file(&self, path: &Path, wait: Duration) -> Result<FileLock, PlatformError>;
+    /// GETs `url` and returns its body (ADR 0067). `https://` goes over the
+    /// network (`ureq` in `teamwire-platform`); `file://` reads the local
+    /// file at the absolute path after the scheme, for a mirror on disk and
+    /// for tests. Every other scheme is refused, with `Unsupported`, before
+    /// anything is read. The whole call is bounded by `timeout` (a timeout
+    /// is `TimedOut`); a body longer than `max_bytes` and a status outside
+    /// 200 to 299 are errors. The detail names the URL. Default
+    /// `Unsupported`, so a platform with no network still compiles.
+    fn fetch(&self, url: &str, timeout: Duration, max_bytes: u64) -> Result<Vec<u8>, PlatformError>;
     fn sleep_hold(&self) -> Option<&dyn SleepHold>;
     fn free_bytes(&self, path: &Path) -> Result<u64, PlatformError>;
     fn on_network_fs(&self, path: &Path) -> Result<bool, PlatformError>;
@@ -1012,6 +1021,40 @@ pub fn parse_cite(cite: &str) -> Result<(String, u32), FactRefusal>;      // the
 `teamwire_core::has_ref(refs, wanted)` matches a ticket ref as `teamwire
 decisions --ref` does. It lives in `teamwire-core` so the decisions reader
 and the fact sheet share it.
+
+## 6d. Model evidence rules (`teamwire_core::evidence`, ADR 0067)
+
+One function judges every copy of the model evidence: the copy compiled
+into the binary, the user's copy under `$TEAMWIRE_HOME/evidence/`, and an
+upstream copy before `teamwire evidence pull` writes it. It does no I/O.
+
+```rust
+/// One broken rule. `entry` is the entry's place in `entries`, counted
+/// from 1, or None for a rule about the whole file. `text` is one line;
+/// an entry's text starts `entry <n> (<source>, <model>): `.
+pub struct EvidenceProblem { pub entry: Option<usize>, pub text: String }
+impl Display for EvidenceProblem { /* the text */ }
+
+/// Every problem, each entry's own first in file order, then the rank
+/// groups, then the classes. Empty when the file keeps every rule.
+pub fn check_evidence(evidence: &Evidence) -> Vec<EvidenceProblem>;
+
+/// A strict `YYYY-MM-DD`: ten characters, zero-padded, a real day.
+pub fn strict_date(text: &str) -> Option<time::Date>;
+```
+
+The rules are the ones `crates/teamwire-core/tests/evidence.rs` asserts on
+the shipped file, which now also runs `check_evidence` on it:
+
+| Rule | Problem when broken |
+| --- | --- |
+| `as_of` is a strict date | the whole file |
+| the file has at least one entry | the whole file |
+| `url` starts with `https://` | the entry |
+| `published` is a strict date, no later than `as_of` | the entry |
+| `model`, `claim` and `source` are not blank, and `effort`, when present, is not blank | the entry |
+| each (source, class) group ranks 1..n, ties sharing a rank | the group, naming source, class and ranks |
+| a class with entries has at least two | the class |
 
 ## 7. Store (`teamwire-store`)
 

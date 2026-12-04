@@ -1416,8 +1416,16 @@ the environment, else from `config.toml` in the state directory that
 `--for CLASS` adds two sections for one task class, and never blends them
 into one score or names one best model:
 
-- **Public evidence** from `examples/models/evidence.json`, compiled into
-  the binary. The section starts with the file's `as_of` date. The entries
+- **Public evidence** from the user's copy at
+  `$TEAMWIRE_HOME/evidence/evidence.json` when that file exists, else from
+  `examples/models/evidence.json` as compiled into the binary (ADR 0067). The
+  section's first line names the copy and its `as_of` date:
+  `Public evidence for <class>: your copy at <path>, as of <date>.` or
+  `Public evidence for <class>: built in, as of <date>.` A user copy that
+  does not parse or breaks a rule of `check_evidence` stops the command with
+  exit 1, naming the file, the number of problems and the first five. It
+  never falls back to the compiled-in copy. Without `--for` the evidence is
+  not read. The entries
   of the class come in two halves: the models this harness reaches, then the
   ones it does not. Each half is grouped by source, in rank order, and each
   entry shows its model, effort, kind, claim, source date and URL. A
@@ -1443,9 +1451,79 @@ An unknown class is a usage error, exit 3, and the message lists the seven
 classes. `--json` prints one object with `harness` and `catalog` (the
 `ModelCatalog`). Each object in `catalog.models` also holds `family`, the
 same string as the text's family column. With `--for` it also holds `task_class`, `evidence`
-(`as_of`, `reachable` entries with their `spec_values`, `unreachable`
-entries) and `outcomes` (`teams`, `rows` with a `small_sample` flag each,
+(`source`, `user` or `builtin`; `path`, the user's file or null; `as_of`,
+`reachable` entries with their `spec_values`, `unreachable` entries) and `outcomes` (`teams`, `rows` with a `small_sample` flag each,
 `unclassified` with `rows` and `members`, and `errors`).
+
+### `teamwire evidence check [FILE]`
+
+Checks FILE, or without it the copy `models --for` reads, against the rules
+of `check_evidence` (`docs/api/core.md` section 6d). Reads only. A clean
+file prints `<name>: as_of <date>, <n> entries, no problems` and exits 0.
+A file with problems prints `<name>: <n> problems`, then every problem on
+its own line, and exits 1. A file that cannot be read or does not parse as
+evidence exits 1 with the reason. `<name>` is FILE, `your copy at <path>`
+or `built in`.
+
+### `teamwire evidence status`
+
+Prints the evidence in use, one fact per line, and reads only (ADR 0067):
+
+```
+evidence: your copy at /Users/u/.teamwire/evidence/evidence.json
+as_of 2026-12-03, 1023 entries
+file modified 2026-12-04 00:12Z
+git repository: yes, last commit 2026-12-04 00:12Z, uncommitted changes: none
+upstream: https://raw.githubusercontent.com/kryptonian41/teamwire/main/examples/models/evidence.json
+```
+
+With no user copy the first line is `evidence: built in; you have no copy at
+<path>` and the file line says the copy is compiled in. The folder counts as
+a git repository only when it is the top of its own repository (`git
+rev-parse --show-toplevel`), so a `$TEAMWIRE_HOME` inside another repository
+does not make it one. Times are UTC. The upstream URL is
+`TEAMWIRE_EVIDENCE_URL` from the environment, else the same key in
+`$TEAMWIRE_HOME/config.toml`, else teamwire's file on GitHub. A user copy
+that is broken adds its problems after the other lines and exits 1.
+
+### `teamwire evidence pull [--replace] [--dry-run] [--git yes|no]`
+
+Fetches the evidence at the upstream URL (as `status` names it) through
+`Platform::fetch`, which takes `https://` and `file://` URLs, with a 30 s
+timeout and a 20 MB limit. A failed fetch, and an upstream copy that breaks
+a rule, exit 1 naming the URL and the reason, and nothing is written. `pull`
+never writes the compiled-in copy.
+
+- **No user copy:** makes `$TEAMWIRE_HOME/evidence/` with the upstream
+  `evidence.json`, `notes/.gitkeep`, `AGENTS.md` (the evidence rules for an
+  agent that edits the folder), `CLAUDE.md` (`@AGENTS.md`), and in a git
+  folder `.gitignore` (`.worktrees/`), `git init` and a first commit. With a
+  terminal it asks `Keep your evidence folder as a git repository? [Y/n]`;
+  without one `--git` decides, and its default is yes.
+- **A user copy exists:** prints both copies and which is newer:
+
+  ```
+  your evidence:                 as_of 2026-12-03, 1023 entries, file modified 2026-12-04 00:12Z, last commit 2026-12-04 00:12Z
+  teamwire evidence (upstream):  as_of 2026-11-30,  439 entries
+    https://raw.githubusercontent.com/kryptonian41/teamwire/main/examples/models/evidence.json
+  yours is newer by 3 days.
+  ```
+
+  The `last commit` part appears only in a git folder; a tie reads `both are
+  as of <date>.` With a terminal it asks `Replace yours with teamwire's?
+  [y/N]`, and only `y` or `yes` replaces. Without a terminal it replaces
+  nothing, prints `no terminal to ask, so nothing was replaced; run teamwire
+  evidence pull --replace to replace it`, and exits 0. `--replace` replaces
+  without asking. A copy byte for byte equal to upstream's needs nothing.
+- **Every replace** first zips the whole folder, `.git` included, with the
+  system `zip` through `Platform::run`, to
+  `$TEAMWIRE_HOME/evidence-backups/evidence-<YYYYMMDDTHHMMSSZ>.zip` (UTC, from
+  the clock), and prints `backup: <path>`. If `zip` is missing or fails, the
+  replace is refused with exit 1 and nothing changes. Then it writes
+  `evidence.json` and, in a git folder, commits that file alone with the
+  message `evidence: pull upstream as of <as_of>`. Anything else the user
+  staged stays out of the commit.
+- `--dry-run` fetches and prints the comparison, then writes nothing.
 
 ## Member commands
 
