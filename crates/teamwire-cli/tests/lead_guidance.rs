@@ -393,7 +393,12 @@ fn resource_files() -> Vec<String> {
     let mut names: Vec<String> = std::fs::read_dir(skill_dir())
         .unwrap_or_else(|e| unreachable!("cannot list the skill folder: {e}"))
         .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
-        .filter(|name| name.ends_with(".md") && name != "SKILL.md")
+        .filter(|name| {
+            std::path::Path::new(name)
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("md"))
+                && name != "SKILL.md"
+        })
         .collect();
     names.sort();
     names
@@ -438,7 +443,7 @@ fn every_file_beside_the_skill_has_a_trigger_in_the_main_skill() {
     }
 }
 
-/// Every pointer of the form `"Heading" in \`file.md\``, in the lead skill,
+/// Every pointer of the form "Heading" in `file.md`, in the lead skill,
 /// its files, the pi part and the AFK skill, names a heading that exists in
 /// that file.
 #[test]
@@ -477,7 +482,12 @@ fn every_section_pointer_names_a_heading_that_exists() {
             else {
                 continue;
             };
-            if !file.ends_with(".md") || title.is_empty() || title.len() > 80 {
+            if !std::path::Path::new(file)
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("md"))
+                || title.is_empty()
+                || title.len() > 80
+            {
                 continue;
             }
             let file = file.rsplit('/').next().unwrap_or(file);

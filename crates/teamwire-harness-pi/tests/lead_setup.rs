@@ -368,7 +368,11 @@ fn every_file_beside_the_skill_is_in_the_package_and_a_missing_one_is_stale() {
     let mut names = Vec::new();
     for entry in std::fs::read_dir(&dir).unwrap() {
         let name = entry.unwrap().file_name().into_string().unwrap();
-        if !name.ends_with(".md") || name == "SKILL.md" {
+        if !std::path::Path::new(&name)
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("md"))
+            || name == "SKILL.md"
+        {
             continue;
         }
         let text = std::fs::read_to_string(dir.join(&name)).unwrap();
