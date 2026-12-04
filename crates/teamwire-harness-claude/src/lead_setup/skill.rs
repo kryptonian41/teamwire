@@ -11,10 +11,27 @@ use super::LeadSetupError;
 /// matches its own commands.
 pub const SKILL_TEXT: &str = include_str!("../../../../examples/skills/teamwire/SKILL.md");
 
-/// The sections `SKILL.md` leaves to a second file, written beside it in the
-/// plugin.
-pub(super) const REFERENCE_TEXT: &str =
-    include_str!("../../../../examples/skills/teamwire/reference.md");
+/// The files `SKILL.md` leaves its lookups and its rarer branches to, each
+/// written beside it in the plugin under the same name. The skill names each
+/// one at the step that needs it, so a lead loads a file only on that branch.
+pub(super) const RESOURCE_FILES: [(&str, &str); 4] = [
+    (
+        "reference.md",
+        include_str!("../../../../examples/skills/teamwire/reference.md"),
+    ),
+    (
+        "recovery.md",
+        include_str!("../../../../examples/skills/teamwire/recovery.md"),
+    ),
+    (
+        "sets.md",
+        include_str!("../../../../examples/skills/teamwire/sets.md"),
+    ),
+    (
+        "speckit.md",
+        include_str!("../../../../examples/skills/teamwire/speckit.md"),
+    ),
+];
 
 /// The skill for a run the user is away from, rendered as `/teamwire:afk`.
 pub(super) const AFK_TEXT: &str = include_str!("../../../../examples/skills/afk/SKILL.md");

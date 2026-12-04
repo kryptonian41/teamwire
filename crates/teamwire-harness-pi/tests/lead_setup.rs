@@ -121,6 +121,9 @@ fn the_package_holds_the_extension_the_skills_and_a_manifest() {
             "extensions/teamwire-lead.ts",
             "skills/teamwire/SKILL.md",
             "skills/teamwire/reference.md",
+            "skills/teamwire/recovery.md",
+            "skills/teamwire/sets.md",
+            "skills/teamwire/speckit.md",
             "skills/promptwire/SKILL.md",
         ]
     );
