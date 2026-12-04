@@ -448,7 +448,9 @@ fn every_file_beside_the_skill_has_a_trigger_in_the_main_skill() {
 
 /// Every pointer of the form "Heading" in `file.md`, in the lead skill,
 /// its files, the pi part and the AFK skill, names a heading that exists in
-/// that file.
+/// that file. A pointer that names several headings, such as "A" and "B" in
+/// `file.md`, is checked for each one. Every pointer in a preset is checked
+/// too.
 #[test]
 fn every_section_pointer_names_a_heading_that_exists() {
     let mut places: Vec<(String, String)> = vec![
@@ -475,7 +477,7 @@ fn every_section_pointer_names_a_heading_that_exists() {
             let Some(open) = before.rfind('"') else {
                 continue;
             };
-            let title = &before[open + 1..];
+            let titles = pointer_titles(&before[..open], &before[open + 1..]);
             let rest = &flat[i + "\" in ".len()..];
             let rest = rest.strip_prefix("the teamwire skill's ").unwrap_or(rest);
             let Some(file) = rest
@@ -488,17 +490,20 @@ fn every_section_pointer_names_a_heading_that_exists() {
             if !std::path::Path::new(file)
                 .extension()
                 .is_some_and(|e| e.eq_ignore_ascii_case("md"))
-                || title.is_empty()
-                || title.len() > 80
             {
                 continue;
             }
             let file = file.rsplit('/').next().unwrap_or(file);
-            assert!(
-                headings(file).iter().any(|h| h == title),
-                "{place} points at \"{title}\" in {file}, which has no such heading"
-            );
-            seen += 1;
+            for title in titles {
+                if title.is_empty() || title.len() > 80 {
+                    continue;
+                }
+                assert!(
+                    headings(file).iter().any(|h| h == title),
+                    "{place} points at \"{title}\" in {file}, which has no such heading"
+                );
+                seen += 1;
+            }
         }
     }
     assert!(seen >= 10, "only {seen} pointers were checked");
@@ -516,6 +521,27 @@ fn every_section_pointer_names_a_heading_that_exists() {
         in_presets >= 20,
         "only {in_presets} preset pointers were checked"
     );
+}
+
+/// The titles of one pointer, last first. `last` is the title just before
+/// `in \`file.md\``, and `head` is the text before its opening quote. A
+/// pointer may name several sections of one file, as in "A", "B" and "C"
+/// in \`file.md\``, so each title joined by a comma or "and" counts too.
+fn pointer_titles<'a>(head: &'a str, last: &'a str) -> Vec<&'a str> {
+    let mut titles = vec![last];
+    let mut head = head;
+    while let Some(rest) = [", and ", " and ", ", "]
+        .iter()
+        .find_map(|join| head.strip_suffix(join))
+        .and_then(|rest| rest.strip_suffix('"'))
+    {
+        let Some(open) = rest.rfind('"') else {
+            break;
+        };
+        titles.push(&rest[open + 1..]);
+        head = &rest[..open];
+    }
+    titles
 }
 
 /// Every string of every preset, flattened, with the preset's file name.
