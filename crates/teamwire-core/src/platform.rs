@@ -116,6 +116,21 @@ pub trait Platform: Send + Sync {
     ) -> Result<RunOutput, PlatformError> {
         Err(PlatformError::unsupported())
     }
+    /// GETs `url` and returns its body. An `https://` URL is fetched over
+    /// the network; a `file://` URL reads the local file at the absolute
+    /// path after the scheme, for a local mirror or a test. Every other
+    /// scheme is refused before anything is read. The whole call is bounded
+    /// by `timeout`, and a body longer than `max_bytes` is an error, as is
+    /// an HTTP status outside 200 to 299. The error's detail names the URL.
+    /// The default refuses, for a platform with no network.
+    fn fetch(
+        &self,
+        _url: &str,
+        _timeout: Duration,
+        _max_bytes: u64,
+    ) -> Result<Vec<u8>, PlatformError> {
+        Err(PlatformError::unsupported())
+    }
     fn sleep_hold(&self) -> Option<&dyn SleepHold>;
     fn free_bytes(&self, path: &Path) -> Result<u64, PlatformError>;
     fn on_network_fs(&self, path: &Path) -> Result<bool, PlatformError>;
@@ -409,6 +424,18 @@ mod tests {
 
     fn at(secs: i64) -> Timestamp {
         Timestamp::from_unix_millis(1_790_000_000_000 + secs * 1000).unwrap()
+    }
+
+    #[test]
+    fn a_platform_without_fetch_refuses_it() {
+        let platform = OneProcess {
+            pid: Pid::new(1),
+            started: None,
+        };
+        let err = platform
+            .fetch("https://example.com/e.json", Duration::from_secs(1), 10)
+            .unwrap_err();
+        assert_eq!(err.code, PlatformErrorCode::Unsupported);
     }
 
     #[test]
