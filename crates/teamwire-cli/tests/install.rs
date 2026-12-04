@@ -949,7 +949,58 @@ fn evidence_builtin_with_another_copy_compares_and_keeps_it() {
     );
     assert!(!run.out.contains("could not fetch"), "{}", run.out);
     assert!(run.out.contains("nothing was replaced"), "{}", run.out);
+    // The command it names keeps the built-in source, so it never fetches.
+    assert!(
+        run.out
+            .contains("teamwire install --evidence builtin-replace"),
+        "{}",
+        run.out
+    );
     assert_eq!(bed.evidence_file(), first);
+}
+
+#[test]
+fn evidence_builtin_replace_replaces_the_copy_with_the_built_in_one() {
+    let bed = Bed::new();
+    let first = evidence_text("2026-12-01", 2);
+    assert_eq!(bed.teamwire_ev(&bed.upstream(&first), &["install"]).code, 0);
+    // A missing upstream: the mode must not fetch at all.
+    let missing = format!("file://{}", bed.user.path().join("missing.json").display());
+    let file = bed.evidence_dir().join("evidence.json");
+    let builtin: Value = serde_json::from_str(&builtin_text()).unwrap();
+    let as_of = builtin["as_of"].as_str().unwrap();
+
+    let run = bed.teamwire_ev(
+        &missing,
+        &["install", "--dry-run", "--evidence", "builtin-replace"],
+    );
+    assert_eq!(run.code, 0, "{}{}", run.out, run.err);
+    let plan = format!(
+        "would replace your copy at {} with the built-in evidence as of {as_of} after a zip backup",
+        file.display()
+    );
+    assert!(run.out.contains(&plan), "{}", run.out);
+    assert_eq!(bed.evidence_file(), first);
+
+    let run = bed.teamwire_ev(&missing, &["install", "--evidence", "builtin-replace"]);
+    assert_eq!(run.code, 0, "{}{}", run.out, run.err);
+    assert!(!run.out.contains("could not fetch"), "{}", run.out);
+    assert_eq!(bed.evidence_file(), builtin_text());
+    assert_eq!(bed.backups().len(), 1, "{:?}", bed.backups());
+    assert_eq!(
+        bed.git(&["log", "-1", "--format=%s"]),
+        format!("evidence: install, as of {as_of}")
+    );
+}
+
+#[test]
+fn evidence_builtin_replace_with_no_copy_writes_the_built_in_one() {
+    let bed = Bed::new();
+    let missing = format!("file://{}", bed.user.path().join("missing.json").display());
+    let run = bed.teamwire_ev(&missing, &["install", "--evidence", "builtin-replace"]);
+    assert_eq!(run.code, 0, "{}{}", run.out, run.err);
+    assert!(!run.out.contains("could not fetch"), "{}", run.out);
+    assert_eq!(bed.evidence_file(), builtin_text());
 }
 
 #[test]

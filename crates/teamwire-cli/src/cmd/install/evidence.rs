@@ -3,8 +3,8 @@
 //! on a yes (ADR 0067, ADR 0068). It runs after the lead setup, on every
 //! install, through the functions of `cmd/evidence/`.
 //!
-//! Never: replace an existing copy without a yes, `--evidence replace` or a
-//! zip backup, write the compiled-in copy over an existing copy, or ask the
+//! Never: replace an existing copy without a yes, `--evidence replace`,
+//! `--evidence builtin-replace` or a zip backup, write the compiled-in copy over an existing copy, or ask the
 //! git question when the folder already exists.
 
 use std::path::Path;
@@ -19,16 +19,13 @@ use crate::cmd::evidence::snapshot::modified;
 use crate::cmd::evidence::store::{self, EvidenceSource};
 use crate::cmd::shared::say_line;
 
-/// The command that replaces without asking, named when no terminal can
-/// be asked.
-const REPLACE_COMMAND: &str = "teamwire install --evidence replace";
-
 /// What the evidence step was asked to do, from `--evidence`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Mode {
     Pull,
     Replace,
     Builtin,
+    BuiltinReplace,
     Skip,
 }
 
@@ -38,6 +35,7 @@ impl Mode {
         match value {
             "replace" => Self::Replace,
             "builtin" => Self::Builtin,
+            "builtin-replace" => Self::BuiltinReplace,
             "skip" => Self::Skip,
             _ => Self::Pull,
         }
@@ -45,6 +43,22 @@ impl Mode {
 
     fn fetches(self) -> bool {
         matches!(self, Self::Pull | Self::Replace)
+    }
+
+    /// Whether the mode replaces an existing copy without asking.
+    fn replaces(self) -> bool {
+        matches!(self, Self::Replace | Self::BuiltinReplace)
+    }
+
+    /// The command that replaces without asking, named when no terminal
+    /// can be asked. It keeps the source the comparison showed, so a
+    /// built-in comparison never names a command that fetches.
+    fn replace_command(self) -> &'static str {
+        if self.fetches() {
+            "teamwire install --evidence replace"
+        } else {
+            "teamwire install --evidence builtin-replace"
+        }
     }
 }
 
@@ -108,6 +122,11 @@ pub(super) fn plan(home: &Path, inputs: &Inputs<'_>) -> Vec<String> {
         (Mode::Builtin, EvidenceSource::User(path)) => vec![format!(
             "would compare the built-in evidence as of {builtin_as_of} with your copy at {}; \
              yours is replaced only after a yes and a zip backup",
+            path.display()
+        )],
+        (Mode::BuiltinReplace, EvidenceSource::User(path)) => vec![format!(
+            "would replace your copy at {} with the built-in evidence as of {builtin_as_of} \
+             after a zip backup",
             path.display()
         )],
     }
@@ -226,8 +245,8 @@ fn git_runs(platform: &dyn Platform) -> bool {
         .is_ok_and(|o| o.success())
 }
 
-/// A copy exists: compare it with teamwire's, then replace it on a yes or
-/// `--evidence replace`. A failed fetch keeps the copy.
+/// A copy exists: compare it with teamwire's, then replace it on a yes,
+/// `--evidence replace` or `--evidence builtin-replace`. A failed fetch keeps the copy.
 fn existing_copy(
     platform: &dyn Platform,
     clock: &dyn Clock,
@@ -295,15 +314,18 @@ fn existing_copy(
         ..Side::of(label, "teamwire's", &evidence)
     };
     say_line(compare::compare(&mine, &theirs).trim_end());
-    let replace_flag = inputs.mode == Mode::Replace;
+    let replace_flag = inputs.mode.replaces();
     let input = if inputs.terminal && !replace_flag {
         (inputs.answer)(REPLACE_QUESTION)
     } else {
         String::new()
     };
-    if let Decision::Keep(line) =
-        compare::confirm(inputs.terminal, &input, replace_flag, REPLACE_COMMAND)
-    {
+    if let Decision::Keep(line) = compare::confirm(
+        inputs.terminal,
+        &input,
+        replace_flag,
+        inputs.mode.replace_command(),
+    ) {
         say_line(&line);
         return Ok(());
     }

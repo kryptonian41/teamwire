@@ -25,13 +25,14 @@ pub(crate) struct InstallArgs {
     /// Your evidence folder, `$TEAMWIRE_HOME/evidence/`. `pull` fetches
     /// teamwire's newest copy and, when you have one, asks before it
     /// replaces yours. `replace` fetches and replaces without asking.
-    /// `builtin` uses the copy built into teamwire, with no fetch. `skip`
-    /// leaves the evidence alone.
+    /// `builtin` uses the copy built into teamwire, with no fetch, and asks
+    /// the same way. `builtin-replace` replaces yours with the built-in copy
+    /// without asking. `skip` leaves the evidence alone.
     #[arg(
         long,
         value_name = "MODE",
         default_value = "pull",
-        value_parser = ["pull", "replace", "builtin", "skip"]
+        value_parser = ["pull", "replace", "builtin", "builtin-replace", "skip"]
     )]
     pub(crate) evidence: String,
     /// With no evidence folder yet: keep the new folder as a git repository.

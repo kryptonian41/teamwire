@@ -250,6 +250,7 @@ mod tests {
             "install --evidence skip",
             "install --dry-run --evidence replace --evidence-git no",
             "install --evidence builtin --evidence-git yes",
+            "install --evidence builtin-replace",
             "done --status done --summary finished",
             "inbox --all --json",
             "ack m001 m002",

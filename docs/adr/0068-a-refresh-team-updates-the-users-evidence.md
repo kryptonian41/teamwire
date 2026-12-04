@@ -32,7 +32,10 @@ numbered as in the team's plan:
      install. `--evidence pull` (the default) fetches upstream's copy and,
      when the user has one, compares and asks with keep as the default.
      `replace` replaces without asking, `builtin` uses the compiled-in copy
-     with no fetch, and `skip` leaves the evidence alone. A failed fetch
+     with no fetch, `builtin-replace` replaces with the compiled-in copy
+     without asking, and `skip` leaves the evidence alone. Without a
+     terminal, the step names the replace command for the source it
+     compared, so a built-in comparison never points at a fetch. A failed fetch
      with no user copy writes the compiled-in copy and says so. `--dry-run`
      prints the plan and fetches nothing. An evidence step that fails after
      the lead setup changed is exit 2; one that fails with nothing else
