@@ -742,7 +742,8 @@ fn the_added_exclude_lines_are_recorded_when_the_member_starts() {
 /// way launch hands it the worktree: as `$1`, as `$TEAMWIRE_CHILD_CWD` and as
 /// the working directory, with the member's role. A snippet in either form
 /// the skill recommends, `$1` or a script given `"$TEAMWIRE_CHILD_CWD"`, then
-/// sets up the clone and never an empty path.
+/// sets up the clone and never an empty path. The command runs the snippet
+/// from a file, since every member's seat rules forbid `sh -c` and `bash -c`.
 #[test]
 fn the_closer_replays_a_setup_with_the_clone_as_launch_gives_the_worktree() {
     use teamwire_core::{Command, MemberKind, Platform, Role, TeamName};
@@ -766,12 +767,16 @@ fn the_closer_replays_a_setup_with_the_clone_as_launch_gives_the_worktree() {
         .split('`')
         .skip(1)
         .step_by(2)
-        .find(|span| span.contains("teamwire-setup"));
+        .find(|span| span.contains("<setup file>"));
     assert!(
         replay.is_some(),
         "the closer's seat rules give no command that replays a setup: {flat}"
     );
     let replay = replay.unwrap_or_default();
+    assert!(
+        !replay.contains("sh -c"),
+        "the replay wraps the setup in a shell string, which the seat rules forbid: {replay}"
+    );
 
     let clone = rig.work.path().join("clone");
     std::fs::create_dir_all(&clone).unwrap();

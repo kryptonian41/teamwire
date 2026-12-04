@@ -43,10 +43,11 @@ claims into evidence and write one integrated report.
   that under 'Questions for the parent' and run the checks without it.
   Run each one once in the clone, the first time you check that member,
   as launch ran it: write the command, unchanged, to a file in your scratch
-  folder, then run
-  `cd <clone> && TEAMWIRE_ROLE=<role> TEAMWIRE_CHILD_CWD="$PWD" sh -c "$(cat <setup file>)" teamwire-setup "$PWD"`.
-  Then `$1`, `$TEAMWIRE_CHILD_CWD` and the directory all name the clone,
-  whichever of them the command reads. That install is allowed,
+  folder, then run it as a script with
+  `cd <clone> && TEAMWIRE_ROLE=<role> TEAMWIRE_CHILD_CWD="$PWD" sh <setup file> "$PWD"`.
+  That way you put the clone's path where the command reads `$1`, and
+  in `$TEAMWIRE_CHILD_CWD` and the working directory, whichever of them
+  the command reads. That install is allowed,
   as an exception to the no-installs rule. Never copy `target/`,
   `node_modules` or any build folder from another checkout: each copied
   file is a new file that the machine's security agent scans, so a copy
