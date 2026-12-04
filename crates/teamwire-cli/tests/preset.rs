@@ -2098,6 +2098,61 @@ fn the_closer_preset_matches_the_closer_seat() {
     assert!(!skill.contains("graded wrong conclusion"));
 }
 
+/// The closer replays each member's `setup` as launch ran it: from the
+/// clone, with the clone as `$1` and as `$TEAMWIRE_CHILD_CWD`, and the
+/// member's role. The seat rules give the command. The preset's task gives
+/// the same command, and its rule names each part, so a closer that reads
+/// only the preset never runs a `$1`-only recipe that leaves a
+/// `"$TEAMWIRE_CHILD_CWD"` snippet an empty directory.
+#[test]
+fn the_closer_preset_replays_a_setup_as_the_seat_rules_do() {
+    let flat = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let seat = flat(
+        &std::fs::read_to_string(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../teamwire-launch/contracts/kind_closer.md"),
+        )
+        .unwrap(),
+    );
+    let replay = seat
+        .split('`')
+        .skip(1)
+        .step_by(2)
+        .find(|span| span.contains("<setup file>"))
+        .unwrap_or_else(|| unreachable!("the seat rules give no replay command: {seat}"));
+    let doc = preset_doc("closer");
+    let task = flat(task_of(&doc, "closer"));
+    let rule = doc["_rules"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(Value::as_str)
+        .find(|r| r.starts_with("It proves tests can fail."))
+        .map(flat)
+        .unwrap();
+    assert!(
+        task.contains(&format!("`{replay}`")),
+        "the closer's task does not give the seat rules' replay `{replay}`: {task}"
+    );
+    for (place, text) in [("task", &task), ("rule", &rule)] {
+        for part in [
+            "`$1`",
+            "`$TEAMWIRE_CHILD_CWD`",
+            "`TEAMWIRE_ROLE`",
+            "as a script",
+        ] {
+            assert!(
+                text.contains(part),
+                "the closer preset's {place} does not name {part}: {text}"
+            );
+        }
+        assert!(
+            !text.contains("where the command reads `$1`") && !text.contains("sh -c"),
+            "the closer preset's {place} keeps a replay that differs from the seat rules: {text}"
+        );
+    }
+}
+
 /// Fix round 1. The lead knows each summary prefix a member may write
 /// (plan D26, D27), and the run list, the handoff note and the pull-request
 /// step agree with the rest of the skill.
