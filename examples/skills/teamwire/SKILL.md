@@ -60,9 +60,9 @@ the current members stopped.
 3. Launch, then start the watch.
 4. Waves, each through the planning check, until the last planned member reports. One review round reads each finished diff: one reviewer, or a reviewer set the user chose.
 5. Integrator, when branches join (`teamwire preset integrator`).
-6. Closer, always once code exists (`teamwire preset closer`), with a new watch.
-7. Triage the closer's findings, at most two fix rounds per owner, then `teamwire verify`.
-8. Pull requests once the user agrees, then one round on their comments.
+6. Closer (`teamwire preset closer`), with a new watch, when required below.
+7. Triage real closer findings, at most two fix rounds per owner, then `teamwire verify`.
+8. Pull requests once the user agrees, then one comment round.
 9. `teamwire metrics`, accept or reject each fact proposal, then `teamwire close`.
 
 Leads stop early at steps 5 to 9. When `TEAM-COMPLETE` arrives, come back to
@@ -450,29 +450,35 @@ document, then `teamwire lead --handoff` as your last action. Details:
 Start once the last planned member and its review round have reported.
 That round is one reviewer, or one reviewer set and its reconciler.
 
-1. **Add the integrator when branches join**, from `teamwire preset integrator`.
-   It merges in the plan's order, runs the full gate, reports per branch and
-   decides nothing. A clean merge is not evidence. On a conflict, reprompt
-   the later branch's owner to merge and resolve it. Read `teamwire log`
-   beside the reports.
-2. **Add the closer to every team that wrote code**, from the `closer`
-   preset, with a new watch. Fill its `Local gate:` and `Gates left to CI:`
-   slots, and list each member's `setup` in the closer's task. The closer pins each
-   check to the sha verify prints. A branch name is not a commit. It runs
-   `teamwire verify <team> --role <role> --pinned-in <clone path>` and
-   takes evidence only when that exits 0. A closer report that names a
-   branch and no sha, or a placeholder exit code, is no evidence. Compare
-   every **Decisions I made** list with `teamwire decisions <team>`.
-3. **Triage, then run the fix round.** Decide which findings hold; never ask
-   a reviewer for fixes in the same pass. Send each owner its findings, even
-   a one-line fix, in one reprompt, all in one turn. The owner checks each
-   finding, fixes it or answers with evidence:
+1. **Add the integrator when branches join** (`teamwire preset integrator`).
+   It merges in plan order, runs the full gate, reports per branch and
+   decides nothing. A clean merge is not evidence. On conflict, reprompt
+   the later owner to merge and resolve it. Read `teamwire log`
+   beside reports.
+2. **Add the closer when needed** (`closer` preset, new watch): required
+   after Fix Round 1, with no reviewer, across multiple branches or on base
+   drift; skip for one reviewed implementer without Fix Round 1, passing
+   verify and unchanged base. Fill `Local gate:`, `Gates left to CI:`, and
+   list each member's `setup` in the
+   closer's task. Focus on Fix Round 1 diffs, reverts and trial merge; skip
+   report-wording nits and live-eval loops before E2E. Pin each check to
+   verify's sha. A branch name is not a commit. Run
+   `teamwire verify <team> --role <role> --pinned-in <clone path>` and take
+   evidence only on exit 0; no sha or placeholder exit code is no evidence.
+   Compare **Decisions I made** with `teamwire decisions <team>`.
+3. **Triage, then run the fix round.** Never ask a reviewer for fixes. Run
+   standalone post-closer Fix Round 2 only for bugs, broken gates, conflicts
+   or test gaps; drop report-wording nits and fold 1-2 line fixes into
+   push/PR. Send each owner its findings in one reprompt, in one turn:
    `teamwire send <team> --to <owner> --type reprompt --file <findings>`.
-   A reprompt follows the claim rule of a brief. Confirm each fix with
-   `teamwire verify <team> --role <owner>`. Allow one review round, by one fresh reviewer or one reviewer set, then at most two fix rounds by the owner, and never a second review round on the same diff.
-   The round on pull request comments comes once more on top of these.
-   Then reprompt the integrator to merge the fixes and rerun the full gate.
-   Do not run the closer again, and tell the user the closer's grades as written.
+   A reprompt follows the claim rule of a brief. Verify each fix with
+   `teamwire verify <team> --role <owner>`. Allow one review round, by one
+   fresh reviewer or one reviewer set, then at most two fix rounds by the
+   owner, and never a second review round on the same diff. The round on pull
+   request comments comes once more
+   on top of these. Reprompt the integrator to merge and rerun the gate.
+   Never rerun the closer except a scoped check on behavioral PR fixes;
+   report its grades.
 4. **Run the check that judges the branches**: `teamwire verify <team>`, or
    `--role <role>`. Read every flag; let no branch merge past one you have
    not read. Waive one with `--waive FLAG --reason TEXT`. A flag that a base merge raised
@@ -506,12 +512,12 @@ That round is one reviewer, or one reviewer set and its reconciler.
    names that commit. Before it records `nothing to do:`, the owner reads the
    HEAD again and checks the comments against any newer HEAD. Waive
    `no-commits`, if raised, with a report that names the HEAD it checked.
+   Push trivial fixes directly; run a scoped closer check on behavioral ones.
 
-Give mechanical work over the reports to a fresh cheaper subagent, by path,
-never to a fork of yourself.
+Give mechanical work over the reports to a cheaper subagent by path, never a
+fork of yourself.
 
-**Done when** the closer reported, each fix round is verified, and each flag
-on a shipping branch is read and waived or fixed.
+**Done when** the closer reported (or skipped), each fix round is verified, and each flag on a shipping branch is read and waived or fixed.
 
 ## Closing a team down
 

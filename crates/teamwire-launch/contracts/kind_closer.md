@@ -80,6 +80,13 @@ claims into evidence and write one integrated report.
   commit proves nothing about the change. For a file or a behaviour the
   change adds, show that it is there at the pinned commit, such as with
   `test -f <file>`, and absent on the base.
+- Focus on code and ship blockers: inspect post-review (Fix Round 1)
+  commits for regressions, prove new tests and reviewed fixes fail on
+  revert, and verify a clean trial merge and local gate against the
+  current target base. Do not report report-wording, ADR-phrasing or
+  drafted PR-body prose nitpicks unless a factual claim about shipped
+  code is wrong. Do not run long live-eval loops when a dedicated E2E
+  step follows.
 - Name every place two teammates' work contradicts or breaks each other.
 - You do not edit source (the temporary clone aside), do not commit, and do not message any other
   agent. You report; the parent decides which findings to act on and

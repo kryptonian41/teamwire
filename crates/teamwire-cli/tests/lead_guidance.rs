@@ -647,7 +647,8 @@ fn the_main_skill_keeps_each_lifecycle_safeguard() {
             "Never replace or close a member whose dialog is pending",
             "teamwire handoff <team> --role <role>",
             "teamwire lead --handoff",
-            "Closer, always once code exists",
+            "Add the closer when needed",
+            "required after Fix Round 1, with no reviewer, across multiple branches or on base drift",
             "teamwire close <team> --dry-run",
             "Open the pull requests once the user agrees",
             "`recovery.md`",
@@ -1176,4 +1177,53 @@ fn the_evidence_refresh_skill_states_each_requests_precondition_and_end() {
             );
         }
     }
+}
+
+/// Conditional closer, narrowed closer focus, strict Fix Round 2 gating,
+/// folding 1-2 line fixes into push/PR, and scoped closer check on
+/// behavioral PR-comment fixes stay aligned across the skill, preset and
+/// closer seat contract.
+#[test]
+fn the_closer_and_fix_round_rules_stay_conditional_and_focused() {
+    let skill = example("skills/teamwire/SKILL.md");
+    let after = section(&skill, "## After the last wave: integrate, then verify");
+    assert_has(
+        "\"After the last wave\"",
+        &after,
+        &[
+            "skip for one reviewed implementer without Fix Round 1, passing verify and unchanged base",
+            "skip report-wording nits and live-eval loops before E2E",
+            "Run standalone post-closer Fix Round 2 only for bugs, broken gates, conflicts or test gaps",
+            "fold 1-2 line fixes into push/PR",
+            "run a scoped closer check on behavioral ones",
+        ],
+    );
+
+    let closer_preset = example("presets/closer.json");
+    assert_has(
+        "closer.json",
+        &closer_preset,
+        &[
+            "single-implementer team whose reviewer found zero code fixes needed",
+            "fold trivial 1-2 line fixes into the push/PR reprompt",
+            "skip long live-eval loops when a dedicated E2E step follows",
+        ],
+    );
+
+    let contract = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../teamwire-launch/contracts/kind_closer.md"),
+    )
+    .unwrap()
+    .split_whitespace()
+    .collect::<Vec<_>>()
+    .join(" ");
+    assert_has(
+        "kind_closer.md",
+        &contract,
+        &[
+            "inspect post-review (Fix Round 1) commits for regressions",
+            "Do not report report-wording, ADR-phrasing or drafted PR-body prose nitpicks",
+            "Do not run long live-eval loops when a dedicated E2E step follows",
+        ],
+    );
 }
