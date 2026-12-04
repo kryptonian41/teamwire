@@ -2,9 +2,11 @@
 //! with `--for <class>` the public evidence and the user's past teams for
 //! that task class, side by side and never blended.
 //!
-//! The evidence is `examples/models/evidence.json`, compiled into the
-//! binary the way `preset` compiles the presets, so the command works
-//! wherever it is installed. The past teams come from `outcome_report`,
+//! The evidence is the user's copy at `$TEAMWIRE_HOME/evidence/evidence.json`
+//! when it exists, else the copy compiled into the binary, so the command
+//! works wherever it is installed (ADR 0067). `cmd/evidence/store.rs` holds
+//! that rule; the evidence section names the copy it read. A user copy that
+//! is broken stops the command. The past teams come from `outcome_report`,
 //! which reads every team and archive under the state directory.
 //!
 //! Never: write anything, or name one model as the best. The lead chooses.
@@ -16,12 +18,10 @@ use std::process::ExitCode;
 
 use teamwire_core::{Evidence, HarnessId, TaskClass};
 
+use crate::cmd::evidence::store;
 use crate::cmd::shared::{REFUSED, fail, home_or_refuse, say};
 use crate::wiring::Wiring;
 use crate::{Global, ModelsArgs, USAGE};
-
-/// The public evidence, as of the date inside it.
-const EVIDENCE: &str = include_str!("../../../../examples/models/evidence.json");
 
 pub(crate) fn run(args: &ModelsArgs, global: &Global, wiring: &Wiring) -> ExitCode {
     let ModelsArgs {
@@ -62,16 +62,6 @@ pub(crate) fn run(args: &ModelsArgs, global: &Global, wiring: &Wiring) -> ExitCo
             USAGE,
         );
     };
-    let evidence: Evidence = match serde_json::from_str(EVIDENCE) {
-        Ok(evidence) => evidence,
-        Err(e) => {
-            return fail(
-                "models",
-                &format!("the evidence file is damaged: {e}"),
-                REFUSED,
-            );
-        }
-    };
     let home = match class {
         Some(_) => match home_or_refuse("models", global) {
             Ok(home) => Some(home),
@@ -79,12 +69,31 @@ pub(crate) fn run(args: &ModelsArgs, global: &Global, wiring: &Wiring) -> ExitCo
         },
         None => None,
     };
+    // Without a class nothing shows the evidence, so it is not read.
+    let (evidence, origin) = match home.as_deref().map(store::load) {
+        None => (
+            Evidence {
+                as_of: String::new(),
+                entries: Vec::new(),
+            },
+            view::Origin::default(),
+        ),
+        Some(Ok(loaded)) => {
+            let origin = view::Origin {
+                source: loaded.source.as_str(),
+                path: loaded.source.path().map(|p| p.display().to_string()),
+                described: loaded.source.describe(),
+            };
+            (loaded.evidence, origin)
+        }
+        Some(Err(e)) => return fail("models", &e.to_string(), REFUSED),
+    };
     let outcomes = || {
         home.as_deref()
             .map(teamwire_otel::outcome_report)
             .unwrap_or_default()
     };
-    match view::gather(adapter, class, &evidence, &outcomes) {
+    match view::gather(adapter, class, &evidence, &origin, &outcomes) {
         Ok(view) if *json => say(&format!("{}\n", view::json(&view))),
         Ok(view) => say(&view::text(&view)),
         Err(e) => {

@@ -25,7 +25,7 @@ use teamwire_fakes::{FakeHarness, TestHome};
 use teamwire_otel::{OutcomeReport, OutcomeRow, VerifyCounts};
 
 use teamwire_core::models::normalise_model;
-use view::{View, gather};
+use view::{Origin, View, gather};
 
 fn model(provider: Option<&str>, id: &str, aliases: &[&str], context: Option<u64>) -> ModelInfo {
     ModelInfo {
@@ -139,8 +139,17 @@ fn fake(models: Result<ModelCatalog, HarnessError>) -> FakeHarness {
     harness
 }
 
+/// The compiled-in copy, as `models.rs` names it.
+fn origin() -> Origin {
+    Origin {
+        source: "builtin",
+        path: None,
+        described: "built in".to_owned(),
+    }
+}
+
 fn view_for(class: Option<TaskClass>) -> Result<View, HarnessError> {
-    gather(&fake(Ok(catalog())), class, &evidence(), &report)
+    gather(&fake(Ok(catalog())), class, &evidence(), &origin(), &report)
 }
 
 // ---- the matching rule ----
@@ -214,6 +223,7 @@ fn bedrocks_dotted_deepseek_reaches_the_hyphenated_evidence_name() {
         &fake(Ok(pi)),
         Some(TaskClass::ContainedFeature),
         &evidence,
+        &origin(),
         &report,
     )
     .unwrap();
@@ -260,6 +270,7 @@ fn openrouters_dotted_claude_reaches_the_hyphenated_evidence_name() {
         &fake(Ok(pi)),
         Some(TaskClass::Judgement),
         &evidence,
+        &origin(),
         &report,
     )
     .unwrap();
@@ -387,7 +398,7 @@ fn the_family_column_is_the_harness_s_own_answer() {
     // The core would place `openai/gpt-6-luna` as GPT. The harness's answer
     // wins, because only a harness knows that all its models are of one family.
     let harness = OneFamily(fake(Ok(catalog())), ModelFamily::Grok);
-    let view = gather(&harness, None, &evidence(), &report).unwrap();
+    let view = gather(&harness, None, &evidence(), &origin(), &report).unwrap();
     let text = view::text(&view);
     let rows: Vec<&str> = text.lines().skip(5).collect();
     assert_eq!(rows.len(), 4, "{text}");
@@ -405,7 +416,7 @@ fn a_builtin_list_says_a_model_may_be_out_of_reach() {
         models: Vec::new(),
         ..catalog()
     };
-    let view = gather(&fake(Ok(builtin)), None, &evidence(), &report).unwrap();
+    let view = gather(&fake(Ok(builtin)), None, &evidence(), &origin(), &report).unwrap();
     let text = view::text(&view);
     assert!(text.contains("source: builtin. "), "{text}");
     assert!(text.contains("may still be out of reach"), "{text}");
@@ -415,7 +426,7 @@ fn a_builtin_list_says_a_model_may_be_out_of_reach() {
 #[test]
 fn a_failing_harness_list_is_an_error_with_its_reason() {
     let err = HarnessError::new(HarnessErrorCode::Timeout, "pi took too long");
-    let got = gather(&fake(Err(err)), None, &evidence(), &report).unwrap_err();
+    let got = gather(&fake(Err(err)), None, &evidence(), &origin(), &report).unwrap_err();
     assert_eq!(got.code, HarnessErrorCode::Timeout);
     assert!(got.to_string().contains("pi took too long"), "{got}");
 }
@@ -427,12 +438,13 @@ fn the_outcome_report_is_read_only_for_a_class() {
         read.set(read.get() + 1);
         report()
     };
-    gather(&fake(Ok(catalog())), None, &evidence(), &counted).unwrap();
+    gather(&fake(Ok(catalog())), None, &evidence(), &origin(), &counted).unwrap();
     assert_eq!(read.get(), 0);
     gather(
         &fake(Ok(catalog())),
         Some(TaskClass::RootCause),
         &evidence(),
+        &origin(),
         &counted,
     )
     .unwrap();
@@ -483,7 +495,7 @@ fn evidence_splits_into_reachable_then_unreachable_grouped_by_source_in_rank_ord
             .unwrap_or_else(|| unreachable!("{needle}: {text}"))
     };
     assert!(
-        at("Public evidence for root_cause, as of 2026-11-02.")
+        at("Public evidence for root_cause: built in, as of 2026-11-02.")
             < at("Models this harness reaches: 3 entries.")
     );
     assert!(
@@ -825,4 +837,134 @@ fn the_home_flag_decides_which_config_toml_excludes_pi_providers() {
         "{}",
         out(&o)
     );
+}
+
+// ---- the user's copy (ADR 0067) ----
+
+/// A user evidence file with two judgement entries from one source.
+fn user_evidence(url: &str) -> String {
+    let entries: Vec<Value> = [1, 2]
+        .iter()
+        .map(|rank| {
+            serde_json::json!({
+                "task_class": "judgement",
+                "model": "claude-opus-5-5",
+                "rank": rank,
+                "claim": format!("The user's own board ranked it {rank}."),
+                "source": "My board",
+                "url": url,
+                "published": "2026-11-30",
+                "kind": "user_report",
+            })
+        })
+        .collect();
+    serde_json::json!({ "as_of": "2026-12-01", "entries": entries }).to_string()
+}
+
+fn write_user_copy(home: &Path, text: &str) -> std::path::PathBuf {
+    let folder = home.join("evidence");
+    let path = folder.join("evidence.json");
+    let platform = teamwire_platform::native();
+    let written = platform
+        .create_dir_all(&folder)
+        .and_then(|()| platform.write_atomic(&path, text.as_bytes()));
+    assert_eq!(written, Ok(()));
+    path
+}
+
+#[test]
+fn for_judgement_a_user_copy_wins_and_the_source_is_named() {
+    let home = TestHome::new().unwrap();
+    let path = write_user_copy(home.path(), &user_evidence("https://example.com/b"));
+    let args = ["models", "--harness", "claude-code", "--for", "judgement"];
+    let o = teamwire(home.path(), home.path(), &[], &args);
+    assert!(o.success(), "{}", err(&o));
+    let first = format!(
+        "Public evidence for judgement: your copy at {}, as of 2026-12-01.",
+        path.display()
+    );
+    assert!(out(&o).contains(&first), "{}", out(&o));
+    assert!(
+        out(&o).contains("The user's own board ranked it 2."),
+        "{}",
+        out(&o)
+    );
+    assert!(!out(&o).contains("built in"), "{}", out(&o));
+
+    let o = teamwire(
+        home.path(),
+        home.path(),
+        &[],
+        &[&args[..], &["--json"]].concat(),
+    );
+    assert!(o.success(), "{}", err(&o));
+    let doc: Value = serde_json::from_str(&out(&o)).unwrap();
+    assert_eq!(at(&doc, "/evidence/source"), "user");
+    assert_eq!(
+        at(&doc, "/evidence/path"),
+        path.display().to_string().as_str()
+    );
+    assert_eq!(at(&doc, "/evidence/as_of"), "2026-12-01");
+    let shown = at(&doc, "/evidence/reachable").as_array().unwrap().len()
+        + at(&doc, "/evidence/unreachable").as_array().unwrap().len();
+    assert_eq!(shown, 2);
+}
+
+#[test]
+fn without_a_user_copy_the_evidence_is_named_built_in() {
+    let home = TestHome::new().unwrap();
+    let args = ["models", "--harness", "claude-code", "--for", "judgement"];
+    let o = teamwire(home.path(), home.path(), &[], &args);
+    assert!(o.success(), "{}", err(&o));
+    let file: Evidence =
+        serde_json::from_str(include_str!("../../../examples/models/evidence.json")).unwrap();
+    let first = format!(
+        "Public evidence for judgement: built in, as of {}.",
+        file.as_of
+    );
+    assert!(out(&o).contains(&first), "{}", out(&o));
+
+    let o = teamwire(
+        home.path(),
+        home.path(),
+        &[],
+        &[&args[..], &["--json"]].concat(),
+    );
+    let doc: Value = serde_json::from_str(&out(&o)).unwrap();
+    assert_eq!(at(&doc, "/evidence/source"), "builtin");
+    assert_eq!(at(&doc, "/evidence/path"), &Value::Null);
+    assert!(doc.pointer("/evidence/path").is_some(), "{doc}");
+}
+
+#[test]
+fn a_broken_user_copy_stops_models_for_and_names_the_file_and_problems() {
+    let home = TestHome::new().unwrap();
+    let path = write_user_copy(home.path(), &user_evidence("http://example.com/b"));
+    let args = ["models", "--harness", "claude-code", "--for", "judgement"];
+    let o = teamwire(home.path(), home.path(), &[], &args);
+    assert_eq!(o.exit_code, 1, "{}", out(&o));
+    assert!(out(&o).is_empty(), "{}", out(&o));
+    assert!(err(&o).contains(&path.display().to_string()), "{}", err(&o));
+    assert!(err(&o).contains("2 problems"), "{}", err(&o));
+    assert!(
+        err(&o).contains("entry 1 (My board, claude-opus-5-5)"),
+        "{}",
+        err(&o)
+    );
+    assert!(!err(&o).contains("built in"), "{}", err(&o));
+
+    write_user_copy(home.path(), "{ not json");
+    let o = teamwire(home.path(), home.path(), &[], &args);
+    assert_eq!(o.exit_code, 1, "{}", out(&o));
+    assert!(err(&o).contains(&path.display().to_string()), "{}", err(&o));
+    assert!(err(&o).contains("is not an evidence file"), "{}", err(&o));
+
+    // Without --for the evidence is not read, so the list still shows.
+    let o = teamwire(
+        home.path(),
+        home.path(),
+        &[],
+        &["models", "--harness", "claude-code"],
+    );
+    assert!(o.success(), "{}", err(&o));
 }

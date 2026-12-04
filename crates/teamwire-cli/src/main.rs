@@ -26,6 +26,7 @@ mod cmd {
     pub(crate) mod doctor_teams;
     pub(crate) mod done;
     pub(crate) mod events;
+    pub(crate) mod evidence;
     pub(crate) mod export;
     pub(crate) mod facts;
     pub(crate) mod handoff;
