@@ -147,7 +147,7 @@ cargo install --locked --path crates/teamwire-cli
 Or install a tagged release straight from git:
 
 ```bash
-cargo install --locked --git https://github.com/kryptonian41/teamwire.git --tag v0.33.0 teamwire-cli
+cargo install --locked --git https://github.com/kryptonian41/teamwire.git --tag v0.35.0 teamwire-cli
 ```
 
 Then check the machine and install the Claude Code plugin:
@@ -166,6 +166,16 @@ after every `cargo install`. `teamwire uninstall` removes the plugin.
 package to `$TEAMWIRE_HOME/pi-package/` and adds it with `pi install`. In a
 pi lead, the watch runs through the package's `teamwire_watch` tool, and each
 watch line reaches the lead as a message.
+
+`teamwire install` also makes your own copy of the model evidence, at
+`$TEAMWIRE_HOME/evidence/`, from teamwire's newest copy on GitHub. It asks
+whether to keep that folder as a git repository (`--evidence-git yes|no`
+answers for a script). When the fetch fails, it writes the copy built into
+teamwire and says so. When you already have a copy, it shows both and keeps
+yours unless you answer yes or pass `--evidence replace`, and it zips your
+folder first. `--evidence skip` leaves the evidence alone. Your copy is the
+one `teamwire models --for` reads. `teamwire evidence refresh` writes a team
+that refreshes it, and `teamwire evidence status` shows which copy is in use.
 
 Before you rely on teamwire, run the live checks in
 [docs/test-strategy.md](docs/test-strategy.md), section 6. They prove that
@@ -243,6 +253,7 @@ The specs also live in [examples/presets/](examples/presets/).
 | `implement-then-review` | One implementer builds, then one review round reads the finished diff: one fresh reviewer, or one reviewer set. |
 | `contract-split` | One feature must be split across implementers. Use it only as a last resort. |
 | `speckit` | One feature built with GitHub's spec-kit commands. A spec member writes the spec, the plan and the task list, a plan reviewer runs `analyze`, and one implementer runs `implement`. |
+| `evidence-refresh` | Your model evidence needs fresh numbers. Three read-only investigators draft entries, one writer applies them to your evidence folder, a reviewer opens the pages. `teamwire evidence refresh` writes this team with its briefs filled in. |
 | `plan-review` | A wrong plan would waste more than one implementer's work. One fresh agent reads the plan and every brief before any implementer starts. It is a first step, not a shape. |
 | `plan-review-set` | The same first step, read by two or three plan reviewers on different model families, then one reconciler that joins their reports. A set is opt-in. |
 | `review-set` | The review round, read by two or three reviewers on different model families, then one reconciler that writes one report with a section per owner. A set is opt-in. |

@@ -10,6 +10,7 @@
 // from the lead's own Claude Code session (teamwire ADR 0008).
 
 import { z } from "zod";
+import type { MemoryQuery } from "./memory.ts";
 import { ROLE_NAME_RE, type DecisionsView, type EventsView, type LogView, type MetricsView, type StatusView, type TeamEntry } from "./teamwire.ts";
 
 /** Default port. The server binds 127.0.0.1 only. */
@@ -246,6 +247,8 @@ export type DecisionQuery = { grep: string } | { ref: string };
  * | `GET /api/teams/:team/resume/:role` | `ResumeCommand` |
  * | `GET /api/teams/:team/files` | `FileRef[]` |
  * | `GET /api/teams/:team/file/:kind/:name` | `FileText` |
+ * | `GET /api/memory[/:id]` | `MemoryView`, including the read directory and any CLI warnings |
+ * | `GET /api/archives/:dir/memory` | `FactSnapshot`, or null when facts.json was not exported |
  * | `GET /api/archives` | `ArchiveEntry[]`, newest first |
  * | `GET /api/archives/:dir/file/:kind/:name` | `FileText` |
  * | `GET /api/metrics` | `MetricsView` for every live team and archive |
@@ -271,6 +274,9 @@ export const api = {
   teamFile: (team: string, kind: FileKind, name: string) => `/api/teams/${team}/file/${kind}/${name}`,
   archives: () => "/api/archives",
   archiveFile: (dir: string, kind: FileKind, name: string) => `/api/archives/${dir}/file/${kind}/${name}`,
+  memory: (q: MemoryQuery) => `/api/memory?${new URLSearchParams(q)}`,
+  memoryDetail: (id: string, repo: string) => `/api/memory/${encodeURIComponent(id)}?${new URLSearchParams({ repo })}`,
+  archiveMemory: (dir: string) => `/api/archives/${encodeURIComponent(dir)}/memory`,
   metrics: () => "/api/metrics",
   teamTimeline: (team: string, after?: number) =>
     after === undefined ? `/api/teams/${team}/timeline` : `/api/teams/${team}/timeline?after=${after}`,

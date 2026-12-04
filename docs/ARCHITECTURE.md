@@ -57,7 +57,7 @@ and no host (ADP-1).
 | --- | --- |
 | `teamwire-core` | Shared types (team, member, message, completion, event), the error codes, the `Harness`, `LeadSetup`, `Host`, `Platform` and `Clock` traits, the lead setup's shared apply loop (ADR 0031), the capability record, the adapter registry keyed by string ids, the text sanitiser, the lead handoff's point and file paths (`Fill::lead_handoff_at`, `HandoffFiles`, ADR 0051), and the rule for which "Decisions I made" blocks a reader sees (`sees_decisions`, ADR 0066). No I/O. |
 | `teamwire-store` | Opens a team's SQLite database, and the fact sheet's `facts.db`, with the required settings, runs migrations, and offers typed transactions for every table. The open and migrate code takes a schema (an `application_id` and a migration list), so both stores share it. The only code that writes state. |
-| `teamwire-platform` | Operating-system facts: pid liveness, a process's environment and arguments, running a command in its own process group with a timeout, atomic file writes, creating and removing directories, file locks (`flock`, through `Platform::lock_file`), and the sleep hold (`caffeinate` on macOS). |
+| `teamwire-platform` | Operating-system facts: pid liveness, a process's environment and arguments, running a command in its own process group with a timeout, atomic file writes, creating and removing directories, file locks (`flock`, through `Platform::lock_file`), one `https` or `file://` GET (`Platform::fetch`, with `ureq`), and the sleep hold (`caffeinate` on macOS). |
 | `teamwire-host-herdr` | The `Host` trait for herdr, through herdr's JSON CLI. Also sets herdr labels once at launch. |
 | `teamwire-host-tmux` | The `Host` trait for tmux. |
 | `teamwire-harness-claude` | The `Harness` trait for Claude Code: launch argv, session files, `claude agents --json`, background-session detection, per-run `settings.json` and `mcp.json`, Stop and PostToolUse hook input, trust dialog. |
@@ -448,7 +448,11 @@ The steps to set teamwire up on a machine, in order:
 3. Run `teamwire install`. It registers the teamwire plugin, which holds the
    lead's skill, MCP server, Stop hook and tool hook (ADR 0018, ADR 0035). Start a session, launch a throwaway team, and
    call `team_status` on it. A `refused.identity` reply that says no session
-   id reached the server means the lead must use the CLI.
+   id reached the server means the lead must use the CLI. Install then makes
+   the user's evidence folder, `$TEAMWIRE_HOME/evidence/`, from teamwire's
+   newest copy, or from the compiled-in copy when the fetch fails, and asks
+   whether to keep it as a git repository. A copy the user already has is
+   kept unless they agree to replace it (ADR 0067, ADR 0068).
 4. Run one throwaway team with teamwire in a scratch repository.
 
 `teamwire uninstall` removes the skill and the MCP server entry again.

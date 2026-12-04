@@ -235,6 +235,28 @@ pub(crate) fn lead_handoff_setting(
     LeadHandoffSetting::parse(value.as_deref())
 }
 
+/// The key that names the URL `teamwire evidence pull` fetches.
+pub(crate) const EVIDENCE_URL_KEY: &str = "TEAMWIRE_EVIDENCE_URL";
+
+/// The upstream evidence: the file on teamwire's main branch.
+pub(crate) const DEFAULT_EVIDENCE_URL: &str =
+    "https://raw.githubusercontent.com/kryptonian41/teamwire/main/examples/models/evidence.json";
+
+/// `TEAMWIRE_EVIDENCE_URL` in the environment, else the same key in
+/// `<home>/config.toml`, else teamwire's own copy on GitHub. It is read the
+/// way `pi_exclude_providers` reads its key; `home` is the state directory
+/// the command already resolved. An empty value counts as unset.
+pub(crate) fn evidence_url(home: &Path, env: &dyn Fn(&str) -> Option<String>) -> String {
+    env(EVIDENCE_URL_KEY)
+        .map(|v| v.trim().to_owned())
+        .filter(|v| !v.is_empty())
+        .or_else(|| {
+            let file = std::fs::read_to_string(home.join("config.toml")).ok()?;
+            file_setting(&file, EVIDENCE_URL_KEY)
+        })
+        .unwrap_or_else(|| DEFAULT_EVIDENCE_URL.to_owned())
+}
+
 /// The value of `KEY = value` on one line of `config.toml`, in double quotes,
 /// single quotes or bare. A `#` after a bare value starts a comment.
 fn file_setting(file: &str, key: &str) -> Option<String> {
@@ -469,6 +491,23 @@ mod tests {
                         .then(|| home.path().display().to_string())
                 })
         })
+    }
+
+    #[test]
+    fn the_evidence_url_is_the_environment_then_config_toml_then_upstream() {
+        let home = tempfile::tempdir().unwrap();
+        let none = |_: &str| None;
+        let set = |key: &str| (key == EVIDENCE_URL_KEY).then(|| "file:///m/e.json".to_owned());
+        let empty = |key: &str| (key == EVIDENCE_URL_KEY).then(String::new);
+        assert_eq!(evidence_url(home.path(), &none), DEFAULT_EVIDENCE_URL);
+        assert_eq!(evidence_url(home.path(), &set), "file:///m/e.json");
+        write(
+            &home.path().join("config.toml"),
+            "TEAMWIRE_EVIDENCE_URL = \"https://mirror/e.json\"\n",
+        );
+        assert_eq!(evidence_url(home.path(), &none), "https://mirror/e.json");
+        assert_eq!(evidence_url(home.path(), &empty), "https://mirror/e.json");
+        assert_eq!(evidence_url(home.path(), &set), "file:///m/e.json");
     }
 
     #[test]

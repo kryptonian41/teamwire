@@ -2,8 +2,9 @@
 //! list, and for one task class the public evidence and the outcomes of the
 //! user's past teams, in two sections that stay apart.
 //!
-//! Never: read a file or print. `models.rs` reads the evidence and the
-//! state directory and prints the result. This file takes them as values,
+//! Never: read a file or print. `models.rs` reads the evidence, through the
+//! precedence of `cmd/evidence/store.rs`, and the state directory, and
+//! prints the result. This file takes them as values,
 //! so a test can give it a fake harness and a made-up outcome report; the
 //! CLI tests compile this file in for that reason, so it names nothing of
 //! this crate but its sibling `family`.
@@ -53,10 +54,24 @@ pub(crate) struct ClassView {
     pub(crate) outcomes: ClassOutcomes,
 }
 
+/// Which copy of the evidence was read: the user's own or the compiled-in
+/// one. JSON carries `source` (`user` or `builtin`) and `path` (null for
+/// the compiled-in copy); the text names it in words.
+#[derive(Debug, Clone, Default, Serialize)]
+pub(crate) struct Origin {
+    pub(crate) source: &'static str,
+    pub(crate) path: Option<String>,
+    /// `your copy at <path>` or `built in`.
+    #[serde(skip)]
+    pub(crate) described: String,
+}
+
 /// One class's public evidence, split by whether this harness reaches the
 /// model. Each half is grouped by source, in rank order.
 #[derive(Debug, Serialize)]
 pub(crate) struct ClassEvidence {
+    #[serde(flatten)]
+    pub(crate) origin: Origin,
     pub(crate) as_of: String,
     pub(crate) reachable: Vec<Reached>,
     pub(crate) unreachable: Vec<EvidenceEntry>,
@@ -100,18 +115,23 @@ pub(crate) struct Unclassified {
 }
 
 /// Asks `harness` for its models and, with `class`, picks that class's
-/// evidence and outcomes. `outcomes` is called only for a class, because it
-/// reads every team on the machine.
+/// evidence and outcomes. `origin` names the copy `evidence` was read from.
+/// `outcomes` is called only for a class, because it reads every team on
+/// the machine.
 pub(crate) fn gather(
     harness: &dyn Harness,
     class: Option<TaskClass>,
     evidence: &Evidence,
+    origin: &Origin,
     outcomes: &dyn Fn() -> OutcomeReport,
 ) -> Result<View, HarnessError> {
     let catalog = harness.models(MODELS_TIMEOUT)?;
     let class = class.map(|class| ClassView {
         class,
-        evidence: class_evidence(evidence, class, &catalog),
+        evidence: ClassEvidence {
+            origin: origin.clone(),
+            ..class_evidence(evidence, class, &catalog)
+        },
         outcomes: class_outcomes(outcomes(), class),
     });
     Ok(View {
@@ -173,6 +193,7 @@ pub(crate) fn class_evidence(
         }
     }
     ClassEvidence {
+        origin: Origin::default(),
         as_of: evidence.as_of.clone(),
         reachable,
         unreachable,
@@ -266,8 +287,9 @@ fn evidence_text(view: &ClassView) -> Vec<String> {
     let ev = &view.evidence;
     let mut out = vec![
         format!(
-            "Public evidence for {}, as of {}.",
+            "Public evidence for {}: {}, as of {}.",
             view.class.as_str(),
+            ev.origin.described,
             ev.as_of
         ),
         "Ranks compare the entries of one source only. The order of the sources means nothing."

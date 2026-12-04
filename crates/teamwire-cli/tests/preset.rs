@@ -1,4 +1,4 @@
-//! `teamwire preset`, and the eleven files of `examples/presets/`. Each file
+//! `teamwire preset`, and the twelve files of `examples/presets/`. Each file
 //! must be a spec that `launch` accepts once its placeholders are filled in,
 //! so the test fills them in and runs the real validation.
 #![expect(
@@ -32,13 +32,14 @@ fn preset_text(name: &str) -> String {
     std::fs::read_to_string(presets_dir().join(format!("{name}.json"))).unwrap()
 }
 
-const NAMES: [&str; 11] = [
+const NAMES: [&str; 12] = [
     "survey",
     "implement-then-review",
     "parallel-tickets",
     "dependent-tickets",
     "contract-split",
     "speckit",
+    "evidence-refresh",
     "plan-review",
     "plan-review-set",
     "review-set",
@@ -286,11 +287,11 @@ fn without_a_name_every_preset_is_listed() {
     assert_eq!(names, NAMES);
 }
 
-/// The six team shapes come first. `plan-review`, `plan-review-set`,
+/// The seven team shapes come first. `plan-review`, `plan-review-set`,
 /// `review-set`, `integrator` and `closer` are steps a lead adds to a team, so
 /// each says so at the start of its description.
 #[test]
-fn the_steps_added_to_a_team_say_so_and_the_six_shapes_do_not() {
+fn the_steps_added_to_a_team_say_so_and_the_seven_shapes_do_not() {
     for (name, start) in [
         ("plan-review", "FIRST STEP, not a team shape."),
         ("plan-review-set", "FIRST STEP, not a team shape."),
@@ -304,7 +305,7 @@ fn the_steps_added_to_a_team_say_so_and_the_six_shapes_do_not() {
             "{name}"
         );
     }
-    for name in &NAMES[..6] {
+    for name in &NAMES[..7] {
         let file: Value = serde_json::from_str(&preset_text(name)).unwrap();
         assert!(
             !file["_shape"]
