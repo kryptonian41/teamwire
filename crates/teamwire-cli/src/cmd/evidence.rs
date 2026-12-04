@@ -6,4 +6,30 @@
 //! Never: fall back without a word to the compiled-in copy when the user's
 //! copy is broken, or replace the user's copy without a zip backup first.
 
+pub(crate) mod git;
+mod read;
+pub(crate) mod snapshot;
 pub(crate) mod store;
+
+use std::process::ExitCode;
+
+use crate::cmd::shared::{home_or_refuse, state_home};
+use crate::wiring::{Wiring, evidence_url};
+use crate::{EvidenceArgs, EvidenceCommand, Global};
+
+const COMMAND: &str = "evidence";
+
+pub(crate) fn run(args: &EvidenceArgs, global: &Global, wiring: &Wiring) -> ExitCode {
+    match &args.command {
+        // A named file needs no state directory.
+        EvidenceCommand::Check(a) => read::check(state_home(global).as_deref(), a),
+        EvidenceCommand::Status => {
+            let home = match home_or_refuse(COMMAND, global) {
+                Ok(home) => home,
+                Err(code) => return code,
+            };
+            let url = evidence_url(&home, &|key| std::env::var(key).ok());
+            read::status(wiring.platform.as_ref(), &home, &url)
+        }
+    }
+}

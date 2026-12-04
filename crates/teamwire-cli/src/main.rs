@@ -67,13 +67,14 @@ const USAGE: u8 = 3;
 
 pub(crate) use args::{
     AckArgs, AfkArgs, AfkCommand, AfkStartArgs, AmendArgs, Cli, CloseArgs, Command, DecisionsArgs,
-    DialogAnswerArgs, DialogArgs, DialogCommand, DialogShowArgs, DoneArgs, EventsArgs, ExportArgs,
-    FactsAcceptArgs, FactsAddArgs, FactsArgs, FactsCheckArgs, FactsCommand, FactsListArgs,
-    FactsReasonArgs, FactsRetireArgs, FactsShowArgs, FactsUpdateArgs, Global, HandoffArgs,
-    HookArgs, HookCommand, HookTarget, InboxArgs, InstallArgs, LaunchArgs, LeadArgs, LogArgs,
-    McpArgs, MembersArgs, MetricsArgs, MetricsCommand, ModelsArgs, PrWatchArgs, PresetArgs,
-    ReceivedArgs, ReopenArgs, ResendArgs, RevisionFlags, SendArgs, SpeckitArgs, SpeckitCommand,
-    SpeckitDraftArgs, StatusArgs, TeamsArgs, UninstallArgs, VerifyArgs, WatchArgs, WriteFlags,
+    DialogAnswerArgs, DialogArgs, DialogCommand, DialogShowArgs, DoneArgs, EventsArgs,
+    EvidenceArgs, EvidenceCheckArgs, EvidenceCommand, ExportArgs, FactsAcceptArgs, FactsAddArgs,
+    FactsArgs, FactsCheckArgs, FactsCommand, FactsListArgs, FactsReasonArgs, FactsRetireArgs,
+    FactsShowArgs, FactsUpdateArgs, Global, HandoffArgs, HookArgs, HookCommand, HookTarget,
+    InboxArgs, InstallArgs, LaunchArgs, LeadArgs, LogArgs, McpArgs, MembersArgs, MetricsArgs,
+    MetricsCommand, ModelsArgs, PrWatchArgs, PresetArgs, ReceivedArgs, ReopenArgs, ResendArgs,
+    RevisionFlags, SendArgs, SpeckitArgs, SpeckitCommand, SpeckitDraftArgs, StatusArgs, TeamsArgs,
+    UninstallArgs, VerifyArgs, WatchArgs, WriteFlags,
 };
 
 fn main() -> ExitCode {
@@ -110,6 +111,7 @@ fn main() -> ExitCode {
         Command::PrWatch(a) => cmd::pr_watch::run(a, global, &wiring),
         Command::Preset(a) => cmd::preset::run(a, global, &wiring),
         Command::Models(a) => cmd::models::run(a, global, &wiring),
+        Command::Evidence(a) => cmd::evidence::run(a, global, &wiring),
         Command::Speckit(a) => cmd::speckit::run(a, global, &wiring),
         Command::Done(a) => cmd::done::run(a, global, &wiring),
         Command::Inbox(a) => cmd::inbox::run(a, global, &wiring),
@@ -233,6 +235,9 @@ mod tests {
             "preset review",
             "models",
             "models --harness pi --for root_cause --json",
+            "evidence check",
+            "evidence check e.json",
+            "evidence status",
             "done --status done --summary finished",
             "inbox --all --json",
             "ack m001 m002",
@@ -316,6 +321,9 @@ mod tests {
             "facts check f001 --in /w --pinned-in /c",
             "facts check f001 --timeout 601",
             "facts check f001 --timeout 0",
+            "evidence",
+            "evidence check a.json b.json",
+            "evidence status --replace",
         ] {
             assert!(parse(line).is_err(), "{line}");
         }

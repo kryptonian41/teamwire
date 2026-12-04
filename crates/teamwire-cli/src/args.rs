@@ -7,8 +7,10 @@ use std::time::Duration;
 
 use clap::{ArgGroup, Args, Parser, Subcommand};
 
+mod evidence;
 mod facts;
 
+pub(crate) use evidence::{EvidenceArgs, EvidenceCheckArgs, EvidenceCommand};
 pub(crate) use facts::{
     FactsAcceptArgs, FactsAddArgs, FactsArgs, FactsCheckArgs, FactsCommand, FactsListArgs,
     FactsReasonArgs, FactsRetireArgs, FactsShowArgs, FactsUpdateArgs, RevisionFlags, WriteFlags,
@@ -87,6 +89,9 @@ pub(crate) enum Command {
     /// The models a harness reaches, and with `--for` the evidence for one
     /// task class. Reads only.
     Models(ModelsArgs),
+    /// Your copy of the model evidence: check it, show it, or pull
+    /// teamwire's newest.
+    Evidence(EvidenceArgs),
     /// Record that you are done, blocked or failed (members).
     Done(DoneArgs),
     /// Print unread messages and mark them read (members).

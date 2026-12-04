@@ -83,10 +83,15 @@ pub(crate) fn user_file(home: &Path) -> PathBuf {
     folder(home).join("evidence.json")
 }
 
+/// The bytes of the copy compiled into the binary.
+pub(crate) fn builtin_bytes() -> &'static [u8] {
+    BUILTIN.as_bytes()
+}
+
 /// The copy compiled into the binary. A test proves it parses and keeps
 /// the rules, so the error case means a broken build.
 pub(crate) fn builtin() -> Result<Loaded, EvidenceError> {
-    let evidence = parse_checked(BUILTIN.as_bytes(), "the built-in evidence")?;
+    let evidence = parse_checked(builtin_bytes(), "the built-in evidence")?;
     Ok(Loaded {
         source: EvidenceSource::Builtin,
         evidence,
