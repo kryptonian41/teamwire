@@ -872,3 +872,33 @@ fn a_failed_git_in_an_existing_folder_removes_only_what_it_made() {
     let left: Vec<PathBuf> = tree(&folder).into_iter().collect();
     assert_eq!(left, [PathBuf::from("AGENTS.md")]);
 }
+
+#[test]
+fn a_failed_git_never_removes_a_git_folder_that_was_there() {
+    let home = TestHome::new().unwrap();
+    let folder = home.path().join("evidence");
+    write(&folder.join("notes").join("mine.md"), "my own note");
+    git(&folder, &["init", "-q"]);
+    git(&folder, &["add", "notes/mine.md"]);
+    git(&folder, &["commit", "-q", "-m", "my history"]);
+    let up = Upstream::new(&clean("2026-12-01", 3));
+    let bin = fake_git(NO_GIT);
+    let path = format!("{}:/usr/bin:/bin", bin.path().display());
+    let env = [
+        ("TEAMWIRE_EVIDENCE_URL", up.url.as_str()),
+        ("PATH", path.as_str()),
+    ];
+    let o = teamwire(home.path(), &env, &["evidence", "pull"]);
+    assert_eq!(o.exit_code, 1, "{}", out(&o));
+    assert!(
+        err(&o).contains("invalid active developer path"),
+        "{}",
+        err(&o)
+    );
+    assert!(folder.join(".git").is_dir(), "{:?}", tree(&folder));
+    assert_eq!(git(&folder, &["log", "--format=%s"]), "my history");
+    assert_eq!(read(&folder.join("notes").join("mine.md")), "my own note");
+    // What the call made is gone; what was there stays.
+    assert!(!folder.join("evidence.json").exists());
+    assert!(!folder.join("AGENTS.md").exists());
+}

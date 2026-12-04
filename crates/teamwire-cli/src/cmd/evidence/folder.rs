@@ -191,7 +191,7 @@ pub(crate) fn replace(
 pub(crate) struct Initialised {
     /// The files it wrote, relative to the folder.
     pub(crate) created: Vec<PathBuf>,
-    /// True when it ran `git init`.
+    /// True when it made the repository: no `.git` was there before.
     pub(crate) git_init: bool,
     /// True when it made a commit.
     pub(crate) committed: bool,
@@ -235,8 +235,10 @@ pub(crate) fn init_folder(
 struct Made {
     folder_existed: bool,
     notes_existed: bool,
-    /// Files written, relative to the folder.
+    /// Files written, relative to the folder. Each is recorded only when
+    /// nothing was at its path before.
     created: Vec<PathBuf>,
+    /// True when this call made `.git`: none was there before `git init`.
     git_init: bool,
 }
 
@@ -274,7 +276,10 @@ fn fill(
         return Ok(false);
     }
     if git_state(platform, dir).is_none() {
-        made.git_init = true;
+        // `git_state` also says no when git cannot run, so a `.git` may
+        // already be here. Only a `.git` this call makes is its own to
+        // remove: one that was there before is the user's history.
+        made.git_init = !present(&dir.join(".git"));
         let init = git(dir, &["-c", "init.defaultBranch=main", "init", "-q"]);
         let out = platform
             .run(&init, GIT_TIMEOUT)
