@@ -49,6 +49,11 @@ const RESOURCE_FILES: [(&str, &str); 4] = [
 /// The skill a lead loads when promptwire is installed. It names no Claude
 /// tool.
 const PROMPTWIRE_TEXT: &str = include_str!("../../../examples/skills/promptwire/SKILL.md");
+/// The skill that maintains the user's model evidence. pi lists the skills
+/// of every package together, so the pi copy is named
+/// `teamwire-evidence-refresh` to say whose it is.
+const EVIDENCE_REFRESH_TEXT: &str =
+    include_str!("../../../examples/skills/evidence-refresh/SKILL.md");
 
 /// `<home>/pi-package`: the package's directory.
 #[must_use]
@@ -165,6 +170,19 @@ impl Pi {
         files.push((
             PathBuf::from("skills/promptwire/SKILL.md"),
             PROMPTWIRE_TEXT.to_owned(),
+        ));
+        let evidence = EVIDENCE_REFRESH_TEXT
+            .strip_prefix("---\nname: evidence-refresh\n")
+            .map(|rest| format!("---\nname: teamwire-evidence-refresh\n{rest}"))
+            .ok_or_else(|| {
+                LeadSetupError::Refused(
+                    "the compiled-in evidence-refresh skill does not start with its name"
+                        .to_owned(),
+                )
+            })?;
+        files.push((
+            PathBuf::from("skills/teamwire-evidence-refresh/SKILL.md"),
+            evidence,
         ));
         Ok(files)
     }

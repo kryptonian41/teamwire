@@ -11,7 +11,7 @@ use teamwire_core::{Command, LaunchSpec};
 
 use super::mcp::{McpEntry, claude};
 use super::skill;
-use super::skill::{AFK_TEXT, PROMPTWIRE_TEXT, RESOURCE_FILES};
+use super::skill::{AFK_TEXT, EVIDENCE_REFRESH_TEXT, PROMPTWIRE_TEXT, RESOURCE_FILES};
 use super::{LeadSetupError, SKILL_TEXT};
 use crate::ClaudeConfig;
 
@@ -64,6 +64,9 @@ impl PluginFiles {
             .ok_or_else(|| "the compiled-in afk skill has no frontmatter".to_owned())?;
         let promptwire = skill::stamp(PROMPTWIRE_TEXT)
             .ok_or_else(|| "the compiled-in promptwire skill has no frontmatter".to_owned())?;
+        let evidence = skill::stamp(EVIDENCE_REFRESH_TEXT).ok_or_else(|| {
+            "the compiled-in evidence-refresh skill has no frontmatter".to_owned()
+        })?;
         let mut binary = vec![LaunchSpec::shell_word(&want.command)];
         binary.extend(want.home_args().iter().map(|a| LaunchSpec::shell_word(a)));
         let hook = |words: &[&str]| {
@@ -114,6 +117,10 @@ impl PluginFiles {
             (
                 format!("{PLUGIN_DIR}/skills/promptwire/SKILL.md"),
                 promptwire,
+            ),
+            (
+                format!("{PLUGIN_DIR}/skills/evidence-refresh/SKILL.md"),
+                evidence,
             ),
         ]);
         // The version changes with the content, so `claude plugin update`
@@ -309,7 +316,7 @@ mod tests {
     }
 
     #[test]
-    fn the_eleven_files_name_the_binary_and_the_hook() {
+    fn the_twelve_files_name_the_binary_and_the_hook() {
         let files = PluginFiles::render(Path::new("/h/claude-plugin"), &want(None)).unwrap();
         let paths: Vec<_> = files
             .files
@@ -330,6 +337,7 @@ mod tests {
                 "teamwire/skills/teamwire/speckit.md",
                 "teamwire/skills/afk/SKILL.md",
                 "teamwire/skills/promptwire/SKILL.md",
+                "teamwire/skills/evidence-refresh/SKILL.md",
             ]
         );
         let market = json_of(&files, ".claude-plugin/marketplace.json");
@@ -360,6 +368,13 @@ mod tests {
         let promptwire = file(&files, "teamwire/skills/promptwire/SKILL.md");
         assert!(
             promptwire.contains("\nname: promptwire\n") && promptwire.contains("teamwire-sha256: ")
+        );
+        // Its own skill, so Claude Code lists it as `/teamwire:evidence-refresh`
+        // and a lead picking models never loads it.
+        let evidence = file(&files, "teamwire/skills/evidence-refresh/SKILL.md");
+        assert!(
+            evidence.starts_with("---\nname: evidence-refresh\n")
+                && evidence.contains("teamwire-sha256: ")
         );
     }
 
