@@ -75,7 +75,7 @@ fn replace_copies_new_and_changed_notes_and_keeps_the_rest() {
         &mut |zip| announced.push(zip.to_path_buf()),
     )
     .unwrap();
-    assert_eq!(announced, [done.backup.clone()]);
+    assert_eq!(announced, std::slice::from_ref(&done.backup));
     assert_eq!(
         done.notes,
         [Path::new("changed.md"), Path::new("deep/new.md")]

@@ -362,7 +362,7 @@ struct Upstream {
 
 impl Upstream {
     fn new(text: &str) -> Self {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().unwrap_or_else(|e| unreachable!("no temp dir: {e}"));
         let file = dir.path().join("evidence.json");
         write(&file, text);
         let url = format!("file://{}", file.display());
@@ -378,7 +378,7 @@ impl Upstream {
     }
 
     fn text(&self) -> String {
-        std::fs::read_to_string(&self.file).unwrap()
+        read(&self.file)
     }
 }
 
@@ -640,7 +640,7 @@ fn a_failed_fetch_names_the_url_and_writes_nothing() {
 
 /// A folder holding a `zip` that fails, then the system folders.
 fn failing_zip() -> tempfile::TempDir {
-    let bin = tempfile::tempdir().unwrap();
+    let bin = tempfile::tempdir().unwrap_or_else(|e| unreachable!("no temp dir: {e}"));
     let zip = bin.path().join("zip");
     write(&zip, "#!/bin/sh\necho 'zip: disk full' >&2\nexit 15\n");
     let made = std::fs::set_permissions(&zip, std::os::unix::fs::PermissionsExt::from_mode(0o755));
