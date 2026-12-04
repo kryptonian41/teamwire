@@ -542,3 +542,388 @@ fn the_main_skill_keeps_each_lifecycle_safeguard() {
         ],
     );
 }
+
+/// A Claude Code reader is kept apart from other members' findings by the
+/// plugins map. A pi reader has no such map, so the skill, and every preset
+/// member whose note names that map, asks the lead to check the pi harness
+/// for a memory feature that would carry findings across.
+#[test]
+fn a_pi_reader_gets_the_memory_check_wherever_the_plugins_map_is_named() {
+    let skill = example("skills/teamwire/SKILL.md");
+    assert_has(
+        "\"Skills and plugins in members\"",
+        &section(&skill, "## Skills and plugins in members"),
+        &[
+            "For a pi member",
+            "check its harness for a memory feature that would carry one member's findings to \
+             another",
+        ],
+    );
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/presets");
+    let mut notes = 0;
+    for entry in std::fs::read_dir(&dir).unwrap_or_else(|e| unreachable!("no presets: {e}")) {
+        let path = entry
+            .unwrap_or_else(|e| unreachable!("cannot list the presets: {e}"))
+            .path();
+        let text = std::fs::read_to_string(&path)
+            .unwrap_or_else(|e| unreachable!("cannot read {}: {e}", path.display()));
+        let doc: serde_json::Value = serde_json::from_str(&text)
+            .unwrap_or_else(|e| unreachable!("{} is not JSON: {e}", path.display()));
+        let children = doc["children"].as_array().cloned().unwrap_or_default();
+        for child in children {
+            let note = child["_note"].as_str().unwrap_or_default();
+            if note.contains("plugins map") {
+                assert!(
+                    note.contains("On pi, check its harness for a memory feature"),
+                    "{} gives {} the plugins map and no pi memory check: {note}",
+                    path.display(),
+                    child["role"]
+                );
+                notes += 1;
+            }
+        }
+    }
+    assert!(
+        notes >= 13,
+        "only {notes} preset members name the plugins map"
+    );
+}
+
+/// `amend --owns` replaces the whole list, so a lead that adds one pattern
+/// must pass every pattern. Amend's note also starts a finished member's
+/// next generation, which a later `close --expect` must name.
+#[test]
+fn amend_replaces_the_owns_list_and_starts_a_new_generation() {
+    let skill = example("skills/teamwire/SKILL.md");
+    assert_has(
+        "\"Changing the team while it runs\"",
+        &section(&skill, "### Changing the team while it runs"),
+        &[
+            "`--owns PATTERN` once per pattern, which replaces the whole list",
+            "Amend's note wakes a finished member into a new generation, which a later \
+             `--expect` must name",
+        ],
+    );
+}
+
+/// The check for shared files uses data the lead can read before it has a
+/// team: `teams --json` for each member's `owns`, and enough open pull
+/// requests to cover a busy repository. A lead with no team yet asks the
+/// user to settle an overlap instead of sending from a team it lacks.
+#[test]
+fn the_shared_file_check_works_before_the_first_launch() {
+    let skill = example("skills/teamwire/SKILL.md");
+    let check = between(
+        &skill,
+        "**The planning check.**",
+        "**Read what earlier teams decided.**",
+    );
+    assert_has(
+        "the planning check",
+        &check,
+        &[
+            "`teamwire teams --json` lists each member's `owns`",
+            "`gh pr list` with `--limit 500` and `gh pr view <n> --json files`",
+            "Before your first launch you have no team to send from: ask the user to settle it \
+             with that lead, and launch no writer of those files until then",
+        ],
+    );
+}
+
+/// Every waiver of an ordinary flag names the message that approved it.
+#[test]
+fn a_waiver_names_the_message_that_approved_it() {
+    let skill = example("skills/teamwire/SKILL.md");
+    assert_has(
+        "\"Changing the team while it runs\"",
+        &section(&skill, "### Changing the team while it runs"),
+        &[
+            "A finished implementer whose verify is `FLAGGED` gets a waiver per flag, with the \
+             message that approved it as the reason",
+        ],
+    );
+}
+
+/// The lead meets the set's trigger before it chooses the shape, and again
+/// when it resumes a team that already runs a set.
+#[test]
+fn a_set_is_recommended_on_its_predicates_and_found_again_on_resume() {
+    let skill = example("skills/teamwire/SKILL.md");
+    assert_has(
+        "\"Settle the open questions\"",
+        &between(
+            &skill,
+            "**Settle the open questions.**",
+            "Sort the questions",
+        ),
+        &[
+            "Recommend one when the team has three or more implementers, or a member's class is \
+             `cross_cutting` or `concurrency_data_loss`",
+        ],
+    );
+    let table = section(&skill, "## Files beside this skill");
+    let row = between(&table, "| `sets.md` |", "|");
+    assert!(
+        row.contains("a member of the team has a `set` (`teamwire teams --json`)"),
+        "the sets.md row has no trigger for a team that already runs a set: {row}"
+    );
+}
+
+/// A quiet member's questions are answered by the lead, in a reprompt to the
+/// owner or in the plan, so no reader runs a second review round.
+#[test]
+fn a_quiet_members_questions_go_to_the_owner_not_to_a_second_review() {
+    let skill = example("skills/teamwire/SKILL.md");
+    assert_has(
+        "\"Your context holds the design\"",
+        &section(&skill, "## Your context holds the design"),
+        &[
+            "Quiet members write their questions under `Questions for the parent`",
+            "answer them in the owner's reprompt or in your plan, never by prompting a reader again",
+        ],
+    );
+}
+
+/// A member's question that reached the lead late is still answered as an
+/// answer to that question, so the member's inbox ties the two together.
+#[test]
+fn a_missed_question_is_answered_with_its_id() {
+    let skill = example("skills/teamwire/SKILL.md");
+    assert_has(
+        "\"Messages\"",
+        &section(&skill, "### Messages"),
+        &[
+            "run `teamwire received <team> <id>`",
+            "Answer a member's question with `--type answer --re <id>`",
+        ],
+    );
+}
+
+/// The task classes moved out of the main skill; the main skill points at
+/// them, and the reference keeps every class with its meaning.
+#[test]
+fn the_task_classes_keep_their_meanings_behind_a_pointer() {
+    let skill = example("skills/teamwire/SKILL.md");
+    assert_has(
+        "\"Roles: every member has one\"",
+        &section(&skill, "## Roles: every member has one"),
+        &["(\"Task classes\" in `reference.md` gives each one's meaning)"],
+    );
+    let reference = raw("skills/teamwire/reference.md");
+    let (_, classes) = reference
+        .split_once("\n## Task classes\n")
+        .unwrap_or_else(|| unreachable!("reference.md has no \"Task classes\""));
+    let (classes, _) = classes.split_once("\n## ").unwrap_or((classes, ""));
+    let rows: Vec<&str> = classes
+        .lines()
+        .filter(|l| l.starts_with("| `") && !l.starts_with("| `task_class`"))
+        .collect();
+    assert_eq!(rows.len(), 7, "the class table: {rows:?}");
+    for row in rows {
+        assert!(
+            row.split(" | ").count() >= 3,
+            "a class row has no meaning or example: {row}"
+        );
+    }
+}
+
+/// The close block lists the checked close before the bare one, so a lead
+/// copying from the top reaches `--expect` first.
+#[test]
+fn the_close_block_lists_the_checked_close_before_the_bare_one() {
+    fn flags(line: &str) -> Option<&str> {
+        line.strip_prefix("teamwire close <team>")
+            .map(str::trim_start)
+    }
+    let skill = raw("skills/teamwire/SKILL.md");
+    let (_, closing) = skill
+        .split_once("\n## Closing a team down\n")
+        .unwrap_or_else(|| unreachable!("the skill has no \"Closing a team down\""));
+    let lines: Vec<&str> = closing.lines().map(str::trim).collect();
+    let at = |what: &str, wanted: &dyn Fn(&str) -> bool| {
+        lines
+            .iter()
+            .position(|l| wanted(l))
+            .unwrap_or_else(|| unreachable!("Closing has no {what} line: {closing}"))
+    };
+    let dry = at("dry-run", &|l| {
+        flags(l).is_some_and(|f| f.starts_with("--dry-run"))
+    });
+    let expect = at("--expect", &|l| {
+        flags(l).is_some_and(|f| f.starts_with("--expect"))
+    });
+    let bare = at("bare close", &|l| {
+        flags(l).is_some_and(|f| f.is_empty() || f.starts_with('#'))
+    });
+    assert!(
+        dry < expect && expect < bare,
+        "the close block has dry-run on line {dry}, --expect on line {expect}, the bare close \
+         on line {bare}"
+    );
+    let bare_line = lines.get(bare).copied().unwrap_or_default();
+    assert!(
+        bare_line.contains("# only when you need no particular result"),
+        "the bare close does not say when to use it: {bare_line}"
+    );
+}
+
+/// An owner that finds nothing to do on a pull request checks again against
+/// the newest HEAD, since a push may have moved it while the owner read.
+#[test]
+fn a_pull_request_owner_rechecks_a_moved_head_before_nothing_to_do() {
+    let skill = example("skills/teamwire/SKILL.md");
+    assert_has(
+        "the pull request round",
+        &between(
+            &skill,
+            "**Run one more round on the pull request.**",
+            "**Done when**",
+        ),
+        &[
+            "Name the pull request's current HEAD sha in the reprompt",
+            "Before it records `nothing to do:`, the owner reads the HEAD again and checks the \
+             comments against any newer HEAD",
+        ],
+    );
+}
+
+/// The CLI's receipt names the message and the role but no generation, so
+/// the lead reads the new generation in `teamwire status`, in Messages and
+/// before it closes.
+#[test]
+fn a_cli_receipt_is_checked_in_status_for_its_generation() {
+    let skill = example("skills/teamwire/SKILL.md");
+    assert_has(
+        "\"Messages\"",
+        &section(&skill, "### Messages"),
+        &[
+            "The CLI prints the id and `api: handed_off`; read the new generation in `teamwire \
+           status`",
+        ],
+    );
+    assert_has(
+        "\"Closing a team down\"",
+        &section(&skill, "## Closing a team down"),
+        &["check that `team_send` says `started generation N` or `teamwire status` shows it"],
+    );
+}
+
+/// The presets and the files beside the skill agree with the main skill:
+/// dependent tickets settle only what blocks wave 1, the set presets name
+/// the file that holds the set's order, spec-kit's file is read at each step
+/// of its own flow, and a removal branch starts from the head that ships.
+#[test]
+fn the_presets_and_resource_files_agree_with_the_main_skill() {
+    assert_has(
+        "the dependent-tickets rules",
+        &example("presets/dependent-tickets.json"),
+        &[
+            "Settle each question that blocks wave 1 before it launches; a later-stage choice \
+             waits for its stage, filled with no default the user did not give",
+        ],
+    );
+    for preset in ["presets/review-set.json", "presets/plan-review-set.json"] {
+        assert_has(
+            preset,
+            &example(preset),
+            &["'Sets: several model families on one judging job' in the skill's `sets.md` holds"],
+        );
+    }
+    let speckit = raw("skills/teamwire/speckit.md");
+    let first = speckit
+        .lines()
+        .find(|l| l.starts_with("Read this file when"))
+        .unwrap_or_default();
+    assert!(
+        first.contains("each step of \"The flow\" below") && speckit.contains("\n### The flow\n"),
+        "speckit.md is not tied to its own flow: {first}"
+    );
+    assert_has(
+        "speckit.md",
+        &example("skills/teamwire/speckit.md"),
+        &[
+            "branch from the head that ships: the integrator's joined head when the stories were \
+           split, else the implementer's last verified head",
+        ],
+    );
+}
+
+/// The two verify lines in the skill keep a failing verify's exit status.
+/// The test runs each line in `sh` against a fake `teamwire` whose verify
+/// fails for `api` and passes for `web`.
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test writes a fake teamwire script and runs the skill's shell lines in sh"
+)]
+fn the_verify_lines_fail_when_any_verify_fails() {
+    use std::os::unix::fs::PermissionsExt;
+    let skill = raw("skills/teamwire/SKILL.md");
+    let capture = skill
+        .lines()
+        .map(str::trim)
+        .find(|l| l.starts_with("out=/abs/path/verify-api.txt;"))
+        .unwrap_or_else(|| unreachable!("the skill has no capture line"));
+    let flat = skill.split_whitespace().collect::<Vec<_>>().join(" ");
+    let (_, rest) = flat
+        .split_once("`rc=0; for r in api web;")
+        .map(|(a, b)| (a, format!("rc=0; for r in api web;{b}")))
+        .or_else(|| {
+            flat.split_once("`for r in api web;")
+                .map(|(a, b)| (a, format!("for r in api web;{b}")))
+        })
+        .unwrap_or_else(|| unreachable!("the skill has no verify loop"));
+    let (looped, _) = rest
+        .split_once('`')
+        .unwrap_or_else(|| unreachable!("the verify loop does not end"));
+    let dir = tempfile::tempdir().unwrap_or_else(|e| unreachable!("no temp dir: {e}"));
+    let fake = dir.path().join("teamwire");
+    let run = |line: &str, fail_api: bool| -> i32 {
+        let body = if fail_api {
+            "#!/bin/sh\ncase \"$*\" in *'--role api'*) echo FLAGGED; exit 2;; esac\necho PASS\n"
+        } else {
+            "#!/bin/sh\necho PASS\n"
+        };
+        std::fs::write(&fake, body).unwrap_or_else(|e| unreachable!("cannot write fake: {e}"));
+        std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755))
+            .unwrap_or_else(|e| unreachable!("cannot chmod fake: {e}"));
+        let out = dir.path().join("verify-api.txt");
+        let line = line
+            .replace("/abs/path/verify-api.txt", &out.to_string_lossy())
+            .replace("<team>", "t");
+        let path = format!(
+            "{}:{}",
+            dir.path().display(),
+            std::env::var("PATH").unwrap_or_default()
+        );
+        std::process::Command::new("sh")
+            .arg("-c")
+            .arg(&line)
+            .env("PATH", path)
+            .output()
+            .unwrap_or_else(|e| unreachable!("cannot run sh: {e}"))
+            .status
+            .code()
+            .unwrap_or(-1)
+    };
+    assert_ne!(
+        run(capture, true),
+        0,
+        "the capture line hides a failing verify: {capture}"
+    );
+    assert_eq!(
+        run(capture, false),
+        0,
+        "the capture line fails a passing verify"
+    );
+    assert_ne!(
+        run(looped, true),
+        0,
+        "the loop hides api's failure: {looped}"
+    );
+    assert_eq!(
+        run(looped, false),
+        0,
+        "the loop fails when every verify passes"
+    );
+}
