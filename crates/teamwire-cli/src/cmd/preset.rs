@@ -110,7 +110,7 @@ fn key_rank(key: &str) -> (usize, &str) {
 }
 
 /// `value` as indented JSON with keys in `KEY_ORDER`.
-fn pretty(value: &Value, depth: usize) -> String {
+pub(crate) fn pretty(value: &Value, depth: usize) -> String {
     let pad = "  ".repeat(depth + 1);
     let close = "  ".repeat(depth);
     match value {

@@ -11,12 +11,13 @@ pub(crate) mod folder;
 pub(crate) mod git;
 pub(crate) mod pull;
 mod read;
+pub(crate) mod refresh;
 pub(crate) mod snapshot;
 pub(crate) mod store;
 
 use std::process::ExitCode;
 
-use crate::cmd::shared::{home_or_refuse, state_home};
+use crate::cmd::shared::{REFUSED, fail, home_or_refuse, state_home};
 use crate::wiring::{Wiring, evidence_url};
 use crate::{EvidenceArgs, EvidenceCommand, Global};
 
@@ -51,5 +52,13 @@ pub(crate) fn run(args: &EvidenceArgs, global: &Global, wiring: &Wiring) -> Exit
                 &mut ask,
             )
         }
+        EvidenceCommand::Refresh(a) => {
+            let home = match home_or_refuse(COMMAND, global) {
+                Ok(home) => home,
+                Err(code) => return code,
+            };
+            refresh::run(wiring.platform.as_ref(), &wiring.clock, &home, a)
+        }
+        EvidenceCommand::Apply(_) => fail(COMMAND, "apply is not built yet", REFUSED),
     }
 }

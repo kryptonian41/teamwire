@@ -68,13 +68,14 @@ const USAGE: u8 = 3;
 pub(crate) use args::{
     AckArgs, AfkArgs, AfkCommand, AfkStartArgs, AmendArgs, Cli, CloseArgs, Command, DecisionsArgs,
     DialogAnswerArgs, DialogArgs, DialogCommand, DialogShowArgs, DoneArgs, EventsArgs,
-    EvidenceArgs, EvidenceCheckArgs, EvidenceCommand, EvidencePullArgs, ExportArgs,
-    FactsAcceptArgs, FactsAddArgs, FactsArgs, FactsCheckArgs, FactsCommand, FactsListArgs,
-    FactsReasonArgs, FactsRetireArgs, FactsShowArgs, FactsUpdateArgs, Global, HandoffArgs,
-    HookArgs, HookCommand, HookTarget, InboxArgs, InstallArgs, LaunchArgs, LeadArgs, LogArgs,
-    McpArgs, MembersArgs, MetricsArgs, MetricsCommand, ModelsArgs, PrWatchArgs, PresetArgs,
-    ReceivedArgs, ReopenArgs, ResendArgs, RevisionFlags, SendArgs, SpeckitArgs, SpeckitCommand,
-    SpeckitDraftArgs, StatusArgs, TeamsArgs, UninstallArgs, VerifyArgs, WatchArgs, WriteFlags,
+    EvidenceArgs, EvidenceCheckArgs, EvidenceCommand, EvidencePullArgs, EvidenceRefreshArgs,
+    ExportArgs, FactsAcceptArgs, FactsAddArgs, FactsArgs, FactsCheckArgs, FactsCommand,
+    FactsListArgs, FactsReasonArgs, FactsRetireArgs, FactsShowArgs, FactsUpdateArgs, Global,
+    HandoffArgs, HookArgs, HookCommand, HookTarget, InboxArgs, InstallArgs, LaunchArgs, LeadArgs,
+    LogArgs, McpArgs, MembersArgs, MetricsArgs, MetricsCommand, ModelsArgs, PrWatchArgs,
+    PresetArgs, ReceivedArgs, ReopenArgs, ResendArgs, RevisionFlags, SendArgs, SpeckitArgs,
+    SpeckitCommand, SpeckitDraftArgs, StatusArgs, TeamsArgs, UninstallArgs, VerifyArgs, WatchArgs,
+    WriteFlags,
 };
 
 fn main() -> ExitCode {
@@ -241,6 +242,10 @@ mod tests {
             "evidence pull",
             "evidence pull --replace --dry-run",
             "evidence pull --git no",
+            "evidence refresh",
+            "evidence refresh --team evref1204 --out /tmp/p --force",
+            "evidence apply --from /tmp/r",
+            "evidence apply --from /tmp/r --replace --dry-run",
             "install --evidence skip",
             "install --dry-run --evidence replace --evidence-git no",
             "install --evidence builtin --evidence-git yes",
@@ -331,6 +336,8 @@ mod tests {
             "evidence check a.json b.json",
             "evidence status --replace",
             "evidence pull --git maybe",
+            "evidence apply",
+            "evidence refresh --replace",
             "install --evidence maybe",
             "install --evidence-git maybe",
         ] {

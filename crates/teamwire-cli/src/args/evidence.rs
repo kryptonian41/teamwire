@@ -26,6 +26,41 @@ pub(crate) enum EvidenceCommand {
     /// with one, show both and replace yours only after a yes or
     /// `--replace`, and after a zip backup.
     Pull(EvidencePullArgs),
+    /// Write a team spec and briefs that refresh your evidence with a
+    /// teamwire team. Launches nothing: fill in each CHANGEME, then launch.
+    Refresh(EvidenceRefreshArgs),
+    /// Check a refreshed copy in DIR, show it beside yours, and replace
+    /// yours with it only after a yes or `--replace`, and after a zip
+    /// backup. New notes are copied too.
+    Apply(EvidenceApplyArgs),
+}
+
+#[derive(Args)]
+pub(crate) struct EvidenceRefreshArgs {
+    /// The team's name. Default: `evref<MMDD>`, today's month and day.
+    #[arg(long, value_name = "NAME")]
+    pub(crate) team: Option<String>,
+    /// Where the specs and briefs go. Default:
+    /// `$TEAMWIRE_HOME/evidence-work/<team>/plan/`.
+    #[arg(long, value_name = "DIR")]
+    pub(crate) out: Option<PathBuf>,
+    /// Write over a spec already in the folder.
+    #[arg(long)]
+    pub(crate) force: bool,
+}
+
+#[derive(Args)]
+pub(crate) struct EvidenceApplyArgs {
+    /// The folder that holds the refreshed `evidence.json` and `notes/`,
+    /// such as the work repository `evidence refresh` made.
+    #[arg(long, value_name = "DIR")]
+    pub(crate) from: PathBuf,
+    /// Replace your copy without asking. The zip backup still comes first.
+    #[arg(long)]
+    pub(crate) replace: bool,
+    /// Check and show the comparison, then write nothing.
+    #[arg(long)]
+    pub(crate) dry_run: bool,
 }
 
 #[derive(Args)]
