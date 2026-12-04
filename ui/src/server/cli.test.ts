@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync, chmodSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
-import { ACTION_TIMEOUT_MS, buildArgs, CLOSE_TIMEOUT_MS, createRunner, DEFAULT_TIMEOUT_MS, loadUserKey, STATUS_TIMEOUT_MS, timeoutFor, type CliCall, type Runner } from "./cli.ts";
+import { ACTION_TIMEOUT_MS, buildArgs, CLOSE_TIMEOUT_MS, createRunner, DEFAULT_TIMEOUT_MS, drainable, loadUserKey, STATUS_TIMEOUT_MS, timeoutFor, type CliCall, type Runner } from "./cli.ts";
 
 const root = new URL("../../fixtures/", import.meta.url).pathname;
 let dir: string;
@@ -435,5 +435,31 @@ describe("runner", () => {
     const res = await createRunner({ bin: join(dir, "missing") })({ cmd: "teams" });
     expect(res.ok).toBe(false);
     expect(res.problems[0]?.code).toBe("cli_failed");
+  });
+});
+
+describe("drainable", () => {
+  test("drain waits for the calls in flight and refuses new ones", async () => {
+    const finishers: (() => void)[] = [];
+    const slow = (async () => {
+      await new Promise<void>((done) => { finishers.push(done); });
+      return { ok: true, data: "1.0", problems: [] };
+    }) as unknown as Runner;
+    const { run, drain } = drainable(slow);
+    const inFlight = run({ cmd: "version" });
+    let drained = false;
+    const draining = drain().then(() => { drained = true; });
+    const late = run({ cmd: "version" });
+    expect(finishers.length).toBe(1);
+    await Bun.sleep(10);
+    expect(drained).toBe(false);
+    for (const finish of finishers) finish();
+    expect(await late).toMatchObject({ ok: false, problems: [{ code: "cli_failed", detail: "the dashboard is stopping" }] });
+    expect((await inFlight).ok).toBe(true);
+    await draining;
+    expect(drained).toBe(true);
+  });
+  test("drain with nothing in flight resolves at once", async () => {
+    await drainable(createRunner({ bin: "/usr/bin/false" })).drain();
   });
 });

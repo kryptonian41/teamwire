@@ -38,6 +38,8 @@ import logFixture from "../../fixtures/log.json";
 import metricsFixture from "../../fixtures/metrics.json";
 import archivesFixture from "../../fixtures/archives.json";
 import decisionsFixture from "../../fixtures/decisions.json";
+import { memoryArchives, mockArchiveMemory, mockDetail, mockMemory } from "./mockMemory.ts";
+import { FactSnapshot, type MemoryQuery, MemoryView } from "../shared/memory.ts";
 import { mockMarkdown } from "./mockMarkdown.ts";
 
 export type Connection = "connecting" | "connected" | "reconnecting" | "forbidden";
@@ -58,6 +60,9 @@ export interface ApiClient {
    * `onConnection` whenever the link changes. Returns a function that stops both.
    */
   subscribe(onSnapshot: (s: Snapshot) => void, onConnection: (c: Connection) => void): () => void;
+  memory(query: MemoryQuery): Promise<MemoryView>;
+  memoryDetail(id: string, repo: string): Promise<MemoryView>;
+  archiveMemory(dir: string): Promise<FactSnapshot | null>;
   teamLog(team: string): Promise<LogView>;
   resume(team: string, role: string): Promise<ResumeCommand>;
   teamFiles(team: string): Promise<FileRef[]>;
@@ -130,6 +135,9 @@ export const httpClient: ApiClient = {
       es?.close();
     };
   },
+  memory: async (q) => MemoryView.parse(await getJson(api.memory(q))),
+  memoryDetail: async (id, repo) => MemoryView.parse(await getJson(api.memoryDetail(id, repo))),
+  archiveMemory: async (dir) => FactSnapshot.nullable().parse(await getJson(api.archiveMemory(dir))),
   teamLog: async (team) => LogViewSchema.parse(await getJson(api.teamLog(team))),
   resume: async (team, role) => (await getJson(api.resume(team, role))) as ResumeCommand,
   teamFiles: async (team) => (await getJson(api.teamFiles(team))) as FileRef[],
@@ -201,6 +209,9 @@ export const mockClient: ApiClient = {
     const timer = setInterval(push, MOCK_INTERVAL_MS);
     return () => clearInterval(timer);
   },
+  memory: mockMemory,
+  memoryDetail: mockDetail,
+  archiveMemory: mockArchiveMemory,
   teamLog: async (team) => (team === "payments" ? baseLog : { messages: [] }),
   resume: async (team, role) => ({ command: `teamwire resume ${team} ${role}`, problems: [] }),
   teamFiles: async (team) => {
@@ -226,10 +237,10 @@ export const mockClient: ApiClient = {
     return files;
   },
   teamFile: async (team, kind, name) => mockText(kind, name, team),
-  archives: async () =>
-    baseArchives.map((a, i) =>
+  archives: async () => [...memoryArchives,
+    ...baseArchives.map((a, i) =>
       i === 0 ? { ...a, files: [...a.files, ...AFK_FILE_NAMES.map((name) => ({ kind: "afk" as const, name, bytes: 200, modifiedAt: a.closedAt ?? a.date }))] } : a,
-    ),
+    )],
   archiveFile: async (dir, kind, name) => mockText(kind, name, dir),
   metrics: async () => baseMetrics,
   teamTimeline: async (team, after = 0) =>

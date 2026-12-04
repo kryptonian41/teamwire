@@ -1,11 +1,12 @@
 // The HTTP API as a function from Request to Response. It takes its
 // dependencies as arguments, so tests call it without a socket or a CLI.
 
+import { FactId, MemoryQuery, ReadContext } from "../shared/memory.ts";
 import { NAME_RE, type MetricsView } from "../shared/teamwire.ts";
 import { CloseMemberBody, CloseTeamBody, SendBody, type ActionResult, type LeadNote, type Problem } from "../shared/api.ts";
 import type { z } from "zod";
 import type { ActionOutput, CliCall, Runner } from "./cli.ts";
-import { archiveDir, listArchives, listFiles, parseArchiveName, readKindFile, teamDir } from "./files.ts";
+import { archiveDir, listArchives, listFiles, parseArchiveName, readArchiveMemory, readKindFile, teamDir } from "./files.ts";
 import type { Poller } from "./poller.ts";
 import { json, problem, type Security } from "./security.ts";
 
@@ -149,6 +150,12 @@ export function createApp(deps: AppDeps): App {
   async function archiveRoute(rest: string[]): Promise<Response> {
     if (rest.length === 0) return json(await listArchives(deps.home));
     const [dirName, what, kind, name] = rest;
+    if (rest.length === 2 && dirName && what === "memory") {
+      const res = await readArchiveMemory(deps.home, dirName);
+      if (res.ok) return json(res.snapshot);
+      const status = res.problem.code === "not_found" ? 404 : res.problem.code === "forbidden" ? 403 : res.problem.code === "too_large" ? 413 : 422;
+      return problem(status, res.problem);
+    }
     if (rest.length === 4 && dirName && what === "file" && kind && name) {
       const dir = await archiveDir(deps.home, dirName);
       if (!dir) return notFound(`no archive named ${dirName}`);
@@ -161,6 +168,17 @@ export function createApp(deps: AppDeps): App {
       return cliResponse(await deps.run({ cmd: "eventsArchive", team: parsed.team, archive: dirName }));
     }
     return notFound("no such route");
+  }
+
+  async function memory(id: string | undefined, query: URLSearchParams): Promise<Response> {
+    const raw = Object.fromEntries(query);
+    if (Object.keys(raw).length !== query.size) return badRequest("duplicate memory filter");
+    const parsed = (id === undefined ? MemoryQuery : ReadContext).safeParse(raw);
+    if (!parsed.success || (id !== undefined && !FactId.safeParse(id).success)) return badRequest("invalid memory filter, fact ID or checkout path (use an absolute path)");
+    const repo = parsed.data.repo ?? process.cwd();
+    const res = await deps.run(id === undefined ? { cmd: "factsList", query: { ...parsed.data, repo } } : { cmd: "factsShow", repo, id });
+    if (!res.ok) return cliResponse(res);
+    return json({ ...res.data, repo, errors: [...res.data.errors, ...res.problems.map((p) => p.detail)] });
   }
 
   async function metrics(): Promise<Response> {
@@ -285,6 +303,7 @@ export function createApp(deps: AppDeps): App {
         if (head === "events" && rest.length === 0) return events(req);
         if (head === "metrics" && rest.length === 0) return await metrics();
         if (head === "decisions" && rest.length === 0) return await decisionsSearch(url.searchParams);
+        if (head === "memory" && rest.length <= 1) return await memory(rest[0], url.searchParams);
         if (head === "archives") return await archiveRoute(rest);
         if (head === "teams" && rest[0]) return await teamRoute(rest[0], rest.slice(1), url.searchParams);
       } catch (e) {

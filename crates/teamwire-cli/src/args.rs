@@ -7,12 +7,19 @@ use std::time::Duration;
 
 use clap::{ArgGroup, Args, Parser, Subcommand};
 
+mod evidence;
 mod facts;
+mod install;
 
+pub(crate) use evidence::{
+    EvidenceApplyArgs, EvidenceArgs, EvidenceCheckArgs, EvidenceCommand, EvidencePullArgs,
+    EvidenceRefreshArgs,
+};
 pub(crate) use facts::{
     FactsAcceptArgs, FactsAddArgs, FactsArgs, FactsCheckArgs, FactsCommand, FactsListArgs,
     FactsReasonArgs, FactsRetireArgs, FactsShowArgs, FactsUpdateArgs, RevisionFlags, WriteFlags,
 };
+pub(crate) use install::InstallArgs;
 
 #[derive(Parser)]
 #[command(
@@ -87,6 +94,9 @@ pub(crate) enum Command {
     /// The models a harness reaches, and with `--for` the evidence for one
     /// task class. Reads only.
     Models(ModelsArgs),
+    /// Your copy of the model evidence: check it, show it, or pull
+    /// teamwire's newest.
+    Evidence(EvidenceArgs),
     /// Record that you are done, blocked or failed (members).
     Done(DoneArgs),
     /// Print unread messages and mark them read (members).
@@ -118,8 +128,28 @@ pub(crate) enum Command {
     /// proves `teamwire send --from user` (ADR 0040).
     #[command(name = "user-key")]
     UserKey,
+    /// Manage the background dashboard for this state directory.
+    #[command(subcommand)]
+    Ui(UiCommand),
     /// The binary's version and the schema version it writes.
     Version,
+}
+
+#[derive(Subcommand)]
+pub(crate) enum UiCommand {
+    /// Start the dashboard, or print the running dashboard URL.
+    Start(UiOptions),
+    /// Stop the managed dashboard if it is running.
+    Stop,
+    /// Stop the managed dashboard and start a fresh one.
+    Restart(UiOptions),
+}
+
+#[derive(Args)]
+pub(crate) struct UiOptions {
+    /// Loopback port for a new server (default 7878).
+    #[arg(long)]
+    pub(crate) port: Option<std::num::NonZeroU16>,
 }
 
 #[derive(Args)]
@@ -515,23 +545,6 @@ pub(crate) struct PrWatchArgs {
     pub(crate) interval: Option<u64>,
     #[arg(value_name = "PR", required = true)]
     pub(crate) prs: Vec<u64>,
-}
-
-#[derive(Args)]
-pub(crate) struct InstallArgs {
-    /// Print the changes without making them.
-    #[arg(long)]
-    pub(crate) dry_run: bool,
-    /// Replace a marketplace `teamwire` from another source, remove an edited
-    /// old skill or a foreign MCP entry, and install from a binary inside a
-    /// `target/` directory.
-    #[arg(long)]
-    pub(crate) force: bool,
-    /// The harnesses to install the lead setup for, comma-separated
-    /// (`claude-code`, `pi`). Without it, a terminal shows a selector of
-    /// the harnesses found on PATH, and anything else installs `claude-code`.
-    #[arg(long, value_delimiter = ',', value_name = "ID")]
-    pub(crate) harness: Vec<String>,
 }
 
 #[derive(Args)]

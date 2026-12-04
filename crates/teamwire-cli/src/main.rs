@@ -21,11 +21,13 @@ mod cmd {
     pub(crate) mod decisions;
     pub(crate) mod dialog;
     pub(crate) mod doctor;
+    pub(crate) mod doctor_evidence;
     pub(crate) mod doctor_speckit;
     pub(crate) mod doctor_speckit_files;
     pub(crate) mod doctor_teams;
     pub(crate) mod done;
     pub(crate) mod events;
+    pub(crate) mod evidence;
     pub(crate) mod export;
     pub(crate) mod facts;
     pub(crate) mod handoff;
@@ -51,6 +53,7 @@ mod cmd {
     pub(crate) mod speckit;
     pub(crate) mod status;
     pub(crate) mod teams;
+    pub(crate) mod ui;
     pub(crate) mod user_key;
     pub(crate) mod verify;
     pub(crate) mod version;
@@ -65,13 +68,15 @@ const USAGE: u8 = 3;
 
 pub(crate) use args::{
     AckArgs, AfkArgs, AfkCommand, AfkStartArgs, AmendArgs, Cli, CloseArgs, Command, DecisionsArgs,
-    DialogAnswerArgs, DialogArgs, DialogCommand, DialogShowArgs, DoneArgs, EventsArgs, ExportArgs,
-    FactsAcceptArgs, FactsAddArgs, FactsArgs, FactsCheckArgs, FactsCommand, FactsListArgs,
-    FactsReasonArgs, FactsRetireArgs, FactsShowArgs, FactsUpdateArgs, Global, HandoffArgs,
-    HookArgs, HookCommand, HookTarget, InboxArgs, InstallArgs, LaunchArgs, LeadArgs, LogArgs,
-    McpArgs, MembersArgs, MetricsArgs, MetricsCommand, ModelsArgs, PrWatchArgs, PresetArgs,
-    ReceivedArgs, ReopenArgs, ResendArgs, RevisionFlags, SendArgs, SpeckitArgs, SpeckitCommand,
-    SpeckitDraftArgs, StatusArgs, TeamsArgs, UninstallArgs, VerifyArgs, WatchArgs, WriteFlags,
+    DialogAnswerArgs, DialogArgs, DialogCommand, DialogShowArgs, DoneArgs, EventsArgs,
+    EvidenceApplyArgs, EvidenceArgs, EvidenceCheckArgs, EvidenceCommand, EvidencePullArgs,
+    EvidenceRefreshArgs, ExportArgs, FactsAcceptArgs, FactsAddArgs, FactsArgs, FactsCheckArgs,
+    FactsCommand, FactsListArgs, FactsReasonArgs, FactsRetireArgs, FactsShowArgs, FactsUpdateArgs,
+    Global, HandoffArgs, HookArgs, HookCommand, HookTarget, InboxArgs, InstallArgs, LaunchArgs,
+    LeadArgs, LogArgs, McpArgs, MembersArgs, MetricsArgs, MetricsCommand, ModelsArgs, PrWatchArgs,
+    PresetArgs, ReceivedArgs, ReopenArgs, ResendArgs, RevisionFlags, SendArgs, SpeckitArgs,
+    SpeckitCommand, SpeckitDraftArgs, StatusArgs, TeamsArgs, UninstallArgs, VerifyArgs, WatchArgs,
+    WriteFlags,
 };
 
 fn main() -> ExitCode {
@@ -108,6 +113,7 @@ fn main() -> ExitCode {
         Command::PrWatch(a) => cmd::pr_watch::run(a, global, &wiring),
         Command::Preset(a) => cmd::preset::run(a, global, &wiring),
         Command::Models(a) => cmd::models::run(a, global, &wiring),
+        Command::Evidence(a) => cmd::evidence::run(a, global, &wiring),
         Command::Speckit(a) => cmd::speckit::run(a, global, &wiring),
         Command::Done(a) => cmd::done::run(a, global, &wiring),
         Command::Inbox(a) => cmd::inbox::run(a, global, &wiring),
@@ -122,6 +128,7 @@ fn main() -> ExitCode {
         Command::Export(a) => cmd::export::run(a, global, &wiring),
         Command::Events(a) => cmd::events::run(a, global, &wiring),
         Command::Metrics(a) => cmd::metrics::run(a, global, &wiring),
+        Command::Ui(action) => cmd::ui::run(action, global, &wiring),
         Command::UserKey => cmd::user_key::run(global, &wiring),
         Command::Version => cmd::version::run(global, &wiring),
     }
@@ -230,6 +237,20 @@ mod tests {
             "preset review",
             "models",
             "models --harness pi --for root_cause --json",
+            "evidence check",
+            "evidence check e.json",
+            "evidence status",
+            "evidence pull",
+            "evidence pull --replace --dry-run",
+            "evidence pull --git no",
+            "evidence refresh",
+            "evidence refresh --team evref1204 --out /tmp/p --force",
+            "evidence apply --from /tmp/r",
+            "evidence apply --from /tmp/r --replace --dry-run",
+            "install --evidence skip",
+            "install --dry-run --evidence replace --evidence-git no",
+            "install --evidence builtin --evidence-git yes",
+            "install --evidence builtin-replace",
             "done --status done --summary finished",
             "inbox --all --json",
             "ack m001 m002",
@@ -248,6 +269,9 @@ mod tests {
             "export tw --out e.jsonl",
             "metrics tw --since 2h --json",
             "metrics export --once",
+            "ui start",
+            "ui stop",
+            "ui restart --port 8181",
             "version",
             "--home /tmp/h status",
         ] {
@@ -310,6 +334,14 @@ mod tests {
             "facts check f001 --in /w --pinned-in /c",
             "facts check f001 --timeout 601",
             "facts check f001 --timeout 0",
+            "evidence",
+            "evidence check a.json b.json",
+            "evidence status --replace",
+            "evidence pull --git maybe",
+            "evidence apply",
+            "evidence refresh --replace",
+            "install --evidence maybe",
+            "install --evidence-git maybe",
         ] {
             assert!(parse(line).is_err(), "{line}");
         }

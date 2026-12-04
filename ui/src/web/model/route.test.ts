@@ -6,6 +6,7 @@ test("parses every route", () => {
   expect(parseRoute("#/")).toEqual({ page: "overview" });
   expect(parseRoute("#/team/payments")).toEqual({ page: "team", team: "payments", tab: "overview", member: null });
   expect(parseRoute("#/team/payments/member/api")).toEqual({ page: "team", team: "payments", tab: "overview", member: "api" });
+  expect(parseRoute("#/memory")).toEqual({ page: "memory" });
   expect(parseRoute("#/history")).toEqual({ page: "history" });
   expect(parseRoute("#/history/ads-2026-10-07-153012")).toEqual({ page: "archive", dir: "ads-2026-10-07-153012", member: null });
   expect(parseRoute("#/history/ads-2026-10-07")).toEqual({ page: "archive", dir: "ads-2026-10-07", member: null });
@@ -30,12 +31,12 @@ test("href builders round-trip through the parser", () => {
   expect(parseRoute(href.overview())).toEqual({ page: "overview" });
 });
 
-test("each of the five tabs has its own route, with or without a member", () => {
+test("each of the six tabs has its own route, with or without a member", () => {
   for (const tab of TABS) {
     expect(parseRoute(`#/team/payments/${tab}`)).toEqual({ page: "team", team: "payments", tab, member: null });
     expect(parseRoute(`#/team/payments/${tab}/member/api`)).toEqual({ page: "team", team: "payments", tab, member: "api" });
   }
-  expect(TABS).toEqual(["overview", "messages", "decisions", "tokens", "timeline"]);
+  expect(TABS).toEqual(["overview", "messages", "decisions", "memory", "tokens", "timeline"]);
 });
 
 test("an unknown tab, a bad member under a tab, or extra parts are not found", () => {

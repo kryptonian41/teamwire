@@ -155,6 +155,10 @@ impl Harness for ClaudeCode {
         ))
     }
 
+    fn lead_start_env(&self) -> &'static [&'static str] {
+        &[lead_start::BRIDGE_VAR]
+    }
+
     fn session_cwd(&self, s: &SessionId) -> Result<Option<PathBuf>, HarnessError> {
         Ok(cwd::session_cwd(&self.config.claude_dir, s))
     }

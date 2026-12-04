@@ -2,7 +2,8 @@
 //! harness's lead setup through the `LeadSetup` seam (ADR 0031): the plugin
 //! in Claude Code (ADR 0018) and the lead package in pi (ADR 0030). The only
 //! commands that change a harness's configuration, and only through that
-//! harness's own program.
+//! harness's own program. After the lead setup, `install` also makes or
+//! updates the user's evidence folder (ADR 0068), in `install/evidence.rs`.
 
 use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
@@ -15,6 +16,8 @@ use crate::cmd::lead_setup_check::is_build_output;
 use crate::cmd::shared::{PARTIAL, REFUSED, fail, say_line, state_home};
 use crate::wiring::{SKILL_TEXT, Wiring};
 use crate::{Global, InstallArgs, USAGE, UninstallArgs};
+
+mod evidence;
 
 const NO_HOME: &str = "no state directory: set --home, TEAMWIRE_HOME or HOME";
 
@@ -228,11 +231,53 @@ pub(crate) fn run(args: &InstallArgs, global: &Global, wiring: &Wiring) -> ExitC
             Err(e) => return fail("install", &e.to_string(), REFUSED),
         }
     }
-    if plans.iter().all(|(_, p)| p.changes.is_empty()) {
+    let unchanged = plans.iter().all(|(_, p)| p.changes.is_empty());
+    if unchanged {
         say_line("the lead setup is already installed");
+    } else {
+        let code = finish("install", &plans, args.dry_run);
+        if code != ExitCode::SUCCESS {
+            return code;
+        }
+    }
+    install_evidence(args, &home, wiring, !unchanged)
+}
+
+/// The evidence step, after the lead setup. A failure is exit 2 when the
+/// lead setup was changed before it, and exit 1 when nothing else was.
+fn install_evidence(
+    args: &InstallArgs,
+    home: &Path,
+    wiring: &Wiring,
+    setup_changed: bool,
+) -> ExitCode {
+    let url = crate::wiring::evidence_url(home, &|key| std::env::var(key).ok());
+    let mut answer = crate::cmd::evidence::pull::ask_stdin;
+    let mut inputs = evidence::Inputs {
+        mode: evidence::Mode::parse(&args.evidence),
+        url: &url,
+        git_flag: args.evidence_git.as_deref().map(|choice| choice == "yes"),
+        terminal: std::io::stdin().is_terminal() && std::io::stdout().is_terminal(),
+        answer: &mut answer,
+    };
+    if args.dry_run {
+        for line in evidence::plan(home, &inputs) {
+            say_line(&line);
+        }
         return ExitCode::SUCCESS;
     }
-    finish("install", &plans, args.dry_run)
+    match evidence::run(wiring.platform.as_ref(), &wiring.clock, home, &mut inputs) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) if setup_changed => fail(
+            "install",
+            &format!(
+                "{e}\nthe lead setup is installed, but the evidence step failed; \
+                 run `teamwire evidence pull` to finish it"
+            ),
+            PARTIAL,
+        ),
+        Err(e) => fail("install", &e, REFUSED),
+    }
 }
 
 pub(crate) fn run_uninstall(args: &UninstallArgs, global: &Global, wiring: &Wiring) -> ExitCode {

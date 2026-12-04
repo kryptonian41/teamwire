@@ -1,7 +1,8 @@
 //! Operating-system facts behind the `Platform` and `Clock` traits: pid
 //! liveness, a process's start time and environment, running a command in
 //! its own process group with a timeout, atomic file writes, file locks
-//! (`flock`), free space, and the sleep hold (`caffeinate` on macOS).
+//! (`flock`), free space, one `https` or `file://` fetch, and the sleep
+//! hold (`caffeinate` on macOS).
 //!
 //! Never: kill a sleep hold the user started; leave a timed-out process
 //! group running. This is the only crate that spawns processes, reads the
@@ -20,6 +21,7 @@ use teamwire_core::{
 };
 use time::OffsetDateTime;
 
+mod fetch;
 mod files;
 mod lock;
 mod process;
@@ -77,8 +79,26 @@ macro_rules! platform_impl {
                 run::run_command(cmd, timeout)
             }
 
+            fn run_sharing_lock(
+                &self,
+                cmd: &Command,
+                timeout: Duration,
+                lock: &FileLock,
+            ) -> Result<RunOutput, PlatformError> {
+                run::run_sharing_lock(cmd, timeout, lock)
+            }
+
             fn write_atomic(&self, path: &Path, bytes: &[u8]) -> Result<(), PlatformError> {
                 files::write_atomic(path, bytes)
+            }
+
+            fn fetch(
+                &self,
+                url: &str,
+                timeout: Duration,
+                max_bytes: u64,
+            ) -> Result<Vec<u8>, PlatformError> {
+                fetch::fetch(url, timeout, max_bytes)
             }
 
             fn create_dir_all(&self, path: &Path) -> Result<(), PlatformError> {

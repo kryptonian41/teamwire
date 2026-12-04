@@ -237,6 +237,7 @@ fn lead_start_rules(setup: &HarnessSetup<'_>) {
         old_args: Vec::new(),
         new_session: new,
         prompt: prompt.to_owned(),
+        caller_env_set: Vec::new(),
     };
     let spec = match h.lead_start(&req) {
         Err(e) if e.code == HarnessErrorCode::Unsupported && h.lead_setup().is_none() => return,
@@ -283,6 +284,34 @@ fn lead_start_rules(setup: &HarnessSetup<'_>) {
             .all(|w| !w.trim().is_empty() && !w.contains('\n')),
     );
     no_secret_in_argv("lead_start warnings", &spec.warnings, &secrets);
+    lead_start_notes(&spec.notes, &secrets);
+    // A caller variable may add a flag, but never moves or changes the
+    // prompt: a flag with an optional value would take the prompt as it.
+    let set = LeadStart {
+        caller_env_set: h.lead_start_env().iter().map(|n| (*n).to_owned()).collect(),
+        ..req
+    };
+    let spec = ok(
+        "lead_start with every caller variable it reads set",
+        h.lead_start(&set),
+    );
+    require(
+        "with its caller variables set, lead_start still puts the prompt last, unchanged",
+        spec.argv.last().map(String::as_str) == Some(prompt),
+    );
+    no_secret_in_argv("lead_start with caller variables", &spec.argv, &secrets);
+    lead_start_notes(&spec.notes, &secrets);
+}
+
+/// The command prints each note as one plain line.
+fn lead_start_notes(notes: &[String], secrets: &[&(String, String)]) {
+    require(
+        "each lead_start note is one non-empty line",
+        notes
+            .iter()
+            .all(|n| !n.trim().is_empty() && !n.contains('\n')),
+    );
+    no_secret_in_argv("lead_start notes", notes, secrets);
 }
 
 /// Any user on the machine can read a process's argv, so a secret never goes

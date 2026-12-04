@@ -9,7 +9,7 @@ Every later test runs on these. Nothing here touches the real `~/.claude`,
 | --- | --- | --- |
 | `TestHome` | helper | A fresh `TEAMWIRE_HOME` in a temporary directory. |
 | `FakeClock` | in-process `Clock` | Time moves when the test says. `advance`, `sleep_and_wake` (wall clock jumps, monotonic does not), `set_wall`. |
-| `FakePlatform` | in-process `Platform` | Environments and start times per pid, free space, network-filesystem flag, a sleep hold that records start and release (`hold_events`). It writes real files, so give it a temporary directory. |
+| `FakePlatform` | in-process `Platform` | Environments and start times per pid, free space, network-filesystem flag, a scripted `fetch` body per URL, a sleep hold that records start and release (`hold_events`). It writes real files, so give it a temporary directory. |
 | `FakeHarness` | in-process `Harness` | Sessions, pids, liveness; switchable capabilities (`set_caps`); a background caller; a listing failure. No lead setup unless built `with_lead_setup`. |
 | `FakeLeadSetup` | in-process `LeadSetup` | Files in `<home>/fake-lead/` written through the platform it is given; its program's `add` and `remove` only flip `is_registered`. `as_default_lead`, `with_program`. |
 | `FakeHost` | in-process `Host` | Places in a map; scripted faults per method. `close` leaves a place whose agent name is not the expected one and returns `NotFound`. `spawn` refuses a name that a live place holds with `BadArgument` and a detail starting `agent_name_taken:`; a place in state `Gone` holds no live agent. |
@@ -38,13 +38,18 @@ calls" (`log.count(CallKind::Write) == 0`).
   `reuse_pid` (a new process, with a new start time, got a pid),
   `fail_env_reads`, `set_free_bytes` (low disk),
   `set_network_fs`, `fail_writes` (full disk), `queue_run` (the next `run`
-  result), `add_external_hold`, `reuse_hold_pid`, `end_hold_process`,
+  result), `set_fetch` (the body or error `fetch` returns for one URL; an
+  unscripted URL is `NotFound`, and `fetched` lists every URL asked for),
+  `add_external_hold`, `reuse_hold_pid`, `end_hold_process`,
   `fail_hold_start`; `FakePlatform::without_sleep_hold()` is the Linux shape.
 - `FakeHarness`: `add_session` with `Liveness::Dead`, two pids for one
   session, `set_background_caller`, `fail_listing`, `set_caps` (for example
   `turn_end_hook: false`), `fail_lead_start`, `set_lead_start_drops` (old
-  arguments a fresh lead's command line leaves out); `lead_starts` lists
-  each request.
+  arguments a fresh lead's command line leaves out), `set_lead_start_notes`,
+  `set_lead_start_env` (caller variables `lead_start_env` names; each one set
+  gives `--caller-env-set=<name>` before the prompt) and
+  `put_caller_env_after_prompt` (that word after the prompt instead);
+  `lead_starts` lists each request.
 
 ## Contract suites
 
@@ -154,8 +159,10 @@ and brief files are not in `files`: launch writes them itself.
 A harness with a lead setup must build a fresh lead's command line
 (`lead_start`, ADR 0051): the prompt is the last word, a chosen session id is
 in it, the old session's id is not, nothing is dropped when there are no old
-arguments, and `capabilities().load_skill` is not empty. A harness with no
-lead setup may answer `unsupported`.
+arguments, and `capabilities().load_skill` is not empty. With every
+variable its `lead_start_env` names marked as set in the caller, the prompt
+is still the last word and unchanged. Each note is one non-empty line with no
+secret. A harness with no lead setup may answer `unsupported`.
 
 ### `platform_contract(&PlatformSetup)`
 

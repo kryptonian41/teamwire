@@ -139,13 +139,19 @@ struct State {
     free_fault: Option<PlatformError>,
     network_fs: bool,
     network_fs_fault: Option<PlatformError>,
+    /// What `fetch` returns for each URL. A URL with nothing scripted is
+    /// `NotFound`.
+    fetch_bodies: HashMap<String, Result<Vec<u8>, PlatformError>>,
+    /// Every URL passed to `fetch`, in order.
+    fetched: Vec<String>,
 }
 
 /// An in-process `Platform`.
 ///
 /// Faults: env read failure (`fail_env_reads`), low disk
 /// (`set_free_bytes`), a network filesystem (`set_network_fs`), a full disk
-/// on write (`fail_writes`), a scripted `run` result (`queue_run`).
+/// on write (`fail_writes`), a scripted `run` result (`queue_run`), a
+/// scripted `fetch` body or failure (`set_fetch`).
 #[derive(Debug)]
 pub struct FakePlatform {
     log: std::sync::Arc<CallLog>,
@@ -180,6 +186,8 @@ impl FakePlatform {
                 free_fault: None,
                 network_fs: false,
                 network_fs_fault: None,
+                fetch_bodies: HashMap::new(),
+                fetched: Vec::new(),
             }),
             temp_counter: AtomicU64::new(0),
         }
@@ -275,6 +283,20 @@ impl FakePlatform {
     /// exit code 0 and empty output.
     pub fn queue_run(&self, result: Result<RunOutput, PlatformError>) {
         lock(&self.state).run_queue.push_back(result);
+    }
+
+    /// Every later `fetch` of `url` returns `result`: a body, or the error
+    /// a failed request gives. The body limit `fetch` is called with still
+    /// holds for a scripted body.
+    pub fn set_fetch(&self, url: &str, result: Result<Vec<u8>, PlatformError>) {
+        lock(&self.state)
+            .fetch_bodies
+            .insert(url.to_owned(), result);
+    }
+
+    /// Every URL passed to `fetch`, in order.
+    pub fn fetched(&self) -> Vec<String> {
+        lock(&self.state).fetched.clone()
     }
 
     /// Every command passed to `run`, with its timeout.
@@ -504,6 +526,31 @@ impl Platform for FakePlatform {
         })
     }
 
+    fn fetch(
+        &self,
+        url: &str,
+        _timeout: Duration,
+        max_bytes: u64,
+    ) -> Result<Vec<u8>, PlatformError> {
+        self.log.record("fetch", CallKind::Read, url.to_owned());
+        let mut state = lock(&self.state);
+        state.fetched.push(url.to_owned());
+        let body = state.fetch_bodies.get(url).cloned().unwrap_or_else(|| {
+            Err(PlatformError::new(
+                PlatformErrorCode::NotFound,
+                format!("{url}: nothing scripted for this URL"),
+            ))
+        })?;
+        if u64::try_from(body.len()).is_ok_and(|n| n <= max_bytes) {
+            Ok(body)
+        } else {
+            Err(PlatformError::new(
+                PlatformErrorCode::Other,
+                format!("{url}: the body is longer than {max_bytes} bytes"),
+            ))
+        }
+    }
+
     fn write_atomic(&self, path: &Path, bytes: &[u8]) -> Result<(), PlatformError> {
         self.log
             .record("write_atomic", CallKind::Write, path.display().to_string());
@@ -593,5 +640,40 @@ impl Platform for FakePlatform {
             Some(err) => Err(err.clone()),
             None => Ok(state.network_fs),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SECOND: Duration = Duration::from_secs(1);
+
+    #[test]
+    fn fetch_returns_the_scripted_body_or_error_and_records_each_url() {
+        let p = FakePlatform::new();
+        p.set_fetch("https://a/e.json", Ok(b"body".to_vec()));
+        p.set_fetch(
+            "https://b/e.json",
+            Err(PlatformError::new(PlatformErrorCode::TimedOut, "slow")),
+        );
+        assert_eq!(p.fetch("https://a/e.json", SECOND, 10).unwrap(), b"body");
+        let err = p.fetch("https://b/e.json", SECOND, 10).unwrap_err();
+        assert_eq!(err.code, PlatformErrorCode::TimedOut);
+        let err = p.fetch("https://c/e.json", SECOND, 10).unwrap_err();
+        assert_eq!(err.code, PlatformErrorCode::NotFound);
+        assert!(err.detail.contains("https://c/e.json"), "{err}");
+        assert_eq!(
+            p.fetched(),
+            ["https://a/e.json", "https://b/e.json", "https://c/e.json"]
+        );
+    }
+
+    #[test]
+    fn a_scripted_body_over_the_limit_is_refused() {
+        let p = FakePlatform::new();
+        p.set_fetch("https://a/e.json", Ok(b"body".to_vec()));
+        assert!(p.fetch("https://a/e.json", SECOND, 3).is_err());
+        assert!(p.fetch("https://a/e.json", SECOND, 4).is_ok());
     }
 }

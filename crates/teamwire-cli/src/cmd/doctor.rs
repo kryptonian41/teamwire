@@ -16,6 +16,7 @@ use teamwire_core::{
 };
 
 use crate::Global;
+use crate::cmd::doctor_evidence::evidence_checks;
 use crate::cmd::doctor_speckit::speckit_checks;
 use crate::cmd::doctor_teams::{database_checks, fact_store_check};
 pub(crate) use crate::cmd::host_pick::{Host, HostPick, pick_host};
@@ -374,6 +375,7 @@ pub(crate) fn diagnose(inputs: &Inputs<'_>) -> Vec<Check> {
     }
     checks.push(worktrees_check(inputs));
     checks.extend(speckit_checks(inputs));
+    checks.extend(evidence_checks(inputs));
     checks.extend(binary_checks(inputs));
     checks.push(credential_check(inputs));
     checks.extend(lead_handoff_check(&inputs.lead_handoff));

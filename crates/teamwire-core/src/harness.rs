@@ -47,6 +47,13 @@ pub trait Harness: Send + Sync {
     fn lead_start(&self, _req: &LeadStart) -> Result<LeadStartSpec, HarnessError> {
         Err(HarnessError::unsupported())
     }
+    /// The caller's environment variables whose presence `lead_start` reads,
+    /// such as one that says the old lead has a connection the new lead
+    /// should have too. Launch passes `lead_start` the names that are set and
+    /// not empty, never a value. The default reads none.
+    fn lead_start_env(&self) -> &'static [&'static str] {
+        &[]
+    }
     /// The lead setup `teamwire install`, `uninstall` and `doctor` reach
     /// this harness's lead through (ADR 0031). `None`, the default, for a
     /// harness that cannot lead.

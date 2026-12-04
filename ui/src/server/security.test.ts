@@ -100,3 +100,24 @@ describe("auth", () => {
     expect(sec.auth(req(`/auth?token=${token}`, { host: "evil.example" })).status).toBe(403);
   });
 });
+
+describe("port 80", () => {
+  // A browser leaves the default port out of Host and Origin.
+  const sec80 = createSecurity({ token, port: 80 });
+  const at80 = (path: string, headers: Record<string, string>) =>
+    new Request(`http://127.0.0.1${path}`, { headers });
+  test("the login URL signs in with the Host a browser sends", () => {
+    const res = sec80.auth(at80(`/auth?token=${token}`, { host: "127.0.0.1" }));
+    expect(res.status).toBe(303);
+    expect(sec80.auth(at80(`/auth?token=${token}`, { host: "127.0.0.1:80" })).status).toBe(303);
+  });
+  test("the API and writes accept the Host and Origin a browser sends", () => {
+    const signedIn = { cookie: `tw_ui_80=${token}` };
+    expect(sec80.checkApi(at80("/api/x", { ...signedIn, host: "localhost" }))).toBeNull();
+    const write = { ...signedIn, host: "127.0.0.1", origin: "http://127.0.0.1", "content-type": "application/json" };
+    expect(sec80.checkWrite(at80("/api/x", write))).toBeNull();
+  });
+  test("another port still needs its port in Host", () => {
+    expect(sec.auth(req(`/auth?token=${token}`, { host: "127.0.0.1" })).status).toBe(403);
+  });
+});

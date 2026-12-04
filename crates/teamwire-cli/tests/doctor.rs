@@ -33,11 +33,15 @@ mod schema_1;
 #[path = "doctor/speckit.rs"]
 mod speckit;
 
+#[path = "doctor/evidence.rs"]
+mod evidence_lines;
+
 /// The command file is compiled here with the crate-level items it names
 /// (`Global`, `wiring::Wiring`, `cmd::shared::home_or_refuse`,
 /// `cmd::install::wanted_command`) and the real `cmd::lead_setup_check`,
-/// `cmd::host_pick`, `cmd::doctor_speckit` and `cmd::doctor_teams`, so the
-/// checks run against a fake platform.
+/// `cmd::host_pick`, `cmd::doctor_speckit`, `cmd::doctor_teams`,
+/// `cmd::doctor_evidence` and the evidence store, so the checks run against
+/// a fake platform.
 #[derive(Debug)]
 pub(crate) struct Global {
     pub(crate) home: Option<PathBuf>,
@@ -82,10 +86,26 @@ mod doctor_speckit_files;
 #[path = "../src/cmd/doctor_teams.rs"]
 mod doctor_teams;
 
+#[path = "../src/cmd/doctor_evidence.rs"]
+mod doctor_evidence;
+
+#[path = "../src/cmd/evidence/store.rs"]
+mod evidence_store;
+
+#[path = "../src/cmd/evidence/git.rs"]
+mod evidence_git;
+
 mod cmd {
     pub(crate) use crate::{
-        doctor, doctor_speckit, doctor_speckit_files, doctor_teams, host_pick, lead_setup_check,
+        doctor, doctor_evidence, doctor_speckit, doctor_speckit_files, doctor_teams, host_pick,
+        lead_setup_check,
     };
+
+    /// The real evidence store and git state, which name nothing else of
+    /// the crate.
+    pub(crate) mod evidence {
+        pub(crate) use crate::{evidence_git as git, evidence_store as store};
+    }
 
     pub(crate) mod install {
         use teamwire_core::LeadCommand;

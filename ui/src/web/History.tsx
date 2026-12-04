@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { ArchiveEntry, FileRef } from "../shared/api.ts";
 import { AfkFiles, Empty, ErrorNote, Loading, MemberEventCells, RolePlaceContext } from "./components.tsx";
 import { Drawer } from "./Drawer.tsx";
+import { ArchiveMemory } from "./Memory.tsx";
 import { FileView } from "./FileView.tsx";
 import { useClient, useLoad, useTimeline } from "./hooks.ts";
 import { groupArchives, groupFilesByRole } from "./model/history.ts";
@@ -118,6 +119,7 @@ export function Archive({ dir, member }: { dir: string; member: string | null })
       )}
       {entry && (
         <>
+          <ArchiveMemory key={dir} dir={dir} />
           <h2>Members</h2>
           <div className="table-wrap">
             <table>

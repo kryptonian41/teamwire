@@ -77,6 +77,9 @@ struct State {
     lead_starts: Vec<LeadStart>,
     lead_start_drops: Vec<String>,
     lead_start_warnings: Vec<String>,
+    lead_start_notes: Vec<String>,
+    lead_start_env: &'static [&'static str],
+    lead_start_env_after_prompt: bool,
     lead_start_fault: Option<HarnessError>,
 }
 
@@ -134,6 +137,9 @@ impl FakeHarness {
                 lead_starts: Vec::new(),
                 lead_start_drops: Vec::new(),
                 lead_start_warnings: Vec::new(),
+                lead_start_notes: Vec::new(),
+                lead_start_env: &[],
+                lead_start_env_after_prompt: false,
                 lead_start_fault: None,
             }),
             lead: None,
@@ -346,6 +352,10 @@ impl Harness for FakeHarness {
 
     fn lead_start(&self, req: &LeadStart) -> Result<LeadStartSpec, HarnessError> {
         self.build_lead_start(req)
+    }
+
+    fn lead_start_env(&self) -> &'static [&'static str] {
+        lock(&self.state).lead_start_env
     }
 
     fn session_cwd(&self, s: &SessionId) -> Result<Option<PathBuf>, HarnessError> {

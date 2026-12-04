@@ -360,8 +360,16 @@ pub trait Harness: Send + Sync {
     /// newest mode `claude --permission-mode` does not accept passes no
     /// permission flag at all, drops each old one, and gives a warning. pi:
     /// `pi --session-id <new> <carried> -- <prompt>`. Claude Code and pi
-    /// refuse a missing id. Default `Unsupported`.
+    /// refuse a missing id. Default `Unsupported`. Claude Code puts
+    /// `--remote-control` right after the program when `caller_env_set` names
+    /// `CLAUDE_CODE_BRIDGE_SESSION_ID`, replaces an old `--remote-control` or
+    /// `--rc`, and gives one note that says whether remote control is passed
+    /// to the new lead, and why (ADR 0064).
     fn lead_start(&self, req: &LeadStart) -> Result<LeadStartSpec, HarnessError>;
+    /// The caller's environment variables whose presence `lead_start` reads.
+    /// Launch passes the names that are set and not empty, never a value.
+    /// Claude Code: `CLAUDE_CODE_BRIDGE_SESSION_ID`. Default none (pi).
+    fn lead_start_env(&self) -> &'static [&'static str];
     /// The lead setup `install`, `uninstall` and `doctor` reach this harness's
     /// lead through (ADR 0031). Default `None`, for a harness that cannot lead.
     fn lead_setup(&self) -> Option<&dyn LeadSetup>;
@@ -536,6 +544,15 @@ pub trait Platform: Send + Sync {
     /// `Unsupported`. Launch's and close's exclude, worktree and user-key
     /// locks all go through it.
     fn lock_file(&self, path: &Path, wait: Duration) -> Result<FileLock, PlatformError>;
+    /// GETs `url` and returns its body (ADR 0067). `https://` goes over the
+    /// network (`ureq` in `teamwire-platform`); `file://` reads the local
+    /// file at the absolute path after the scheme, for a mirror on disk and
+    /// for tests. Every other scheme is refused, with `Unsupported`, before
+    /// anything is read. The whole call is bounded by `timeout` (a timeout
+    /// is `TimedOut`); a body longer than `max_bytes` and a status outside
+    /// 200 to 299 are errors. The detail names the URL. Default
+    /// `Unsupported`, so a platform with no network still compiles.
+    fn fetch(&self, url: &str, timeout: Duration, max_bytes: u64) -> Result<Vec<u8>, PlatformError>;
     fn sleep_hold(&self) -> Option<&dyn SleepHold>;
     fn free_bytes(&self, path: &Path) -> Result<u64, PlatformError>;
     fn on_network_fs(&self, path: &Path) -> Result<bool, PlatformError>;
@@ -818,14 +835,22 @@ impl SplitRequest {
 /// What `Harness::lead_start` takes. `old_args` is the old lead process's
 /// arguments, `argv[0]` first, or empty when they cannot be read.
 /// `new_session` is the id teamwire chose for the new lead.
+/// `caller_env_set` holds each name of `lead_start_env` that is set and not
+/// empty in the handoff command's environment: names only (serde default
+/// empty).
 pub struct LeadStart { pub old_session: SessionId, pub old_args: Vec<String>,
-                       pub new_session: SessionId, pub prompt: String }
+                       pub new_session: SessionId, pub prompt: String,
+                       pub caller_env_set: Vec<String> }
 /// The new lead's argv, with the prompt last, and each old flag not carried,
 /// by name only: a value can hold a secret (`pi --api-key`).
 /// `warnings` are one line each, printed as `warning:` lines by `teamwire lead
 /// --handoff` and its dry run, and never a secret; the contract checks both.
+/// `notes` are one line each, printed as plain lines on a handoff and its
+/// dry run, never a secret (serde default empty). The contract also starts
+/// a lead with every `lead_start_env` name set and requires the prompt to
+/// stay last and unchanged.
 pub struct LeadStartSpec { pub argv: Vec<String>, pub dropped: Vec<String>,
-                           pub warnings: Vec<String> }
+                           pub warnings: Vec<String>, pub notes: Vec<String> }
 /// An allow list of old flags. `replaced` names the flags the new start
 /// sets itself, such as the session to resume, and whether each takes a
 /// value; they are neither carried nor dropped.
@@ -1015,6 +1040,40 @@ pub fn parse_cite(cite: &str) -> Result<(String, u32), FactRefusal>;      // the
 `teamwire_core::has_ref(refs, wanted)` matches a ticket ref as `teamwire
 decisions --ref` does. It lives in `teamwire-core` so the decisions reader
 and the fact sheet share it.
+
+## 6d. Model evidence rules (`teamwire_core::evidence`, ADR 0067)
+
+One function judges every copy of the model evidence: the copy compiled
+into the binary, the user's copy under `$TEAMWIRE_HOME/evidence/`, and an
+upstream copy before `teamwire evidence pull` writes it. It does no I/O.
+
+```rust
+/// One broken rule. `entry` is the entry's place in `entries`, counted
+/// from 1, or None for a rule about the whole file. `text` is one line;
+/// an entry's text starts `entry <n> (<source>, <model>): `.
+pub struct EvidenceProblem { pub entry: Option<usize>, pub text: String }
+impl Display for EvidenceProblem { /* the text */ }
+
+/// Every problem, each entry's own first in file order, then the rank
+/// groups, then the classes. Empty when the file keeps every rule.
+pub fn check_evidence(evidence: &Evidence) -> Vec<EvidenceProblem>;
+
+/// A strict `YYYY-MM-DD`: ten characters, zero-padded, a real day.
+pub fn strict_date(text: &str) -> Option<time::Date>;
+```
+
+The rules are the ones `crates/teamwire-core/tests/evidence.rs` asserts on
+the shipped file, which now also runs `check_evidence` on it:
+
+| Rule | Problem when broken |
+| --- | --- |
+| `as_of` is a strict date | the whole file |
+| the file has at least one entry | the whole file |
+| `url` starts with `https://` | the entry |
+| `published` is a strict date, no later than `as_of` | the entry |
+| `model`, `claim` and `source` are not blank, and `effort`, when present, is not blank | the entry |
+| each (source, class) group ranks 1..n, ties sharing a rank | the group, naming source, class and ranks |
+| a class with entries has at least two | the class |
 
 ## 7. Store (`teamwire-store`)
 

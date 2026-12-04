@@ -110,7 +110,7 @@ orchestrated run costs more again. The sources for every rule and figure in
 this file are in `docs/research/2026-10-18-lead-field-reports.md` in the
 teamwire repository.
 
-`teamwire preset` lists the six team shapes and five steps added to a
+`teamwire preset` lists the seven team shapes and five steps added to a
 team. The `plan-review` and `plan-review-set` steps go before the
 implementers. The `review-set` step goes after the last implementer it
 reads, and the `integrator` and `closer` steps go after the last wave.
@@ -124,6 +124,7 @@ reads, and the `integrator` and `closer` steps go after the last wave.
 | `survey` | Read-only investigation across several areas. |
 | `contract-split` | Last resort: one feature split across implementers. Expect bugs where the parts meet. |
 | `speckit` | One feature built with GitHub's spec-kit commands. A spec member writes the spec, the plan and `tasks.md`, a plan reviewer runs `analyze`, and one implementer runs `implement`. `teamwire speckit draft <tasks.md>` lists the files phases and stories share and drafts each story's `owns`. Read "Spec-kit features" in `reference.md` first. |
+| `evidence-refresh` | The user's model evidence needs fresh numbers. Three read-only investigators draft entries, one writer applies them, a reviewer opens the pages. Start it with `teamwire evidence refresh`, which fills the briefs; see "Refreshing the evidence". |
 | `plan-review` | The first step, when a wrong plan would waste more than one implementer's work. One fresh agent reads the plan and every brief and reports what a member could not act on. Run it alone, fix the briefs, then add the implementers. |
 | `plan-review-set` | The first step in place of `plan-review`, when the user chose a set. Two or three plan reviewers on different model families read the same plan once, and one reconciler joins their reports. "Sets: several model families on one judging job" says when to offer one. |
 | `review-set` | The review round in place of a single reviewer, when the user chose a set. Two or three reviewers on different model families read every implementer's finished diff once, and one reconciler writes one report with a section per owner. |
@@ -441,6 +442,38 @@ Extra thinking buys little in routine edits and a lot in judging other
 agents' work or in reasoning about a race. A higher effort also makes slower
 turns, which use up a member's `deadline_s`. No measured source backs that
 reasoning yet, so check it against what `teamwire models --for` shows.
+
+## Refreshing the evidence
+
+`teamwire models --for` reads the user's own copy of the evidence,
+`$TEAMWIRE_HOME/evidence/evidence.json`, when it exists. That copy wins over
+the copy built into teamwire, and `teamwire install` makes it. A copy that
+breaks a rule is an error, never a quiet fallback. `teamwire doctor` names
+the copy in use on its `evidence` line.
+
+- `teamwire evidence status` shows the copy in use: its date, its entries,
+  its git state and the upstream URL.
+- `teamwire evidence pull` fetches teamwire's newest copy. When the user has
+  a copy, it shows both and replaces only after a yes or `--replace`, and
+  after a zip backup in `$TEAMWIRE_HOME/evidence-backups/`.
+- `teamwire evidence refresh` writes a team that refreshes the user's copy:
+  four wave specs and six briefs, filled from that copy. It launches
+  nothing. The shape is the `evidence-refresh` preset.
+- `teamwire evidence apply --from DIR` brings a refreshed copy back. A
+  refresh of a folder without git works in a copy under
+  `$TEAMWIRE_HOME/evidence-work/<team>/repo/`. Once the team's branch is
+  merged there, `apply` copies the result and its notes back.
+
+Every `model` and `effort` in the refresh specs is `CHANGEME`, and each
+`setup` fails until you edit it. You pick each member's model, as "Choose
+each member's model" says: the investigators are `read_only_survey`,
+`evdata` is `contained_feature`, and the reviewer and the closer are
+`judgement`. Launch `wave1.json` first, and add each later wave with
+`teamwire launch --add` once the wave before it is done. The refresh closer
+runs `teamwire evidence check evidence.json` as its local gate, leaves no
+gate to CI, and has no fix revert to run, because the team adds no tests.
+In a git folder, merge `evdata`'s branch into the folder's branch only after
+the user agrees.
 
 ## Sets: several model families on one judging job
 
@@ -1199,8 +1232,10 @@ Then run `teamwire lead --handoff` as the last action of your turn. It starts
 a fresh lead session in a pane beside yours, gives it every team you lead,
 moves the sleep hold and closes your pane. The new lead loads this skill,
 reads the document, runs `teamwire status` for each team and
-`teamwire lead --missed`, and starts the watches. "Lead handoff" in
-`reference.md` holds the point, the setting, each refusal and the recovery.
+`teamwire lead --missed`, and starts the watches. A Claude Code lead with a
+remote control connection gets a new lead with remote control on. "Lead
+handoff" in `reference.md` holds the point, the setting, remote control, each
+refusal and the recovery.
 
 ## After the last wave: integrate, then verify
 

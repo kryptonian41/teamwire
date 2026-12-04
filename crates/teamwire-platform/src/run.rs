@@ -1,6 +1,8 @@
 //! `Platform::run`: one command in its own process group, with a timeout.
 
+use std::fs::File;
 use std::io::{ErrorKind, Read, Write};
+use std::os::fd::AsRawFd as _;
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::process::{Child, ExitStatus, Stdio};
 use std::sync::mpsc::{self, Receiver};
@@ -8,8 +10,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use nix::fcntl::{FcntlArg, FdFlag, fcntl};
 use nix::sys::signal::{Signal, killpg};
-use teamwire_core::{Clock, Command, PlatformError, PlatformErrorCode, RunOutput};
+use teamwire_core::{Clock, Command, FileLock, PlatformError, PlatformErrorCode, RunOutput};
 
 use crate::{SystemClock, io_error};
 
@@ -31,8 +34,28 @@ const DRAIN: Duration = Duration::from_secs(2);
 static SPAWN: Mutex<()> = Mutex::new(());
 
 pub(crate) fn run_command(cmd: &Command, timeout: Duration) -> Result<RunOutput, PlatformError> {
+    run_with(cmd, timeout, None)
+}
+
+/// `Platform::run_sharing_lock`.
+pub(crate) fn run_sharing_lock(
+    cmd: &Command,
+    timeout: Duration,
+    lock: &FileLock,
+) -> Result<RunOutput, PlatformError> {
+    let Some(file) = lock.held::<File>() else {
+        return Err(PlatformError::unsupported());
+    };
+    run_with(cmd, timeout, Some(file))
+}
+
+fn run_with(
+    cmd: &Command,
+    timeout: Duration,
+    shared: Option<&File>,
+) -> Result<RunOutput, PlatformError> {
     let clock = SystemClock;
-    let mut child = spawn(cmd)?;
+    let mut child = spawn(cmd, shared)?;
     let group = i32::try_from(child.id())
         .ok()
         .map(nix::unistd::Pid::from_raw);
@@ -99,7 +122,7 @@ pub(crate) fn run_command(cmd: &Command, timeout: Duration) -> Result<RunOutput,
     clippy::disallowed_methods,
     reason = "teamwire-platform is the one crate that starts processes"
 )]
-fn spawn(cmd: &Command) -> Result<Child, PlatformError> {
+fn spawn(cmd: &Command, shared: Option<&File>) -> Result<Child, PlatformError> {
     let mut process = std::process::Command::new(&cmd.program);
     process.args(&cmd.args);
     if let Some(cwd) = &cmd.cwd {
@@ -120,8 +143,23 @@ fn spawn(cmd: &Command) -> Result<Child, PlatformError> {
         // A group of its own, so one signal reaches every descendant and the
         // terminal's Ctrl-C does not reach the child behind our back.
         .process_group(0);
+    if let Some(file) = shared {
+        process.env("TEAMWIRE_LOCK_FD", file.as_raw_fd().to_string());
+    }
     let one_at_a_time = SPAWN.lock().unwrap_or_else(PoisonError::into_inner);
+    // The descriptor is inheritable only while this child starts. SPAWN
+    // keeps every other `run` from starting a child that would inherit it.
+    if let Some(file) = shared {
+        fcntl(file, FcntlArg::F_SETFD(FdFlag::empty()))
+            .map_err(|errno| io_error("sharing the lock", &errno.into()))?;
+    }
     let child = process.spawn();
+    // The child has started by now, so a failure here is only logged: the
+    // caller must still wait for that child.
+    if let Some(Err(errno)) = shared.map(|file| fcntl(file, FcntlArg::F_SETFD(FdFlag::FD_CLOEXEC)))
+    {
+        tracing::warn!(%errno, "could not make the shared lock private again");
+    }
     drop(one_at_a_time);
     child.map_err(|err| {
         let mut e = io_error(&format!("starting {}", cmd.program), &err);
@@ -197,4 +235,34 @@ fn exit_code(status: ExitStatus) -> i32 {
         .code()
         .or_else(|| status.signal().map(|signal| 128 + signal))
         .unwrap_or(-1)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::lock::lock_file;
+
+    #[test]
+    fn a_shared_lock_stays_held_by_what_the_child_leaves_running_and_no_other_child_gets_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("shared.lock");
+        let lock = lock_file(&path, Duration::ZERO).unwrap();
+        let fd = lock.held::<File>().unwrap().as_raw_fd();
+        // The background sleep outlives the child and keeps its copy open.
+        let keep =
+            Command::new("sh").args(["-c", r#"sleep 2 9<&"$TEAMWIRE_LOCK_FD" >/dev/null 2>&1 &"#]);
+        let out = run_sharing_lock(&keep, Duration::from_secs(10), &lock).unwrap();
+        assert!(out.success(), "{out:?}");
+        let probe = Command::new("sh").args(["-c", &format!("test -e /dev/fd/{fd}")]);
+        let other = run_command(&probe, Duration::from_secs(10)).unwrap();
+        assert!(
+            !other.success(),
+            "a plain run inherited the lock's descriptor"
+        );
+        drop(lock);
+        let busy = lock_file(&path, Duration::ZERO).unwrap_err();
+        assert_eq!(busy.code, PlatformErrorCode::TimedOut);
+        // Once the sleep ends, nothing holds the lock.
+        drop(lock_file(&path, Duration::from_secs(10)).unwrap());
+    }
 }

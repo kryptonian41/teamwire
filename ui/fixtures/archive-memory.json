@@ -1,0 +1,47 @@
+{
+  "entries": [
+    {
+      "ulid": "01KBG7EF2KMNT1H8QXBFC92D82",
+      "display_id": "f003",
+      "kind": "decision",
+      "scope": "repository",
+      "repo_key": "/work/payments/.git",
+      "repo_root": "/work/payments",
+      "team_ulid": "01KBG7EF2KMNT1H8QXBFC92D61",
+      "team_name": "payments",
+      "refs": [
+        {
+          "provider": "linear",
+          "id": "PAY-412"
+        }
+      ],
+      "state": "active",
+      "client_key": null,
+      "created_at": "2026-11-01T10:00:00.000Z",
+      "updated_at": "2026-11-02T11:10:00.000Z",
+      "retired_reason": null,
+      "replaced_by": null,
+      "purge": null,
+      "revisions": [
+        {
+          "n": 1,
+          "text": "Keep archived balances in minor units.",
+          "grade": null,
+          "evidence": {
+            "decided_by": "user",
+            "decided_on": "2026-11-01"
+          },
+          "recheck": null,
+          "author_kind": "user",
+          "author_role": null,
+          "author_team_ulid": null,
+          "author_generation": null,
+          "written_at": "2026-11-01T10:00:00.000Z",
+          "anchors": []
+        }
+      ],
+      "checks": []
+    }
+  ],
+  "errors": []
+}
