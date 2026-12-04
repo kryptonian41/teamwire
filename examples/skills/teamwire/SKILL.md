@@ -388,8 +388,8 @@ A send succeeded only when its receipt names a message id and the target role, a
 that says `no generation started: api stays in generation 3` left the member
 on its old task. A refused send shows `NOT SENT`, no message id, and exit 1:
 fix it and send again. After `UNCONFIRMED`, check `teamwire status`, then
-`teamwire resend <team> <id>`, never a second `send`. Refusals are under
-"Messages" in `reference.md`.
+`teamwire resend <team> <id>`, never a second `send`. Refusals and messages
+to another team are under "Messages" in `reference.md`.
 
 A line that could not be typed into your pane is never typed again: your
 hooks list it with its file. Read it, then run `teamwire received <team> <id>`,
