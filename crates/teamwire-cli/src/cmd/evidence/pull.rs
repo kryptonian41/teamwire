@@ -46,9 +46,8 @@ impl Ask<'_> {
 
 /// Prints `question` with no newline and reads one line from stdin. A read
 /// that fails counts as an empty answer, which keeps the default.
-#[expect(clippy::print_stdout, reason = "the question is the command's output")]
-pub(super) fn ask_stdin(question: &str) -> String {
-    print!("{question} ");
+pub(crate) fn ask_stdin(question: &str) -> String {
+    say(&format!("{question} "));
     if let Err(e) = std::io::stdout().flush() {
         tracing::warn!(error = %e, "could not flush standard output");
     }
@@ -71,23 +70,39 @@ pub(super) fn run(
         Ok(upstream) => upstream,
         Err(e) => return fail(COMMAND, &format!("{e}\nnothing was written"), REFUSED),
     };
+    let pull = Pull {
+        platform,
+        clock,
+        home,
+        url,
+        args,
+        upstream,
+    };
     match store::locate(home) {
-        EvidenceSource::Builtin => first_copy(platform, home, url, args, ask, &upstream),
-        EvidenceSource::User(path) => {
-            existing_copy(platform, clock, home, &path, url, args, ask, &upstream)
-        }
+        EvidenceSource::Builtin => first_copy(&pull, ask),
+        EvidenceSource::User(path) => existing_copy(&pull, &path, ask),
     }
 }
 
+/// What one pull works with, once the upstream copy is in hand.
+struct Pull<'a> {
+    platform: &'a dyn Platform,
+    clock: &'a dyn Clock,
+    home: &'a Path,
+    url: &'a str,
+    args: &'a EvidencePullArgs,
+    upstream: Fetched,
+}
+
 /// No copy yet: make the folder with the upstream copy in it.
-fn first_copy(
-    platform: &dyn Platform,
-    home: &Path,
-    url: &str,
-    args: &EvidencePullArgs,
-    ask: &mut Ask<'_>,
-    upstream: &Fetched,
-) -> ExitCode {
+fn first_copy(pull: &Pull<'_>, ask: &mut Ask<'_>) -> ExitCode {
+    let (platform, home, url, args, upstream) = (
+        pull.platform,
+        pull.home,
+        pull.url,
+        pull.args,
+        &pull.upstream,
+    );
     let file = store::user_file(home);
     let what = format!(
         "teamwire evidence as of {}, {} entries, from {url}",
@@ -123,20 +138,15 @@ fn first_copy(
 }
 
 /// A copy exists: compare, then replace on a yes or `--replace`.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "each is one value the pull reads; a struct would only rename them"
-)]
-fn existing_copy(
-    platform: &dyn Platform,
-    clock: &dyn Clock,
-    home: &Path,
-    path: &Path,
-    url: &str,
-    args: &EvidencePullArgs,
-    ask: &mut Ask<'_>,
-    upstream: &Fetched,
-) -> ExitCode {
+fn existing_copy(pull: &Pull<'_>, path: &Path, ask: &mut Ask<'_>) -> ExitCode {
+    let (platform, clock, home, url, args, upstream) = (
+        pull.platform,
+        pull.clock,
+        pull.home,
+        pull.url,
+        pull.args,
+        &pull.upstream,
+    );
     let ours = match std::fs::read(path) {
         Ok(bytes) => bytes,
         Err(e) => {

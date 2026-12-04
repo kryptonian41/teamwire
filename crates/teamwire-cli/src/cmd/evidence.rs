@@ -9,7 +9,7 @@
 pub(crate) mod compare;
 pub(crate) mod folder;
 pub(crate) mod git;
-mod pull;
+pub(crate) mod pull;
 mod read;
 pub(crate) mod snapshot;
 pub(crate) mod store;
