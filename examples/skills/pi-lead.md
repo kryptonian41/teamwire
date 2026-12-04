@@ -45,8 +45,7 @@ This skill was written for Claude Code. These changes hold in every section.
   on pi, with a `model` from pi's list of `teamwire models`, as
   `provider/id`. A member on a Claude model runs on Claude Code first, so
   give it `"harness": "claude-code"`, as "Choose each member's model" says.
-  pi lists a provider for any credential it finds, even one the account
-  cannot call: leave it out with `TEAMWIRE_PI_EXCLUDE_PROVIDERS`, as
-  "Setting up a machine" in `reference.md` says.
+  Leave out a provider the account cannot call with
+  `TEAMWIRE_PI_EXCLUDE_PROVIDERS` ("Setting up a machine" in `reference.md`).
 - **No AFK runs.** pi has no `afk` skill. Tell the user to start an
   unattended run (`/teamwire:afk`, `teamwire afk start`) from Claude Code.

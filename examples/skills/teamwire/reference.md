@@ -8,7 +8,6 @@ section you need:
 - launch, `doctor` or `team_status` refuses or warns: "Launch";
 - you run a contract split: "Contract splits";
 - you pick a member's `task_class`: "Task classes";
-- you check, pull or refresh the user's model evidence: "Refreshing the evidence";
 - you fill in a spec field you are unsure of: "Spec fields";
 - you pick the skills and plugins of a member: "Skills in members";
 - a watch line you do not know arrives: "Watch lines";
@@ -633,38 +632,6 @@ costs only tokens.
 | `concurrency_data_loss` | Reasoning about ordering, races, crashes or data loss. | Show that a crash between two writes cannot lose a message. |
 | `read_only_survey` | Reading code and data to map how something works. Writes nothing. | Map every caller of a queue and what each one assumes. |
 | `judgement` | Judging other agents' work: a review, a plan review or the closer's checks. | Review an implementer's finished diff. |
-
-## Refreshing the evidence
-
-`teamwire models --for` reads the user's own copy of the evidence,
-`$TEAMWIRE_HOME/evidence/evidence.json`, when it exists. That copy wins over
-the copy built into teamwire, and `teamwire install` makes it. A copy that
-breaks a rule is an error, never a quiet fallback. `teamwire doctor` names
-the copy in use on its `evidence` line.
-
-- `teamwire evidence status` shows the copy in use: its date, its entries,
-  its git state and the upstream URL.
-- `teamwire evidence pull` fetches teamwire's newest copy. When the user has
-  a copy, it shows both and replaces only after a yes or `--replace`, and
-  after a zip backup in `$TEAMWIRE_HOME/evidence-backups/`.
-- `teamwire evidence refresh` writes a team that refreshes the user's copy:
-  four wave specs and six briefs, filled from that copy. It launches
-  nothing. The shape is the `evidence-refresh` preset.
-- `teamwire evidence apply --from DIR` brings a refreshed copy back. A
-  refresh of a folder without git works in a copy under
-  `$TEAMWIRE_HOME/evidence-work/<team>/repo/`. Once the team's branch is
-  merged there, `apply` copies the result and its notes back.
-
-Every `model` and `effort` in the refresh specs is `CHANGEME`, and each
-`setup` fails until you edit it. You pick each member's model, as "Choose
-each member's model" in `SKILL.md` says: the investigators are
-`read_only_survey`, `evdata` is `contained_feature`, and the reviewer and
-the closer are `judgement`. Launch `wave1.json` first, and add each later
-wave with `teamwire launch --add` once the wave before it is done. The
-refresh closer runs `teamwire evidence check evidence.json` as its local
-gate, leaves no gate to CI, and has no fix revert to run, because the team
-adds no tests. In a git folder, merge `evdata`'s branch into the folder's
-branch only after the user agrees.
 
 ## Other commands
 

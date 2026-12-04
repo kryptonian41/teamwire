@@ -8,13 +8,13 @@ description: "The default way to launch and lead a team of coding agents — imp
 A member records one completion with `teamwire done`, and its Stop hook types
 the result into your pane, which wakes you, so you never poll.
 
-**You are the team lead.** You plan the work with the user, pick the shape,
-write every brief, decide who joins and who leaves, and judge every result.
+**You are the team lead.** You plan with the user, pick the shape, write
+every brief, pick the members and judge every result.
 Members edit the code, build, test, merge and open the pull requests. You
 write no code, and keep your plan, specs and briefs outside the repository.
 Spec-kit's `specs/` folder is a product file a member commits. Give a
-change the user asks for mid-run to the member that owns the file, or to a
-new member; do the work yourself only when the user says so.
+change the user asks for mid-run to the member that owns the file, or a new
+member; do it yourself only when the user says so.
 
 For one standalone task, prompt a fresh agent in a split pane instead. For a
 run the user will not be present for, use `/teamwire:afk`. State lives in
@@ -47,10 +47,8 @@ ToolSearch  query: "select:mcp__plugin_teamwire_teamwire__team_send,mcp__plugin_
 ```
 
 Pass `team`, a team this session leads, in every call; before your first
-launch use `teamwire teams` from the shell. `team_inbox`, `team_ack` and
-`team_done` are a member's. Lifecycle commands (`launch`, `watch`,
-`verify`, `close`, `reopen`, `lead --adopt`, `doctor`, `preset`, `metrics`,
-`pr-watch`) run only from the shell.
+launch use `teamwire teams` from the shell. Lifecycle commands, such as
+`launch`, `watch`, `verify` and `close`, run only from the shell.
 
 ## The run in order
 
@@ -88,7 +86,6 @@ run. `teamwire preset <name>` prints a shape or step with its rules.
 | `survey` | Read-only investigation across several areas. |
 | `contract-split` | Last resort: one feature split across implementers ("Contract splits" in `reference.md`). |
 | `speckit` | A feature built with GitHub's spec-kit ("Spec-kit features" in `speckit.md`). |
-| `evidence-refresh` | The user's model evidence needs fresh numbers ("Refreshing the evidence" in `reference.md`). |
 | `plan-review`, `plan-review-set`, `review-set`, `integrator`, `closer` | Steps added to a team, at their place in "The run in order"; a set only when the user chose one. |
 
 ## Plan the work, then check the plan
@@ -181,14 +178,13 @@ investigator.
 
 | Kind | Does | May not | Set `mode` |
 | --- | --- | --- | --- |
-| `implementer` | Builds its brief, with a test that fails without each change; commits per unit; says `done` only when its checks pass. | Edit files it does not own. Reformat code outside its task. Delete, skip or loosen a test or a check configuration, unless the brief says to. Fix a failing check more than twice. Run `git stash`, `git reset --hard` or `git checkout -- .`. | `worktree` (required) |
-| `reviewer` | Reports ranked correctness, security and data-loss findings on a finished diff. A brief never offers it a worktree. It runs tests in its own clone. | Edit or commit anything. Propose fixes. Report style or naming. | `pane` |
-| `plan_reviewer` | Paraphrases each brief and reports ranked findings on the plan. | Edit or commit anything. Propose fixes. Send messages. | `pane` (launch refuses `worktree`) |
-| `reconciler` | Checks one set's findings and writes one report per owner. | Edit or commit anything. Propose fixes. Decide a judgement call. Send messages. | `pane` (launch refuses `worktree`) |
-| `investigator` | Answers a question from code, logs and data. | Edit or commit anything. | `pane` |
-| `closer` | Turns the team's claims into evidence in a clone of its own, and writes one report. | Edit source, commit, or message any member. Use your checkout or a member's worktree. | `pane` |
+| `implementer` | Builds its brief, with a test that fails without each change; commits per unit; says `done` only when its checks pass. | Edit files it does not own. Reformat code outside its task. Delete, skip or loosen a test or a check configuration, unless the brief says to. Fix a failing check more than twice. Run `git stash`, `git reset --hard` or `git checkout -- .`. Run `git worktree add`, `git worktree remove`, `git worktree move` or `git worktree prune`. | `worktree` (required) |
+| `reviewer` | Reports ranked correctness, security and data-loss findings on a finished diff. A brief never offers it a worktree. It runs tests in its own clone. | Edit or commit anything. Propose fixes. Report style or naming. Run `git worktree add`, `git worktree remove`, `git worktree move` or `git worktree prune`. | `pane` |
+| `plan_reviewer` | Paraphrases each brief and reports ranked findings on the plan. | Edit or commit anything. Propose fixes. Send messages. Run `git worktree add`, `git worktree remove`, `git worktree move` or `git worktree prune`. | `pane` (launch refuses `worktree`) |
+| `reconciler` | Checks one set's findings and writes one report per owner. | Edit or commit anything. Propose fixes. Decide a judgement call. Send messages. Run `git worktree add`, `git worktree remove`, `git worktree move` or `git worktree prune`. | `pane` (launch refuses `worktree`) |
+| `investigator` | Answers a question from code, logs and data. | Edit or commit anything. Run `git worktree add`, `git worktree remove`, `git worktree move` or `git worktree prune`. | `pane` |
+| `closer` | Turns the team's claims into evidence in a clone of its own, and writes one report. | Edit source, commit, or message any member. Run `git worktree add`, `git worktree remove`, `git worktree move` or `git worktree prune`. Use your checkout or a member's worktree. | `pane` |
 
-No member may run `git worktree add`, `remove`, `move` or `prune`.
 Reviewers, plan reviewers, reconcilers, closers and every member with `"quiet": true` send nothing,
 and only their own lead may message them. The `quiet` setting makes a member of any kind quiet,
 and launch refuses `"quiet": false` on one of them. A planner in a later planner set is an `investigator` with `"quiet": true`.
@@ -204,10 +200,9 @@ warns below the AFK skill's table.
 
 1. Run `teamwire models --harness claude-code` and `teamwire models --harness pi`
    and `teamwire models --for <class>` per class. The `family` column names each model's family.
-   `--for` reads the user's copy of the evidence, `$TEAMWIRE_HOME/evidence/evidence.json`,
-   when it exists: that copy wins over the copy built into teamwire, and one
-   that breaks a rule is an error. To check or refresh it, read
-   "Refreshing the evidence" in `reference.md`.
+   `--for` reads the user's copy of the evidence,
+   `$TEAMWIRE_HOME/evidence/evidence.json`, over the built-in one, and a copy
+   that breaks a rule is an error.
 2. **Pick `model` and `effort` yourself**, with a one-line reason per member.
 3. **Set the member's `harness` from the model's family.** A Claude model runs on Claude Code: `"harness": "claude-code"`.
    When Claude Code is not working, put the member on pi with the same Claude model.
@@ -259,8 +254,7 @@ Titles, names, `refs`, `plugins`, `deadline_s` and the rest are in "Spec fields"
 as `sh -c <setup> teamwire-setup <dir>` before the tab opens, so `$1` is that directory, and so is `$TEAMWIRE_CHILD_CWD`.
 A script the snippet calls gets no argument on its own, so pass it:
 `"setup": "/abs/path/setup.sh \"$TEAMWIRE_CHILD_CWD\""`.
-`launch --dry-run` does not run `setup`. A failed setup prints `failed:` and removes the
-worktree: read its log, fix the environment, and `--add` the member again.
+`launch --dry-run` does not run `setup`. A failed setup removes the worktree ("Spec fields" in `reference.md`).
 
 ## Write the brief as a file
 
@@ -307,7 +301,7 @@ teamwire launch --dry-run --spec team.json    # validate; touches nothing
 teamwire launch --spec team.json
 ```
 
-A member that fails stops only itself; re-add only those with `--add`. Right after launch, start the
+A failed member stops only itself; re-add it with `--add`. Right after launch, start the
 watch and call `team_status` once.
 
 ## Your context holds the design
