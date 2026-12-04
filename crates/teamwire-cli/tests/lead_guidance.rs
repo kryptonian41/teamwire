@@ -525,7 +525,8 @@ fn preset_texts() -> Vec<(String, String)> {
             serde_json::Value::String(s) => out.push(s.clone()),
             serde_json::Value::Array(items) => items.iter().for_each(|v| strings(v, out)),
             serde_json::Value::Object(map) => map.values().for_each(|v| strings(v, out)),
-            _ => {}
+            serde_json::Value::Null | serde_json::Value::Bool(_) | serde_json::Value::Number(_) => {
+            }
         }
     }
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/presets");
@@ -651,15 +652,25 @@ fn a_pi_reader_gets_the_memory_check_wherever_the_plugins_map_is_named() {
             .unwrap_or_else(|e| unreachable!("cannot read {}: {e}", path.display()));
         let doc: serde_json::Value = serde_json::from_str(&text)
             .unwrap_or_else(|e| unreachable!("{} is not JSON: {e}", path.display()));
-        let children = doc["children"].as_array().cloned().unwrap_or_default();
+        let children = doc
+            .get("children")
+            .and_then(serde_json::Value::as_array)
+            .cloned()
+            .unwrap_or_default();
         for child in children {
-            let note = child["_note"].as_str().unwrap_or_default();
+            let note = child
+                .get("_note")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or_default();
             if note.contains("plugins map") {
                 assert!(
                     note.contains("On pi, check its harness for a memory feature"),
                     "{} gives {} the plugins map and no pi memory check: {note}",
                     path.display(),
-                    child["role"]
+                    child
+                        .get("role")
+                        .and_then(serde_json::Value::as_str)
+                        .unwrap_or_default()
                 );
                 notes += 1;
             }
