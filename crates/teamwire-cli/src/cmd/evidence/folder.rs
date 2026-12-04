@@ -11,11 +11,12 @@ use std::time::Duration;
 use teamwire_core::{Clock, Command, Platform};
 
 use super::git::{GIT_TIMEOUT, commit, git, git_state};
+use super::notes::{Staged, stage_notes};
 use super::snapshot::utc_stamp;
-use super::store::{EvidenceError, folder, user_file};
+use super::store::{EvidenceError, folder, present, user_file};
 
 /// The rules every agent that edits the folder follows.
-const AGENTS: &str = include_str!("agents.md");
+const AGENTS: &str = include_str!("agents_template.md");
 
 /// What Claude Code reads: a pointer to `AGENTS.md`.
 const CLAUDE: &str = "@AGENTS.md\n";
@@ -97,16 +98,25 @@ pub(crate) struct Replaced {
     /// Note files written because they were new or changed, relative to
     /// `notes/`.
     pub(crate) notes: Vec<PathBuf>,
+    /// Symlinks under `notes_from` that were skipped, relative to `notes/`.
+    pub(crate) skipped: Vec<PathBuf>,
     /// True when the folder is a git repository and a commit was made.
     pub(crate) committed: bool,
 }
 
-/// Replaces the user's copy under `home`: the zip backup first, then
-/// `announce` with the zip's path, then `evidence.json` written from
-/// `evidence_bytes`, then each new or changed file of `notes_from` copied
-/// into `notes/`, then, in a git folder, one commit of those files with
-/// `commit_message`. If the backup fails nothing changes. A failed commit
-/// is an error that says the files were written.
+/// Replaces the user's copy under `home`. In order:
+///
+/// 1. the zip backup, then `report` with `backup: <zip>`;
+/// 2. every file of `notes_from` read in full, with `report` given
+///    `skipped symlink notes/<path>` for each symlink, which is never
+///    followed. A note that cannot be read stops the replace here, with
+///    nothing written and the backup kept;
+/// 3. `evidence.json` written from `evidence_bytes`, then each new or
+///    changed note into `notes/`;
+/// 4. in a git folder, one commit of those files with `commit_message`.
+///
+/// If the backup fails nothing changes. A failed write or commit after
+/// step 3 began is an error that says what was written.
 pub(crate) fn replace(
     platform: &dyn Platform,
     clock: &dyn Clock,
@@ -114,19 +124,48 @@ pub(crate) fn replace(
     evidence_bytes: &[u8],
     notes_from: Option<&Path>,
     commit_message: &str,
-    announce: &mut dyn FnMut(&Path),
+    report: &mut dyn FnMut(&str),
 ) -> Result<Replaced, EvidenceError> {
     let backup = backup(platform, clock, home)?;
-    announce(&backup);
-    let file = user_file(home);
-    platform
-        .write_atomic(&file, evidence_bytes)
-        .map_err(|e| error(format!("cannot write {}: {e}", file.display())))?;
+    report(&format!("backup: {}", backup.display()));
     let dir = folder(home);
-    let notes = match notes_from {
-        Some(from) => copy_notes(platform, from, &dir.join("notes"))?,
-        None => Vec::new(),
+    let notes_dir = dir.join("notes");
+    let staged = match notes_from {
+        Some(from) => stage_notes(from, &notes_dir).map_err(|e| {
+            error(format!(
+                "{e}; nothing was written, and the backup at {} stays",
+                backup.display()
+            ))
+        })?,
+        None => Staged::default(),
     };
+    for link in &staged.skipped {
+        report(&format!("skipped symlink notes/{}", link.display()));
+    }
+    let file = user_file(home);
+    platform.write_atomic(&file, evidence_bytes).map_err(|e| {
+        error(format!(
+            "cannot write {}: {e}; nothing was written",
+            file.display()
+        ))
+    })?;
+    let mut notes = Vec::new();
+    for (name, bytes) in &staged.writes {
+        let target = notes_dir.join(name);
+        let written = target
+            .parent()
+            .map_or(Ok(()), |parent| platform.create_dir_all(parent))
+            .and_then(|()| platform.write_atomic(&target, bytes));
+        if let Err(e) = written {
+            return Err(error(format!(
+                "wrote {} but cannot write {}: {e}; the backup at {} holds the folder as it was",
+                file.display(),
+                target.display(),
+                backup.display()
+            )));
+        }
+        notes.push(name.clone());
+    }
     let committed = match git_state(platform, &dir) {
         None => false,
         Some(_) => {
@@ -142,54 +181,9 @@ pub(crate) fn replace(
     Ok(Replaced {
         backup,
         notes,
+        skipped: staged.skipped,
         committed,
     })
-}
-
-/// Copies each file under `from` whose copy under `to` is missing or
-/// differs, keeping its relative path. Nothing under `to` is deleted, and
-/// a `.git` folder in `from` is skipped.
-fn copy_notes(
-    platform: &dyn Platform,
-    from: &Path,
-    to: &Path,
-) -> Result<Vec<PathBuf>, EvidenceError> {
-    let mut written = Vec::new();
-    let mut todo = vec![PathBuf::new()];
-    while let Some(rel) = todo.pop() {
-        let dir = from.join(&rel);
-        let entries = std::fs::read_dir(&dir)
-            .map_err(|e| error(format!("cannot read {}: {e}", dir.display())))?;
-        for entry in entries {
-            let entry = entry.map_err(|e| error(format!("cannot read {}: {e}", dir.display())))?;
-            let name = rel.join(entry.file_name());
-            let path = entry.path();
-            if entry.file_name() == ".git" {
-                continue;
-            }
-            if path.is_dir() {
-                todo.push(name);
-                continue;
-            }
-            let bytes = std::fs::read(&path)
-                .map_err(|e| error(format!("cannot read {}: {e}", path.display())))?;
-            let target = to.join(&name);
-            if std::fs::read(&target).is_ok_and(|old| old == bytes) {
-                continue;
-            }
-            if let Some(parent) = target.parent() {
-                platform
-                    .create_dir_all(parent)
-                    .map_err(|e| error(format!("cannot make {}: {e}", parent.display())))?;
-            }
-            platform
-                .write_atomic(&target, &bytes)
-                .map_err(|e| error(format!("cannot write {}: {e}", target.display())))?;
-            written.push(name);
-        }
-    }
-    written.sort();
-    Ok(written)
 }
 
 /// What `init_folder` did.
@@ -206,10 +200,14 @@ pub(crate) struct Initialised {
 /// Makes the evidence folder under `home`, or adds what an existing one
 /// lacks: `evidence.json` from `evidence_bytes`, `notes/.gitkeep`,
 /// `AGENTS.md` with the evidence rules, `CLAUDE.md` pointing at it, and
-/// with `git` a `.gitignore` for `.worktrees/`. An existing file is never
-/// touched, `evidence.json` included. With `git`, a folder that is not yet
-/// the top of its own repository gets `git init`, and the pieces are
-/// committed.
+/// with `git` a `.gitignore` for `.worktrees/`. Anything already at a
+/// piece's path, a dangling symlink included, is never touched. With `git`,
+/// a folder that is not yet the top of its own repository gets `git init`,
+/// and the pieces are committed.
+///
+/// It finishes or leaves nothing it made behind: when a write, `git init`
+/// or the first commit fails, it removes the files, folders and `.git` it
+/// made, then returns the error, so a rerun starts clean.
 pub(crate) fn init_folder(
     platform: &dyn Platform,
     home: &Path,
@@ -217,6 +215,39 @@ pub(crate) fn init_folder(
     evidence_bytes: &[u8],
 ) -> Result<Initialised, EvidenceError> {
     let dir = folder(home);
+    let mut made = Made {
+        folder_existed: present(&dir),
+        notes_existed: present(&dir.join("notes")),
+        created: Vec::new(),
+        git_init: false,
+    };
+    match fill(platform, &dir, git_wanted, evidence_bytes, &mut made) {
+        Ok(committed) => Ok(Initialised {
+            created: made.created,
+            git_init: made.git_init,
+            committed,
+        }),
+        Err(e) => Err(undo(platform, &dir, &made, &e)),
+    }
+}
+
+/// What `init_folder` has made so far, so a failure can take it back.
+struct Made {
+    folder_existed: bool,
+    notes_existed: bool,
+    /// Files written, relative to the folder.
+    created: Vec<PathBuf>,
+    git_init: bool,
+}
+
+/// The steps of `init_folder`; true when a commit was made.
+fn fill(
+    platform: &dyn Platform,
+    dir: &Path,
+    git_wanted: bool,
+    evidence_bytes: &[u8],
+    made: &mut Made,
+) -> Result<bool, EvidenceError> {
     platform
         .create_dir_all(&dir.join("notes"))
         .map_err(|e| error(format!("cannot make {}: {e}", dir.display())))?;
@@ -229,27 +260,22 @@ pub(crate) fn init_folder(
     if git_wanted {
         pieces.push((".gitignore", GITIGNORE.as_bytes()));
     }
-    let mut created = Vec::new();
     for (name, bytes) in &pieces {
         let path = dir.join(name);
-        if path.exists() {
+        if present(&path) {
             continue;
         }
         platform
             .write_atomic(&path, bytes)
             .map_err(|e| error(format!("cannot write {}: {e}", path.display())))?;
-        created.push(PathBuf::from(name));
+        made.created.push(PathBuf::from(name));
     }
     if !git_wanted {
-        return Ok(Initialised {
-            created,
-            git_init: false,
-            committed: false,
-        });
+        return Ok(false);
     }
-    let git_init = git_state(platform, &dir).is_none();
-    if git_init {
-        let init = git(&dir, &["-c", "init.defaultBranch=main", "init", "-q"]);
+    if git_state(platform, dir).is_none() {
+        made.git_init = true;
+        let init = git(dir, &["-c", "init.defaultBranch=main", "init", "-q"]);
         let out = platform
             .run(&init, GIT_TIMEOUT)
             .map_err(|e| error(format!("git did not run in {}: {e}", dir.display())))?;
@@ -262,28 +288,60 @@ pub(crate) fn init_folder(
         }
     }
     // A new repository takes every piece; an old one only the new pieces.
-    let names: Vec<&str> = if git_init {
+    let names: Vec<&str> = if made.git_init {
         pieces.iter().map(|(name, _)| *name).collect()
     } else {
-        created.iter().filter_map(|p| p.to_str()).collect()
+        made.created.iter().filter_map(|p| p.to_str()).collect()
     };
-    let committed = commit(
-        platform,
-        &dir,
-        &names,
-        "evidence: start the evidence folder",
-    )
-    .map_err(|e| {
+    commit(platform, dir, &names, "evidence: start the evidence folder")
+        .map_err(|e| error(format!("the first commit in {} failed: {e}", dir.display())))
+}
+
+/// Takes back what `made` records and returns `cause` with what was done
+/// about it. A folder `init_folder` made goes whole. In a folder that was
+/// there, a `.git` it made goes, its files are unstaged in a repository
+/// that was there, and its files and a `notes/` it made go.
+fn undo(platform: &dyn Platform, dir: &Path, made: &Made, cause: &EvidenceError) -> EvidenceError {
+    let mut left = Vec::new();
+    if !made.folder_existed {
+        if let Err(e) = platform.remove_dir_all(dir) {
+            left.push(format!("{}: {e}", dir.display()));
+        }
+    } else {
+        if made.git_init {
+            let git_dir = dir.join(".git");
+            if present(&git_dir)
+                && let Err(e) = platform.remove_dir_all(&git_dir)
+            {
+                left.push(format!("{}: {e}", git_dir.display()));
+            }
+        } else if !made.created.is_empty() {
+            // Best effort: a staged file the next step deletes would show
+            // as a staged deletion of nothing.
+            let names: Vec<&str> = made.created.iter().filter_map(|p| p.to_str()).collect();
+            let _unstaged =
+                platform.run(&git(dir, &["reset", "-q", "--"]).args(names), GIT_TIMEOUT);
+        }
+        for name in &made.created {
+            let path = dir.join(name);
+            if let Err(e) = std::fs::remove_file(&path) {
+                left.push(format!("{}: {e}", path.display()));
+            }
+        }
+        if !made.notes_existed {
+            let notes = dir.join("notes");
+            if let Err(e) = platform.remove_dir_all(&notes) {
+                left.push(format!("{}: {e}", notes.display()));
+            }
+        }
+    }
+    if left.is_empty() {
         error(format!(
-            "made {}, but the first commit failed: {e}",
-            dir.display()
+            "{cause}; removed what this step made, so a rerun starts clean"
         ))
-    })?;
-    Ok(Initialised {
-        created,
-        git_init,
-        committed,
-    })
+    } else {
+        error(format!("{cause}; could not remove {}", left.join(", ")))
+    }
 }
 
 #[cfg(test)]
