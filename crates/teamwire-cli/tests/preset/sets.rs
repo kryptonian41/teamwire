@@ -6,25 +6,25 @@
 
 use super::{example, flat};
 
-/// The skill's section on sets, flat, between its heading and the next.
+/// The section on sets, flat: the skill's `sets.md` from its heading to the
+/// end. The section moved there from `SKILL.md`, so a lead loads it only for
+/// a set.
 fn set_section() -> String {
-    let skill = flat(&example("skills/teamwire/SKILL.md"));
-    let (_, rest) = skill
+    let sets = flat(&example("skills/teamwire/sets.md"));
+    let (_, rest) = sets
         .split_once("## Sets: several model families on one judging job")
         .unwrap();
-    let (section, _) = rest.split_once("## Skills and plugins in members").unwrap();
-    section.to_owned()
+    rest.to_owned()
 }
 
-/// The section sits after "Choose each member's model", because a set's
-/// picks follow that section's harness rule, and it states the twelve rules.
+/// The main skill points at `sets.md` from "Choose each member's model",
+/// because a set's picks follow that section's harness rule, and the section
+/// states the twelve rules.
 #[test]
 fn the_skill_states_the_twelve_rules_of_a_set() {
     let skill = example("skills/teamwire/SKILL.md");
     let model = skill.find("## Choose each member's model").unwrap();
-    let sets = skill
-        .find("## Sets: several model families on one judging job")
-        .unwrap();
+    let sets = skill[model..].find("follow `sets.md`").unwrap() + model;
     let plugins = skill.find("## Skills and plugins in members").unwrap();
     assert!(model < sets && sets < plugins);
 
@@ -158,9 +158,10 @@ fn the_skill_describes_set_and_quiet() {
 }
 
 /// The closing section and the reference show the money line, with a
-/// made-up role and the model as `<vendor>/<model>`, and say that the
-/// `model` label is pi's string unchanged, picked as pi picks it, with
-/// examples only.
+/// made-up role and the model as `<vendor>/<model>`. The reference's metrics
+/// row, the one wording of the label rules, says that the `model` label is
+/// pi's string unchanged, picked as pi picks it, with examples only; the
+/// closing points at it.
 #[test]
 fn the_skill_and_the_reference_show_the_money_line() {
     let line = "teamwire.member.cost{team=myteam,role=revb,kind=reviewer,\
@@ -182,28 +183,10 @@ fn the_skill_and_the_reference_show_the_money_line() {
     // summaries under the fixed key `summaries`. OpenRouter's `auto` router
     // is gone as an example, because pi records the model that answered it
     // as the reply's `responseModel`.
-    for phrase in [
-        "The `model` label is the model string exactly as pi's session file records it, \
-         unchanged.",
-        "The `<vendor>/<model>` in the line above is only an example of that string.",
-        "An assistant message counts under its `responseModel` when that is a string, and \
-         under its `model` otherwise.",
-        "The `responseModel` is the model that answered, such as `openai/gpt-6.2-astra` for a \
-         reply that asked for the alias `~openai/gpt-astra-latest`.",
-        "Another example is `us.anthropic.claude-opus-5-5` from the Amazon Bedrock provider.",
-        "Find a member's money by its `role` label, not by a `model` label you guessed.",
-        "A pi member's money and tokens include every line that pi counts toward its own \
-         session totals.",
-        "Those lines are pi's replies, pi's `usage` lines such as cache warming, and the model \
-         work of tools and summaries.",
-        "Money and tokens from a tool result or a summary appear under `model=summaries`, \
-         because pi records no model for that work.",
-    ] {
-        assert!(
-            flat(closing).contains(phrase),
-            "the closing section lacks: {phrase}"
-        );
-    }
+    assert!(
+        flat(closing).contains("(\"Other commands\" in `reference.md` lists its labels)"),
+        "the closing section does not point at the metrics labels: {closing}"
+    );
     let reference_flat = flat(&reference);
     for phrase in [
         "its `model` is the model string exactly as pi's session file records it, unchanged, \
@@ -214,7 +197,10 @@ fn the_skill_and_the_reference_show_the_money_line() {
         "The `responseModel` is the model that answered, such as `openai/gpt-6.2-astra` for a \
          reply that asked for the alias `~openai/gpt-astra-latest`.",
         "Find a member's money by its `role` label, not by a guessed `model` label.",
-        "A pi member's money and tokens include pi's `usage` lines, such as cache warming.",
+        "The `<vendor>/<model>` in that line is only an example of the model string.",
+        "A pi member's money and tokens include every line that pi counts toward its own \
+         session totals: pi's replies, pi's `usage` lines such as cache warming, and the model \
+         work of tools and summaries.",
         "Money and tokens from a tool result or a summary appear under `model=summaries`, \
          because pi records no model for that work.",
     ] {
@@ -238,7 +224,9 @@ fn the_skill_and_the_reference_show_the_money_line() {
             );
         }
     }
-    assert!(flat(&skill).contains(
+    // The set example moved with the section on sets into `sets.md`.
+    let sets = example("skills/teamwire/sets.md");
+    assert!(flat(&sets).contains(
         "A pi id is the whole id that `teamwire models --harness pi` prints, with its provider \
          first, such as `openrouter/<vendor>/<model>`."
     ));
@@ -247,7 +235,7 @@ fn the_skill_and_the_reference_show_the_money_line() {
     // it, and the money line with its sentence in each file. A later,
     // unrelated `<provider>` elsewhere in the two files is allowed.
     let set_example = between(
-        &skill,
+        &sets,
         "This spec adds a reviewer set to the team `myteam`.",
         "\n```\n",
     );

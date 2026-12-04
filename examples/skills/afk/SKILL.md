@@ -37,7 +37,7 @@ checklists. Under the one rule you would answer all four yourself, and the
 user would come back to code built on a spec nobody reviewed. So when the
 task asks for a spec-kit feature with no such reviewed spec, tell the user
 that the spec stage needs them, and stop before step 2. With a reviewed
-spec, follow "Spec-kit features" in the teamwire skill's `reference.md`
+spec, follow "Spec-kit features" in the teamwire skill's `speckit.md`
 from its finished `tasks.md` case: the plan reviewer, the build, the closer
 and the fix rounds run as usual. While the user is still here, run
 `teamwire speckit draft <tasks.md>`, with `--exclude '<folder>/**'` for each
@@ -126,7 +126,7 @@ A set of plan reviewers or of reviewers is off in an AFK run, unless the
 user's task text asks for one. When it does, the plan reviewer or reviewer
 row covers each reader of the set, and the reconciler row covers the member
 that joins their reports. Pick each reader's model as "Sets: several model
-families on one judging job" in the teamwire skill says: one model per
+families on one judging job" in the teamwire skill's `sets.md` says: one model per
 family, the newest top-tier model of each. The table's model is the Claude
 reader's. Every other reader runs on pi at the table's effort, or at the
 highest level its harness lists when that one is missing. Launch compares
@@ -190,7 +190,7 @@ this in the report, so the user can see which checks the run skipped.
   and report it.
 - Answer a `BLOCKED <role> permission` line first, in the turn it arrives,
   with `teamwire dialog answer` ("A member at a permission dialog" in
-  `reference.md`). Never replace a member whose dialog is pending: its
+  the teamwire skill's `recovery.md`). Never replace a member whose dialog is pending: its
   session is the one waiting for your answer, and the watch does not count
   it as stalled. In an AFK run the user approved nothing beyond the task,
   the brief, the plan and `afk/decisions.md`, and never approves the actions

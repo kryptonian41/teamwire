@@ -1166,15 +1166,27 @@ fn the_speckit_preset_runs_spec_then_analyze_then_impl() {
 /// spec-kit's `specs/` folder is a product file a member commits.
 #[test]
 fn the_reference_says_how_each_harness_runs_spec_kit() {
-    let reference = example("skills/teamwire/reference.md");
-    let (head, _) = reference.split_once("\n## ").unwrap();
+    // The section moved from `reference.md` to `speckit.md`. The main skill's
+    // file table and the reference's own list route a lead there.
+    let skill = example("skills/teamwire/SKILL.md");
+    let (_, files) = skill.split_once("## Files beside this skill").unwrap();
+    let (files, _) = files.split_once("\n## ").unwrap();
     assert!(
-        head.contains("\"Spec-kit features\""),
+        files.contains("| `speckit.md` | The team builds a feature with GitHub's spec-kit. |"),
+        "the skill's file table does not route spec-kit to speckit.md"
+    );
+    let (head, _) = example("skills/teamwire/reference.md")
+        .split_once("\n## ")
+        .map(|(h, r)| (h.to_owned(), r.to_owned()))
+        .unwrap();
+    assert!(
+        head.contains("spec-kit is in `speckit.md`"),
         "the 'Read this when' list does not name the section"
     );
+    let reference = example("skills/teamwire/speckit.md");
     let (_, section) = reference
         .split_once("\n## Spec-kit features\n")
-        .unwrap_or_else(|| unreachable!("reference.md has no Spec-kit features section"));
+        .unwrap_or_else(|| unreachable!("speckit.md has no Spec-kit features section"));
     let section = section.split("\n## ").next().unwrap();
     for needed in [
         "`/speckit-implement <scope>`",
@@ -1311,7 +1323,7 @@ fn the_reference_says_how_each_harness_runs_spec_kit() {
     }
     let skill = example("skills/teamwire/SKILL.md");
     assert!(
-        skill.contains("\"Spec-kit features\" in `reference.md`"),
+        skill.contains("\"Spec-kit features\" in `speckit.md`"),
         "the skill does not point at the section"
     );
     let flat_skill = skill.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -1363,12 +1375,14 @@ fn flat(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// The reference's "Spec-kit features" section, flat.
+/// The "Spec-kit features" section of the skill's `speckit.md`, flat. The
+/// section moved there from `reference.md` so a lead loads it only for a
+/// spec-kit feature; every phrase the tests below pin moved with it.
 fn speckit_section() -> String {
-    let reference = example("skills/teamwire/reference.md");
+    let reference = example("skills/teamwire/speckit.md");
     let (_, section) = reference
         .split_once("\n## Spec-kit features\n")
-        .unwrap_or_else(|| unreachable!("reference.md has no Spec-kit features section"));
+        .unwrap_or_else(|| unreachable!("speckit.md has no Spec-kit features section"));
     flat(section.split("\n## ").next().unwrap())
 }
 
@@ -1569,7 +1583,7 @@ fn the_speckit_fix_round_states_what_the_pilot_showed() {
 fn every_amendment_notice_merges_with_no_ff() {
     for (place, text) in [
         ("skill", flat(&example("skills/teamwire/SKILL.md"))),
-        ("reference", flat(&example("skills/teamwire/reference.md"))),
+        ("speckit.md", flat(&example("skills/teamwire/speckit.md"))),
         ("contract-split", flat(&preset_text("contract-split"))),
         ("speckit", flat(&preset_text("speckit"))),
     ] {
@@ -1647,7 +1661,8 @@ fn the_speckit_before_rule_and_the_close_sentence_state_what_the_pilot_showed() 
 /// means, so a row that says the opposite fails here, not at a launch.
 #[test]
 fn the_reference_doctor_table_says_what_each_warn_means() {
-    let reference = example("skills/teamwire/reference.md");
+    // The doctor table moved with "Spec-kit features" into `speckit.md`.
+    let reference = example("skills/teamwire/speckit.md");
     let row = |check: &str| {
         let start = format!("| `spec-kit {check}` |");
         reference
@@ -1883,7 +1898,13 @@ fn the_pi_lead_file_quotes_its_own_watch_lines() {
 #[test]
 fn the_skill_teaches_the_lead_to_answer_a_permission_dialog() {
     let skill = example("skills/teamwire/SKILL.md");
-    let reference = example("skills/teamwire/reference.md");
+    // The dialog section moved from `reference.md` to `recovery.md`, which
+    // the main skill names at the `BLOCKED <role> permission` line.
+    let reference = example("skills/teamwire/recovery.md");
+    assert!(
+        skill.contains("(\"A member at a permission dialog\" in `recovery.md`)"),
+        "the skill does not route a permission dialog to recovery.md"
+    );
     let afk = example("skills/afk/SKILL.md");
     assert!(skill.contains("`teamwire dialog answer`"), "{skill}");
     assert!(afk.contains("`teamwire dialog answer`"), "{afk}");
@@ -1908,9 +1929,21 @@ fn the_skill_teaches_the_lead_to_answer_a_permission_dialog() {
 
 #[test]
 fn the_skill_states_the_rules_the_audit_found_missing() {
-    let skill = example("skills/teamwire/SKILL.md");
+    // The rules now sit in the main skill and the files beside it, wrapped
+    // anew, so compare the words of every file with the words of each phrase.
+    let flat = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
     let reference = example("skills/teamwire/reference.md");
-    let both = format!("{skill}\n{reference}");
+    let both = flat(
+        &[
+            "SKILL.md",
+            "reference.md",
+            "recovery.md",
+            "sets.md",
+            "speckit.md",
+        ]
+        .map(|name| example(&format!("skills/teamwire/{name}")))
+        .join("\n"),
+    );
     for phrase in [
         "## The run in order",
         "`TEAM-COMPLETE 3/3 done. If no wave is due: add the integrator when branches join, then the closer (teamwire preset closer).`",
@@ -1940,7 +1973,7 @@ fn the_skill_states_the_rules_the_audit_found_missing() {
         "AFK runs are the one exception",
         "`[teamwire:<team> msg <id> <type> from <sender>]`",
     ] {
-        assert!(both.contains(phrase), "the skill lacks: {phrase}");
+        assert!(both.contains(&flat(phrase)), "the skill lacks: {phrase}");
     }
     for gone in [
         "With auto-compact\noff",
@@ -1948,7 +1981,7 @@ fn the_skill_states_the_rules_the_audit_found_missing() {
         "No table in teamwire names",
         "and nothing else. Other failures",
     ] {
-        assert!(!both.contains(gone), "the skill still says: {gone}");
+        assert!(!both.contains(&flat(gone)), "the skill still says: {gone}");
     }
     assert_eq!(
         reference
@@ -2006,7 +2039,8 @@ fn the_skill_reads_every_summary_prefix_and_agrees_with_itself() {
     // Line breaks fall anywhere in prose, so compare the words only.
     let flat = |text: String| text.split_whitespace().collect::<Vec<_>>().join(" ");
     let skill = flat(example("skills/teamwire/SKILL.md"));
-    let reference = flat(example("skills/teamwire/reference.md"));
+    // The member handoff steps moved from `reference.md` to `recovery.md`.
+    let reference = flat(example("skills/teamwire/recovery.md"));
     for phrase in [
         "starts with `nothing to do:`",
         "waive it with the member's report as the reason",
