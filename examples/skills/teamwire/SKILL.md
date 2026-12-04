@@ -5,8 +5,7 @@ description: "The default way to launch and lead a team of coding agents — imp
 
 # Agent teams with teamwire
 
-`teamwire` runs a team of coding agents, each in its own terminal tab. A
-member records one completion with `teamwire done`, and its Stop hook types
+A member records one completion with `teamwire done`, and its Stop hook types
 the result into your pane, which wakes you, so you never poll.
 
 **You are the team lead.** You plan the work with the user, pick the shape,
@@ -294,8 +293,8 @@ Check three things first: you run in your own herdr or tmux pane;
 and Claude Code trusts each member's folder. Launch answers only the plain
 folder-trust prompt, which is not proof that the folder is safe: its hooks
 and MCP servers run with the member's rights. Read the folder's `.claude/` and `.mcp.json` before you launch members into it for the first time.
-Its refusals, the stronger trust prompt among them, are in "Launch" in
-`reference.md`.
+Its refusals, the stronger trust prompt and a `refused.identity` among
+them, are in "Launch" in `reference.md`.
 
 ```bash
 teamwire launch --dry-run --spec team.json    # validate; touches nothing
@@ -303,8 +302,7 @@ teamwire launch --spec team.json
 ```
 
 A member that fails stops only itself; re-add only those with `--add`. Right after launch, start the
-watch and call `team_status` once; a `refused.identity` is in "Launch" in
-`reference.md`.
+watch and call `team_status` once.
 
 ## Your context holds the design
 
@@ -491,8 +489,9 @@ That round is one reviewer, or one reviewer set and its reconciler.
    Run verify again for a new final verdict after a justified waiver, a new
    commit, an amend, or a fixed prerequisite. Running it once per commit
    does not forbid a justified retry or the closer's own runs. A line's
-   status is its last command's, so end with the test above, and loop as
-   `rc=0; for r in api web; do teamwire verify <team> --role "$r" || rc=1; done; test "$rc" -eq 0`.
+   status is its last command's, and so is a pipe's: `verify | tee` returns
+   `tee`'s 0. End with the test above. zsh keeps `$var` whole, so loop over
+   a literal list: `rc=0; for r in api web; do teamwire verify <team> --role "$r" || rc=1; done; test "$rc" -eq 0`.
 5. **Open the pull requests once the user agrees.** Reprompt each owner, or
    the integrator, to push and open its pull request, and watch them with
    `teamwire pr-watch -R OWNER/REPO -i 45 3453` under `Monitor` and

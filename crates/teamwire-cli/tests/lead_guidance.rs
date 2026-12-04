@@ -171,7 +171,9 @@ fn a_blocking_question_is_settled_first_and_a_later_choice_waits() {
 /// A normal verify runs the member's check. The lead reads one captured
 /// copy, keeps a failing exit status as the line's own status, and runs
 /// verify again only for a new final verdict. A waiver runs no check. The
-/// loop over roles fails when any role fails, not only the last one.
+/// loop over roles fails when any role fails, not only the last one. A pipe
+/// into `tee` hides verify's status, and zsh does not split `$var` into
+/// roles, so the skill names both where the lead writes the lines.
 #[test]
 fn a_normal_verify_runs_the_check_and_its_output_is_read_once() {
     let skill = example("skills/teamwire/SKILL.md");
@@ -196,7 +198,9 @@ fn a_normal_verify_runs_the_check_and_its_output_is_read_once() {
             "does not forbid a justified retry or the closer's own runs",
             "rc=0; for r in api web; do teamwire verify <team> --role \"$r\" || rc=1; done; \
              test \"$rc\" -eq 0",
-            "A line's status is its last command's",
+            "A line's status is its last command's, and so is a pipe's: `verify | tee` returns \
+             `tee`'s 0",
+            "zsh keeps `$var` whole, so loop over a literal list",
         ],
     );
 }
