@@ -242,6 +242,9 @@ pub(crate) struct Kept {
     pub(crate) unpushed: Vec<String>,
     /// The worktree's HEAD was detached when the branches were read.
     pub(crate) detached: bool,
+    /// The rescue branch that holds the detached HEAD's commits, when one
+    /// was made or found. Close records it, so reopen can name it.
+    pub(crate) rescue: Option<String>,
 }
 
 /// The branches close keeps for one member: the recorded one, unless the
@@ -278,6 +281,7 @@ pub(crate) fn kept_branches(
     if !kept.branches.is_empty() {
         kept.unpushed = unpushed(ctx, member, rescue.as_deref());
     }
+    kept.rescue = rescue;
     Ok(kept)
 }
 

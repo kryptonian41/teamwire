@@ -186,6 +186,12 @@ impl Harness for Pi {
         Ok(session::session_cwd(&self.config.sessions_dir(), s))
     }
 
+    /// Without its file, `pi --session-id` may start an empty session under
+    /// the old id and raise no error.
+    fn session_saved(&self, s: &SessionId) -> Option<bool> {
+        session::saved(&self.config.sessions_dir(), s)
+    }
+
     fn processes_for_session(
         &self,
         s: &SessionId,

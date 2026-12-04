@@ -86,15 +86,28 @@ pub(crate) fn context_fill(
 }
 
 pub(crate) fn find_transcript(claude_dir: &Path, session: &SessionId) -> Option<PathBuf> {
-    let mut dirs: Vec<PathBuf> = std::fs::read_dir(claude_dir.join("projects"))
-        .ok()?
-        .filter_map(Result::ok)
-        .map(|e| e.path())
-        .collect();
+    locate_transcript(claude_dir, session).ok().flatten()
+}
+
+/// The transcript of `session` in any project folder under
+/// `<claude_dir>/projects`, as Claude's own resume looks for it. `Ok(None)`
+/// when no folder holds it, also when there is no projects folder yet;
+/// `Err` when the projects folder cannot be read.
+pub(crate) fn locate_transcript(
+    claude_dir: &Path,
+    session: &SessionId,
+) -> Result<Option<PathBuf>, std::io::Error> {
+    let entries = match std::fs::read_dir(claude_dir.join("projects")) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e),
+    };
+    let mut dirs: Vec<PathBuf> = entries.filter_map(Result::ok).map(|e| e.path()).collect();
     dirs.sort();
-    dirs.into_iter()
+    Ok(dirs
+        .into_iter()
         .map(|d| d.join(format!("{}.jsonl", session.as_str())))
-        .find(|f| f.is_file())
+        .find(|f| f.is_file()))
 }
 
 /// The last `TAIL_BYTES` of the file as text, without its first line when the

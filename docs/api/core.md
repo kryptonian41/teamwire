@@ -203,8 +203,8 @@ pub struct Event {
 names in `docs/metrics.md` section 1:
 
 ```
-team.created team.closing team.closed team.lead_adopted team.refs_added
-member.creating member.started member.failed member.refused member.replaced member.removed member.reprompted member.woken member.handoff
+team.created team.closing team.closed team.lead_adopted team.refs_added team.restored
+member.creating member.started member.failed member.refused member.replaced member.removed member.reprompted member.woken member.handoff member.worktree_readded
 member.completed member.completion_refused member.held
 dialog.opened dialog.answered dialog.closed
 message.sent message.refused
@@ -238,12 +238,23 @@ so they need no schema change:
 | `team.refs_added` | `added` | The refs, as objects, that a later `launch --add` appended to the team, in order (ADR 0038). |
 | `team.created` | `afk_budget_ends_at` | When an AFK run's budget ends, written by `teamwire afk start`. Missing on an ordinary team. |
 | `team.lead_adopted` | `lead_cwd` | The same, for the session that took over. |
+| `team.restored` | `source`, `archive`, `sums_sha256` | Where `reopen --restore` took the team's state from: `archive`, with the archive's path and the SHA-256 of its `SHA256SUMS` file, or `kept_state` (ADR 0065). |
+| `member.creating` | `setup` | The setup command launch runs for the member, or `""` for none. Reopen runs it again when it adds the member's worktree back. A missing key means an older build launched the member (ADR 0065). |
+| `close.step` (`remove_worktrees`) | `tips`, `rescues` | Role to the commit the member's branch pointed at when close removed its worktree, and role to the rescue branch close made. Reopen reads them to tell new commits from the member's own (ADR 0065). |
+| `member.worktree_readded` | `path`, `branch`, `tip`, `accepted_moved`, `moved`, `setup`, `excluded` | The worktree reopen added back, the commit it was added at, whether `--accept-moved` was given, whether the branch had moved past its recorded tip so that `--accept-moved` let it through, the setup that ran (`""` for none), and the `info/exclude` lines it added, in the shape of `member.started`. Close takes those lines back (ADR 0065). |
 
 `ReadTx::lead_cwd` returns the `lead_cwd` of the newest `team.created` or
 `team.lead_adopted` event, even when that event holds none, because an older
 folder belongs to an older lead session. `ReadTx::run_options` returns a
 member's recorded `model` and `effort`, and whether either key was recorded.
 `Tx::create_team_with` and `Tx::adopt_lead_in` write the extra keys.
+`Tx::restore_team(at, source, lead, lead_cwd)` moves a `closed` team to
+`open`, records `team.restored` with `source` as its data, and records `lead`
+through `adopt_lead_in`, in one write. It returns false, and writes nothing,
+for a team that is not `closed` (ADR 0065). `ReadTx::closed_branch`,
+`ReadTx::newest_verified_head` and `ReadTx::recorded_setup` read back what
+close, `teamwire verify` and launch recorded for a worktree that reopen adds
+back.
 `Tx::create_afk_team` creates an AFK run's team: `create_team_with`, with
 its extra keys, plus `team.afk_budget_ends_at` and the event key of the same
 name.
@@ -370,6 +381,14 @@ pub trait Harness: Send + Sync {
     /// first, then the session's own record. `None` when neither names it.
     /// Default `Ok(None)`.
     fn session_cwd(&self, s: &SessionId) -> Result<Option<PathBuf>, HarnessError>;
+    /// Whether a member's saved session can still be resumed, read without
+    /// writing: `Some(true)` when the harness's own resume lookup would find
+    /// its saved file, `Some(false)` when it would not, `None` when the
+    /// harness cannot tell. Claude Code finds `<id>.jsonl` in any project
+    /// folder under its Claude directory; pi finds `<time>_<id>.jsonl` in the
+    /// member's session folder. Reopen refuses a member whose session is gone
+    /// (ADR 0065). Default `None`.
+    fn session_saved(&self, s: &SessionId) -> Option<bool>;
     /// How full the session's context window is, read without writing.
     /// `transcript` is the path a hook was handed; without it the harness
     /// finds the session's own transcript. `Ok(None)` means unknown (none yet,
@@ -1082,6 +1101,17 @@ impl Store {
     pub fn record_failure(&mut self, at: Timestamp, op: &str);
 }
 
+// The part of an archive's check that needs only the archive (ADR 0065).
+// Close calls it before it deletes the state, and `reopen --restore` before
+// it copies an archive back. Each error names the file that failed.
+pub fn check_archive(dest: &Path) -> Result<Store, String>;          // the files, then the database
+// Returns the hash each listed file had (for team.db, the list it matched),
+// which restore's copy compares the bytes it copies with.
+pub fn check_archive_files(dest: &Path) -> Result<ArchiveSums, String>; // missing, extra or changed
+pub fn check_archive_db(dest: &Path) -> Result<Store, String>;       // integrity_check on team.db
+pub fn read_archive_sums(dest: &Path, name: &str) -> Result<ArchiveSums, String>;
+pub fn sha256_hex(bytes: &[u8]) -> String;                           // lowercase hex
+
 pub enum StoreError { Busy, Full { path: PathBuf }, SchemaNewer { db: u32, binary: u32 }, SchemaOlder { db: u32, binary: u32 },
                       NotTeamwire, Corrupt(String), Constraint(String),
                       NoDatabase { path: PathBuf },  // the team has no database file
@@ -1232,7 +1262,7 @@ metric-export writes `claim_metric_export` (whose `up_to: Option<u64>` limit sto
 `release_metric_claim`. The list is in the `Tx` doc comment
 (`crates/teamwire-store/src/tx.rs`).
 
-The schema is version 13: `crates/teamwire-store/src/schema/v1.sql` to `v13.sql`,
+The schema is version 14: `crates/teamwire-store/src/schema/v1.sql` to `v14.sql`,
 applied in order. Version 2 adds `team.closing_pid_started_at` and
 `metric_export.claimed_by_started_at`: the start time of the pid beside
 each, NULL when the platform could not read it (ADR 0002 decision 8).
@@ -1265,7 +1295,10 @@ version 11 cannot be opened by an older binary. Version 12 (`src/schema/v12.sql`
 DEFAULT 0 CHECK (quiet IN (0, 1))` and `set_label TEXT`. Every row keeps its values and takes
 `quiet` 0 and `set_label` NULL (ADR 0057, ADR 0058). A read-only open of an older database
 shows both as NULL, read as not quiet and in no set. `ReadTx::members` reads its order from
-`main.members`, because that open reads `members` through a view, which has no rowid. The
+`main.members`, because that open reads `members` through a view, which has no rowid. Version
+14 (`src/schema/v14.sql`) rebuilds `events` as version 12 did, with two more types,
+`team.restored` and `member.worktree_readded`, and adds no table and no column (ADR 0065). A
+store at version 14 makes an older binary refuse the team with exit 6. The
 tables and columns are those in
 `ARCHITECTURE.md`, "Data model". Constraints
 that carry integrity:
@@ -1340,6 +1373,13 @@ pub fn on_tool_use(ctx: &mut Ctx, me: &Role) -> Option<String>;            // re
 pub fn validate(spec: &TeamSpec, add: bool, env: &ValidateEnv) -> Result<ValidPlan, Vec<SpecError>>;
 pub fn launch(ctx: &mut Ctx, plan: ValidPlan) -> LaunchReport;          // per-member outcomes
 pub fn ensure_user_key(platform: &dyn Platform, home: &Path) -> Result<PathBuf, String>; // `teamwire user-key` (ADR 0040)
+/// `reopen --restore` up to the member step (ADR 0065): the source, the
+/// caller, the archive's check, the copy and the write that opens the team.
+/// `reopen` with `ReopenOpts.restored` then brings back the members.
+pub fn restore(env: &RestoreEnv, team: &TeamName, opts: &RestoreOpts) -> Result<RestoreReport, RestoreError>;
+/// The refusal for a team that `close` closed: its archive and the
+/// `--restore` command. `None` for any other team.
+pub fn closed_refusal(home: &Path, team: &TeamName, role: Option<&Role>) -> Option<String>;
 /// Renders the member's seat rules again from its stored check and owns and
 /// writes `<home>/teams/<team>/contract/<role>.md` with `write_atomic`, mode
 /// 0644, so a handoff or reopen reads the scope `teamwire amend` set.

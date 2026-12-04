@@ -1,6 +1,7 @@
 //! Where team databases live under `$TEAMWIRE_HOME`: each running team's
 //! database under `teams/`, and each complete archive under `archive/`.
-//! Readers that look across teams list them here.
+//! Readers that look across teams list them here. `reopen --restore` builds
+//! its copies under `restoring/`, beside its per-team lock.
 
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -8,6 +9,56 @@ use std::time::SystemTime;
 use teamwire_core::TeamName;
 
 use crate::Store;
+
+/// The folder under the home where `reopen --restore` builds a copy of an
+/// archive, outside `teams/` so no command lists a half-built copy as a
+/// team (ADR 0065).
+pub fn restoring_dir(home: &Path) -> PathBuf {
+    home.join("restoring")
+}
+
+/// The per-team restore lock, `restoring/<team>.lock`, for
+/// `Platform::lock_file`. A restore holds it from its last look at the
+/// team's state through the store write that opens the team. Close holds it
+/// from its last check of the archive through the rename that deletes the
+/// state folder, so neither acts on a state the other is changing. A team
+/// name has no hyphen, so the name never starts a staging folder's
+/// `<team>-` name.
+pub fn restore_lock_path(home: &Path, team: &TeamName) -> PathBuf {
+    restoring_dir(home).join(format!("{team}.lock"))
+}
+
+/// `<team>-YYYY-MM-DD`, `<team>-YYYY-MM-DD-HHMMSS` or
+/// `<team>-YYYY-MM-DD-HHMMSS-<n>`, the names `close` gives an archive. A
+/// team name holds no hyphen, so the prefix is unambiguous. `teamwire events
+/// --archive` and `reopen --restore --archive` both take only such a name.
+pub fn archive_name_ok(team: &TeamName, name: &str) -> bool {
+    let Some(stamp) = name
+        .strip_prefix(team.as_str())
+        .and_then(|rest| rest.strip_prefix('-'))
+    else {
+        return false;
+    };
+    let shape = |text: &str, pattern: &str| {
+        text.len() == pattern.len()
+            && text.bytes().zip(pattern.bytes()).all(|(c, p)| match p {
+                b'9' => c.is_ascii_digit(),
+                _ => c == p,
+            })
+    };
+    let numbered = stamp.get(18..).is_some_and(|n| {
+        stamp.as_bytes().get(17) == Some(&b'-')
+            && !n.is_empty()
+            && !n.starts_with('0')
+            && n.bytes().all(|c| c.is_ascii_digit())
+    });
+    shape(stamp, "9999-99-99")
+        || shape(stamp, "9999-99-99-999999")
+        || (numbered
+            && stamp
+                .get(..17)
+                .is_some_and(|t| shape(t, "9999-99-99-999999")))
+}
 
 /// One team database found under the home.
 #[derive(Debug, Clone, PartialEq, Eq)]
