@@ -9,12 +9,14 @@ use clap::{ArgGroup, Args, Parser, Subcommand};
 
 mod evidence;
 mod facts;
+mod install;
 
 pub(crate) use evidence::{EvidenceArgs, EvidenceCheckArgs, EvidenceCommand, EvidencePullArgs};
 pub(crate) use facts::{
     FactsAcceptArgs, FactsAddArgs, FactsArgs, FactsCheckArgs, FactsCommand, FactsListArgs,
     FactsReasonArgs, FactsRetireArgs, FactsShowArgs, FactsUpdateArgs, RevisionFlags, WriteFlags,
 };
+pub(crate) use install::InstallArgs;
 
 #[derive(Parser)]
 #[command(
@@ -523,23 +525,6 @@ pub(crate) struct PrWatchArgs {
     pub(crate) interval: Option<u64>,
     #[arg(value_name = "PR", required = true)]
     pub(crate) prs: Vec<u64>,
-}
-
-#[derive(Args)]
-pub(crate) struct InstallArgs {
-    /// Print the changes without making them.
-    #[arg(long)]
-    pub(crate) dry_run: bool,
-    /// Replace a marketplace `teamwire` from another source, remove an edited
-    /// old skill or a foreign MCP entry, and install from a binary inside a
-    /// `target/` directory.
-    #[arg(long)]
-    pub(crate) force: bool,
-    /// The harnesses to install the lead setup for, comma-separated
-    /// (`claude-code`, `pi`). Without it, a terminal shows a selector of
-    /// the harnesses found on PATH, and anything else installs `claude-code`.
-    #[arg(long, value_delimiter = ',', value_name = "ID")]
-    pub(crate) harness: Vec<String>,
 }
 
 #[derive(Args)]

@@ -241,6 +241,9 @@ mod tests {
             "evidence pull",
             "evidence pull --replace --dry-run",
             "evidence pull --git no",
+            "install --evidence skip",
+            "install --dry-run --evidence replace --evidence-git no",
+            "install --evidence builtin --evidence-git yes",
             "done --status done --summary finished",
             "inbox --all --json",
             "ack m001 m002",
@@ -328,6 +331,8 @@ mod tests {
             "evidence check a.json b.json",
             "evidence status --replace",
             "evidence pull --git maybe",
+            "install --evidence maybe",
+            "install --evidence-git maybe",
         ] {
             assert!(parse(line).is_err(), "{line}");
         }
