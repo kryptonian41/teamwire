@@ -443,6 +443,38 @@ agents' work or in reasoning about a race. A higher effort also makes slower
 turns, which use up a member's `deadline_s`. No measured source backs that
 reasoning yet, so check it against what `teamwire models --for` shows.
 
+## Refreshing the evidence
+
+`teamwire models --for` reads the user's own copy of the evidence,
+`$TEAMWIRE_HOME/evidence/evidence.json`, when it exists. That copy wins over
+the copy built into teamwire, and `teamwire install` makes it. A copy that
+breaks a rule is an error, never a quiet fallback. `teamwire doctor` names
+the copy in use on its `evidence` line.
+
+- `teamwire evidence status` shows the copy in use: its date, its entries,
+  its git state and the upstream URL.
+- `teamwire evidence pull` fetches teamwire's newest copy. When the user has
+  a copy, it shows both and replaces only after a yes or `--replace`, and
+  after a zip backup in `$TEAMWIRE_HOME/evidence-backups/`.
+- `teamwire evidence refresh` writes a team that refreshes the user's copy:
+  four wave specs and six briefs, filled from that copy. It launches
+  nothing. The shape is the `evidence-refresh` preset.
+- `teamwire evidence apply --from DIR` brings a refreshed copy back. A
+  refresh of a folder without git works in a copy under
+  `$TEAMWIRE_HOME/evidence-work/<team>/repo/`. Once the team's branch is
+  merged there, `apply` copies the result and its notes back.
+
+Every `model` and `effort` in the refresh specs is `CHANGEME`, and each
+`setup` fails until you edit it. You pick each member's model, as "Choose
+each member's model" says: the investigators are `read_only_survey`,
+`evdata` is `contained_feature`, and the reviewer and the closer are
+`judgement`. Launch `wave1.json` first, and add each later wave with
+`teamwire launch --add` once the wave before it is done. The refresh closer
+runs `teamwire evidence check evidence.json` as its local gate, leaves no
+gate to CI, and has no fix revert to run, because the team adds no tests.
+In a git folder, merge `evdata`'s branch into the folder's branch only after
+the user agrees.
+
 ## Sets: several model families on one judging job
 
 A set is two or three members that do the same judging job on the same

@@ -113,3 +113,46 @@ fn the_reference_close_steps_hold_the_outcome_check() {
         assert!(close.contains(needed), "Close lacks {needed}: {close}");
     }
 }
+
+/// The lead's only guide to the user's evidence (ADR 0068): where the copy
+/// lives and that it wins, the four commands, who picks the models, and the
+/// refresh closer's gate. Short, beside the model section it follows.
+#[test]
+fn the_skill_says_how_to_refresh_the_evidence() {
+    let raw = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/skills/teamwire/SKILL.md"),
+    )
+    .unwrap_or_else(|e| unreachable!("cannot read the skill: {e}"));
+    let start = raw
+        .find("## Refreshing the evidence")
+        .unwrap_or_else(|| unreachable!("no section Refreshing the evidence"));
+    let models = raw
+        .find("## Choose each member's model")
+        .unwrap_or_else(|| unreachable!("no model section"));
+    let rest = &raw[start + 2..];
+    let end = rest.find("\n## ").map_or(raw.len(), |i| start + 2 + i);
+    assert!(models < start, "the section follows the model section");
+    assert!(
+        !raw[models + 2..start].contains("\n## "),
+        "the section comes right after the model section"
+    );
+    let lines = raw[start..end].trim_end().lines().count();
+    assert!(lines < 40, "the section is {lines} lines");
+    let text = section(
+        &example("skills/teamwire/SKILL.md"),
+        "## Refreshing the evidence",
+    );
+    for needed in [
+        "`$TEAMWIRE_HOME/evidence/evidence.json`",
+        "That copy wins over the copy built into teamwire",
+        "`teamwire evidence status`",
+        "`teamwire evidence pull`",
+        "`teamwire evidence refresh`",
+        "`teamwire evidence apply --from DIR`",
+        "You pick each member's model",
+        "`teamwire evidence check evidence.json` as its local gate",
+        "has no fix revert to run",
+    ] {
+        assert!(text.contains(needed), "the section lacks: {needed}");
+    }
+}

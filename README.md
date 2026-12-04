@@ -167,6 +167,16 @@ package to `$TEAMWIRE_HOME/pi-package/` and adds it with `pi install`. In a
 pi lead, the watch runs through the package's `teamwire_watch` tool, and each
 watch line reaches the lead as a message.
 
+`teamwire install` also makes your own copy of the model evidence, at
+`$TEAMWIRE_HOME/evidence/`, from teamwire's newest copy on GitHub. It asks
+whether to keep that folder as a git repository (`--evidence-git yes|no`
+answers for a script). When the fetch fails, it writes the copy built into
+teamwire and says so. When you already have a copy, it shows both and keeps
+yours unless you answer yes or pass `--evidence replace`, and it zips your
+folder first. `--evidence skip` leaves the evidence alone. Your copy is the
+one `teamwire models --for` reads. `teamwire evidence refresh` writes a team
+that refreshes it, and `teamwire evidence status` shows which copy is in use.
+
 Before you rely on teamwire, run the live checks in
 [docs/test-strategy.md](docs/test-strategy.md), section 6. They prove that
 your installed Claude Code and terminal host behave the way teamwire expects.

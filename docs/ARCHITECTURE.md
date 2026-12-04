@@ -448,7 +448,11 @@ The steps to set teamwire up on a machine, in order:
 3. Run `teamwire install`. It registers the teamwire plugin, which holds the
    lead's skill, MCP server, Stop hook and tool hook (ADR 0018, ADR 0035). Start a session, launch a throwaway team, and
    call `team_status` on it. A `refused.identity` reply that says no session
-   id reached the server means the lead must use the CLI.
+   id reached the server means the lead must use the CLI. Install then makes
+   the user's evidence folder, `$TEAMWIRE_HOME/evidence/`, from teamwire's
+   newest copy, or from the compiled-in copy when the fetch fails, and asks
+   whether to keep it as a git repository. A copy the user already has is
+   kept unless they agree to replace it (ADR 0067, ADR 0068).
 4. Run one throwaway team with teamwire in a scratch repository.
 
 `teamwire uninstall` removes the skill and the MCP server entry again.
