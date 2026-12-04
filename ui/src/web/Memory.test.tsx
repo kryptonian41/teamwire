@@ -1,15 +1,17 @@
-import { expect, test } from "bun:test";
+import { expect, mock, spyOn, test } from "bun:test";
 import { renderToStaticMarkup as render } from "react-dom/server";
 import live from "../../fixtures/memory.json";
 import archived from "../../fixtures/archive-memory.json";
 import { FactSnapshot, FactsView, type MemoryQuery } from "../shared/memory.ts";
 import { App } from "./App.tsx";
 import { httpClient, mockClient, mockSnapshot } from "./api.ts";
+import { Archive } from "./History.tsx";
+import * as hooks from "./hooks.ts";
 import { ClientContext } from "./hooks.ts";
 import { joinAll } from "./model/teams.ts";
 import { TeamDetail } from "./TeamDetail.tsx";
 import { FactDetail } from "./FactDetail.tsx";
-import { MemoryResults, parseMemoryFilters, SnapshotResults } from "./Memory.tsx";
+import { MemoryEntries, MemoryResults, parseMemoryFilters, SnapshotResults } from "./Memory.tsx";
 
 const facts = FactsView.parse(live).entries;
 const snapshot = FactSnapshot.parse(archived);
@@ -65,6 +67,19 @@ for (const [id, words] of [
   if (id === "f003") expect(html).not.toContain("Grade");
 });
 
+test("the selected archive page includes its memory snapshot", async () => {
+  const archives = await mockClient.archives();
+  // Server rendering doesn't run effects; start the archive list in its loaded state.
+  const list = spyOn(hooks, "useLoad").mockReturnValueOnce(ready(archives));
+  try {
+    const html = render(<ClientContext.Provider value={mockClient}>
+      <Archive dir={archive} member={null}/>
+    </ClientContext.Provider>);
+    expect(html).toContain(`<h1>${archive}</h1>`);
+    expect(html).toContain("<h2>Memory snapshot</h2>");
+  } finally { list.mockRestore(); }
+});
+
 test("archive detail shows only recorded state, not evaluated status", () => {
   const e = snapshot.entries[0]!;
   const html = render(<FactDetail entry={{...e,revisions:e.revisions.map(r=>({...r,text:"<script>archived</script>"}))}}/>);
@@ -72,6 +87,19 @@ test("archive detail shows only recorded state, not evaluated status", () => {
   expect(html).not.toContain("current");
 });
 const loading = {loading:true,error:null,data:null};
+
+test("expanding a live entry reads history in the directory returned by its list", async () => {
+  const view = await mockClient.memory({ team: "payments", repo: "/work/second-checkout" });
+  const client = { ...mockClient, memoryDetail: mock(mockClient.memoryDetail) };
+  // Run the history request that the effect would start in a browser.
+  const loader = spyOn(hooks, "useLoad").mockImplementation(load => { void load(); return loading; });
+  try {
+    render(<ClientContext.Provider value={client}>
+      <MemoryEntries view={view} picked="f003" pick={() => {}} refresh=""/>
+    </ClientContext.Provider>);
+    expect(client.memoryDetail.mock.calls).toEqual([["f003", "/work/second-checkout"]]);
+  } finally { loader.mockRestore(); }
+});
 for (const [state,word] of [[loading,"Loading"],[{...loading,loading:false,error:"store unavailable"},"store unavailable"],[ready({repo,entries:[],errors:[]}),"No matching entries"],[ready({repo,entries:facts.slice(0,1),errors:["one row unreadable"]}),"one row unreadable"]] as const) test(`live results: ${word}`, () => {
   const html = render(<MemoryResults load={state} refresh=""/>);
   expect(html).toContain(word);

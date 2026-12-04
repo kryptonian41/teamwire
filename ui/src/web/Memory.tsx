@@ -74,7 +74,12 @@ export function MemoryResults({load, refresh}: {load: Loaded<MemoryView>; refres
   if (load.loading) return <Loading what="memory"/>;
   if (load.error) return <ErrorNote>{load.error}</ErrorNote>;
   if (!load.data) return null;
-  const {entries, errors, repo} = load.data;
+  return <MemoryEntries view={load.data} picked={picked} pick={pick} refresh={refresh}/>;
+}
+export function MemoryEntries({view, picked, pick, refresh}: {
+  view: MemoryView; picked: string | null; pick: (id: string | null) => void; refresh: string;
+}) {
+  const {entries, errors, repo} = view;
   return <>
     <Warnings errors={errors}/>
     {!entries.length && !errors.length && <Empty title="No matching entries">Try another status, checkout or originating team.</Empty>}
