@@ -3,8 +3,9 @@
 //! on a yes (ADR 0067, ADR 0068). It runs after the lead setup, on every
 //! install, through the functions of `cmd/evidence/`.
 //!
-//! Never: replace an existing copy without a yes, `--evidence replace`,
-//! `--evidence builtin-replace` or a zip backup, write the compiled-in copy over an existing copy, or ask the
+//! Never: replace an existing copy without a zip backup and a yes,
+//! `--evidence replace` or `--evidence builtin-replace`, write the
+//! compiled-in copy over an existing copy after a failed fetch, or ask the
 //! git question when the folder already exists.
 
 use std::path::Path;
