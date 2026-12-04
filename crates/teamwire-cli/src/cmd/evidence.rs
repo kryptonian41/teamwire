@@ -6,7 +6,10 @@
 //! Never: fall back without a word to the compiled-in copy when the user's
 //! copy is broken, or replace the user's copy without a zip backup first.
 
+pub(crate) mod compare;
+pub(crate) mod folder;
 pub(crate) mod git;
+mod pull;
 mod read;
 pub(crate) mod snapshot;
 pub(crate) mod store;
@@ -30,6 +33,23 @@ pub(crate) fn run(args: &EvidenceArgs, global: &Global, wiring: &Wiring) -> Exit
             };
             let url = evidence_url(&home, &|key| std::env::var(key).ok());
             read::status(wiring.platform.as_ref(), &home, &url)
+        }
+        EvidenceCommand::Pull(a) => {
+            let home = match home_or_refuse(COMMAND, global) {
+                Ok(home) => home,
+                Err(code) => return code,
+            };
+            let url = evidence_url(&home, &|key| std::env::var(key).ok());
+            let mut answer = pull::ask_stdin;
+            let mut ask = pull::Ask::terminal(&mut answer);
+            pull::run(
+                wiring.platform.as_ref(),
+                &wiring.clock,
+                &home,
+                &url,
+                a,
+                &mut ask,
+            )
         }
     }
 }

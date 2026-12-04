@@ -10,7 +10,7 @@ use clap::{ArgGroup, Args, Parser, Subcommand};
 mod evidence;
 mod facts;
 
-pub(crate) use evidence::{EvidenceArgs, EvidenceCheckArgs, EvidenceCommand};
+pub(crate) use evidence::{EvidenceArgs, EvidenceCheckArgs, EvidenceCommand, EvidencePullArgs};
 pub(crate) use facts::{
     FactsAcceptArgs, FactsAddArgs, FactsArgs, FactsCheckArgs, FactsCommand, FactsListArgs,
     FactsReasonArgs, FactsRetireArgs, FactsShowArgs, FactsUpdateArgs, RevisionFlags, WriteFlags,

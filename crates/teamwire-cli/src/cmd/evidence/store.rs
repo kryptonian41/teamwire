@@ -11,12 +11,19 @@
 
 use std::fmt;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
-use teamwire_core::{Evidence, check_evidence};
+use teamwire_core::{Evidence, Platform, check_evidence};
 
 /// The compiled-in evidence, `examples/models/evidence.json` as it was
 /// when this binary was built. It is included here and nowhere else.
 const BUILTIN: &str = include_str!("../../../../../examples/models/evidence.json");
+
+/// How long a fetch of the upstream copy may take, connect to last byte.
+pub(crate) const FETCH_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// The largest upstream copy a fetch accepts. Today's file is under 1 MB.
+pub(crate) const FETCH_MAX_BYTES: u64 = 20 * 1024 * 1024;
 
 /// How many problems an error about a broken copy names.
 pub(crate) const PROBLEMS_SHOWN: usize = 5;
@@ -159,4 +166,27 @@ pub(crate) fn parse_checked(bytes: &[u8], name: &str) -> Result<Evidence, Eviden
         problems.len(),
         shown.join("\n")
     )))
+}
+
+/// A copy fetched from upstream that keeps every rule.
+#[derive(Debug, Clone)]
+pub(crate) struct Fetched {
+    pub(crate) bytes: Vec<u8>,
+    pub(crate) evidence: Evidence,
+}
+
+/// The evidence at `url`, fetched through `Platform::fetch` and checked. A
+/// failed fetch and a copy that breaks a rule are both errors naming the
+/// URL, so a caller writes nothing from either.
+pub(crate) fn fetch_upstream(platform: &dyn Platform, url: &str) -> Result<Fetched, EvidenceError> {
+    let bytes = platform
+        .fetch(url, FETCH_TIMEOUT, FETCH_MAX_BYTES)
+        .map_err(|e| {
+            EvidenceError(format!(
+                "cannot fetch the evidence from {url}: {}",
+                e.detail
+            ))
+        })?;
+    let evidence = parse_checked(&bytes, &format!("the upstream copy at {url}"))?;
+    Ok(Fetched { bytes, evidence })
 }

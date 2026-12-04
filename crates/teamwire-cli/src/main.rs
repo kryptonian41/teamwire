@@ -68,13 +68,13 @@ const USAGE: u8 = 3;
 pub(crate) use args::{
     AckArgs, AfkArgs, AfkCommand, AfkStartArgs, AmendArgs, Cli, CloseArgs, Command, DecisionsArgs,
     DialogAnswerArgs, DialogArgs, DialogCommand, DialogShowArgs, DoneArgs, EventsArgs,
-    EvidenceArgs, EvidenceCheckArgs, EvidenceCommand, ExportArgs, FactsAcceptArgs, FactsAddArgs,
-    FactsArgs, FactsCheckArgs, FactsCommand, FactsListArgs, FactsReasonArgs, FactsRetireArgs,
-    FactsShowArgs, FactsUpdateArgs, Global, HandoffArgs, HookArgs, HookCommand, HookTarget,
-    InboxArgs, InstallArgs, LaunchArgs, LeadArgs, LogArgs, McpArgs, MembersArgs, MetricsArgs,
-    MetricsCommand, ModelsArgs, PrWatchArgs, PresetArgs, ReceivedArgs, ReopenArgs, ResendArgs,
-    RevisionFlags, SendArgs, SpeckitArgs, SpeckitCommand, SpeckitDraftArgs, StatusArgs, TeamsArgs,
-    UninstallArgs, VerifyArgs, WatchArgs, WriteFlags,
+    EvidenceArgs, EvidenceCheckArgs, EvidenceCommand, EvidencePullArgs, ExportArgs,
+    FactsAcceptArgs, FactsAddArgs, FactsArgs, FactsCheckArgs, FactsCommand, FactsListArgs,
+    FactsReasonArgs, FactsRetireArgs, FactsShowArgs, FactsUpdateArgs, Global, HandoffArgs,
+    HookArgs, HookCommand, HookTarget, InboxArgs, InstallArgs, LaunchArgs, LeadArgs, LogArgs,
+    McpArgs, MembersArgs, MetricsArgs, MetricsCommand, ModelsArgs, PrWatchArgs, PresetArgs,
+    ReceivedArgs, ReopenArgs, ResendArgs, RevisionFlags, SendArgs, SpeckitArgs, SpeckitCommand,
+    SpeckitDraftArgs, StatusArgs, TeamsArgs, UninstallArgs, VerifyArgs, WatchArgs, WriteFlags,
 };
 
 fn main() -> ExitCode {
@@ -238,6 +238,9 @@ mod tests {
             "evidence check",
             "evidence check e.json",
             "evidence status",
+            "evidence pull",
+            "evidence pull --replace --dry-run",
+            "evidence pull --git no",
             "done --status done --summary finished",
             "inbox --all --json",
             "ack m001 m002",
@@ -324,6 +327,7 @@ mod tests {
             "evidence",
             "evidence check a.json b.json",
             "evidence status --replace",
+            "evidence pull --git maybe",
         ] {
             assert!(parse(line).is_err(), "{line}");
         }

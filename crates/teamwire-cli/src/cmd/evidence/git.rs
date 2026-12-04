@@ -63,3 +63,70 @@ pub(crate) fn git_state(platform: &dyn Platform, folder: &Path) -> Option<GitSta
         uncommitted,
     })
 }
+
+/// The identity flags a commit needs when the folder's git config names no
+/// author: `-c user.name=teamwire` and `-c user.email=teamwire@localhost`
+/// for each missing key. The user's own identity wins wherever it is set.
+fn fallback_identity(platform: &dyn Platform, folder: &Path) -> Vec<String> {
+    let mut flags = Vec::new();
+    for (key, value) in [
+        ("user.name", "teamwire"),
+        ("user.email", "teamwire@localhost"),
+    ] {
+        let set = platform
+            .run(&git(folder, &["config", key]), GIT_TIMEOUT)
+            .ok()
+            .filter(teamwire_core::RunOutput::success)
+            .is_some_and(|o| !o.stdout_trimmed().is_empty());
+        if !set {
+            flags.push("-c".to_owned());
+            flags.push(format!("{key}={value}"));
+        }
+    }
+    flags
+}
+
+/// Commits `paths`, relative to `folder`, with `message`, leaving anything
+/// else the user staged out of the commit. Paths that do not exist are
+/// left out. True when a commit was made; false when nothing changed.
+pub(crate) fn commit(
+    platform: &dyn Platform,
+    folder: &Path,
+    paths: &[&str],
+    message: &str,
+) -> Result<bool, String> {
+    let present: Vec<&str> = paths
+        .iter()
+        .copied()
+        .filter(|p| folder.join(p).exists())
+        .collect();
+    if present.is_empty() {
+        return Ok(false);
+    }
+    let run = |cmd: Command| -> Result<teamwire_core::RunOutput, String> {
+        platform
+            .run(&cmd, GIT_TIMEOUT)
+            .map_err(|e| format!("git did not run: {e}"))
+    };
+    let added = run(git(folder, &["add", "--"]).args(present.iter().copied()))?;
+    if !added.success() {
+        return Err(format!("git add failed: {}", added.failure_text()));
+    }
+    let staged =
+        run(git(folder, &["diff", "--cached", "--quiet", "--"]).args(present.iter().copied()))?;
+    if staged.success() {
+        return Ok(false);
+    }
+    let mut cmd = Command::new("git")
+        .arg("-C")
+        .arg(folder.display().to_string())
+        .args(fallback_identity(platform, folder))
+        .args(["commit", "-q", "-m", message, "--"]);
+    cmd = cmd.args(present.iter().copied());
+    let committed = run(cmd)?;
+    if committed.success() {
+        Ok(true)
+    } else {
+        Err(format!("git commit failed: {}", committed.failure_text()))
+    }
+}

@@ -21,15 +21,18 @@ fn platform() -> std::sync::Arc<dyn Platform> {
 fn teamwire(home: &Path, env: &[(&str, &str)], args: &[&str]) -> RunOutput {
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_teamwire")).args(args.iter().copied());
     cmd.env_clear = true;
-    cmd.env = [
+    let base = [
         ("PATH", "/usr/bin:/bin".to_owned()),
         ("HOME", home.display().to_string()),
         ("TEAMWIRE_HOME", home.display().to_string()),
-    ]
-    .into_iter()
-    .chain(env.iter().map(|(k, v)| (*k, (*v).to_owned())))
-    .map(|(k, v)| (k.to_owned(), v))
-    .collect();
+    ];
+    // A variable in `env` replaces the base one of the same name.
+    cmd.env = base
+        .into_iter()
+        .filter(|(k, _)| !env.iter().any(|(e, _)| e == k))
+        .chain(env.iter().map(|(k, v)| (*k, (*v).to_owned())))
+        .map(|(k, v)| (k.to_owned(), v))
+        .collect();
     platform()
         .run(&cmd, Duration::from_secs(60))
         .unwrap_or_else(|e| unreachable!("the binary did not start: {e}"))
@@ -345,4 +348,389 @@ fn status_of_a_broken_user_copy_prints_the_rest_then_the_problems_and_exits_1() 
         text.find("upstream: ") < text.find("breaks the evidence rules"),
         "{text}"
     );
+}
+
+// ---- pull ----
+
+/// An upstream copy in its own folder, and the `TEAMWIRE_EVIDENCE_URL`
+/// that points at it.
+struct Upstream {
+    _dir: tempfile::TempDir,
+    file: PathBuf,
+    url: String,
+}
+
+impl Upstream {
+    fn new(text: &str) -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("evidence.json");
+        write(&file, text);
+        let url = format!("file://{}", file.display());
+        Self {
+            _dir: dir,
+            file,
+            url,
+        }
+    }
+
+    fn env(&self) -> [(&str, &str); 1] {
+        [("TEAMWIRE_EVIDENCE_URL", self.url.as_str())]
+    }
+
+    fn text(&self) -> String {
+        std::fs::read_to_string(&self.file).unwrap()
+    }
+}
+
+fn read(path: &Path) -> String {
+    std::fs::read_to_string(path).unwrap_or_default()
+}
+
+/// The zips under `<home>/evidence-backups`.
+fn backups(home: &Path) -> Vec<PathBuf> {
+    let mut found: Vec<PathBuf> = std::fs::read_dir(home.join("evidence-backups"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path())
+        .collect();
+    found.sort();
+    found
+}
+
+/// `unzip` with `args`, as the test reads a backup back.
+fn unzip(args: &[&str]) -> String {
+    let cmd = Command::new("/usr/bin/unzip").args(args.iter().copied());
+    match platform().run(&cmd, Duration::from_secs(30)) {
+        Ok(o) if o.success() => String::from_utf8_lossy(&o.stdout).into_owned(),
+        Ok(o) => unreachable!("unzip {args:?}: {}", o.failure_text()),
+        Err(e) => unreachable!("unzip did not start: {e}"),
+    }
+}
+
+/// A user copy as of 2026-11-20 with 2 entries, in a git folder when
+/// `git_folder`.
+fn user_copy(home: &Path, git_folder: bool) -> String {
+    let text = clean("2026-11-20", 2);
+    write(&user_file(home), &text);
+    if git_folder {
+        let folder = home.join("evidence");
+        git(&folder, &["init", "-q"]);
+        git(&folder, &["add", "-A"]);
+        git(&folder, &["commit", "-q", "-m", "mine"]);
+    }
+    text
+}
+
+#[test]
+fn pull_with_no_user_copy_makes_a_git_folder_with_upstream_s_copy() {
+    let home = TestHome::new().unwrap();
+    let up = Upstream::new(&clean("2026-12-01", 3));
+    let o = teamwire(home.path(), &up.env(), &["evidence", "pull"]);
+    assert!(o.success(), "{}{}", out(&o), err(&o));
+    let file = user_file(home.path());
+    assert_eq!(read(&file), up.text());
+    assert!(
+        out(&o).starts_with(&format!(
+            "wrote {}: teamwire evidence as of 2026-12-01, 3 entries, from {}\n",
+            file.display(),
+            up.url
+        )),
+        "{}",
+        out(&o)
+    );
+    let folder = home.path().join("evidence");
+    assert!(read(&folder.join("AGENTS.md")).contains("teamwire evidence check evidence.json"));
+    assert_eq!(read(&folder.join("CLAUDE.md")), "@AGENTS.md\n");
+    assert!(folder.join("notes").join(".gitkeep").is_file());
+    assert_eq!(read(&folder.join(".gitignore")), ".worktrees/\n");
+    assert_eq!(
+        git(&folder, &["log", "--format=%s"]),
+        "evidence: start the evidence folder"
+    );
+    assert_eq!(git(&folder, &["status", "--porcelain"]), "");
+    let tracked = git(&folder, &["ls-files"]);
+    for name in [
+        "evidence.json",
+        "AGENTS.md",
+        "CLAUDE.md",
+        ".gitignore",
+        "notes/.gitkeep",
+    ] {
+        assert!(tracked.lines().any(|l| l == name), "{name}: {tracked}");
+    }
+    assert!(backups(home.path()).is_empty());
+}
+
+#[test]
+fn pull_with_git_no_makes_a_folder_without_git() {
+    let home = TestHome::new().unwrap();
+    let up = Upstream::new(&clean("2026-12-01", 3));
+    let o = teamwire(home.path(), &up.env(), &["evidence", "pull", "--git", "no"]);
+    assert!(o.success(), "{}", err(&o));
+    let folder = home.path().join("evidence");
+    assert_eq!(read(&user_file(home.path())), up.text());
+    assert!(folder.join("AGENTS.md").is_file());
+    assert!(folder.join("CLAUDE.md").is_file());
+    assert!(folder.join("notes").join(".gitkeep").is_file());
+    assert!(!folder.join(".git").exists());
+    assert!(!folder.join(".gitignore").exists());
+}
+
+#[test]
+fn without_a_terminal_pull_shows_both_copies_and_keeps_yours() {
+    let home = TestHome::new().unwrap();
+    let mine = user_copy(home.path(), false);
+    let up = Upstream::new(&clean("2026-12-01", 3));
+    let o = teamwire(home.path(), &up.env(), &["evidence", "pull"]);
+    assert!(o.success(), "{}", err(&o));
+    let text = out(&o);
+    let lines: Vec<&str> = text.lines().collect();
+    let first = lines.first().copied().unwrap_or_default();
+    assert!(
+        first.starts_with(
+            "your evidence:                 as_of 2026-11-20, 2 entries, file modified 20"
+        ),
+        "{text}"
+    );
+    assert!(!first.contains("last commit"), "{text}");
+    assert_eq!(
+        lines.get(1).copied(),
+        Some("teamwire evidence (upstream):  as_of 2026-12-01, 3 entries")
+    );
+    assert_eq!(
+        lines.get(2).copied(),
+        Some(format!("  {}", up.url).as_str())
+    );
+    assert_eq!(
+        lines.get(3).copied(),
+        Some("teamwire's is newer by 11 days.")
+    );
+    assert_eq!(
+        lines.get(4).copied(),
+        Some(
+            "no terminal to ask, so nothing was replaced; run teamwire evidence pull --replace to replace it"
+        )
+    );
+    assert_eq!(read(&user_file(home.path())), mine);
+    assert!(backups(home.path()).is_empty());
+}
+
+#[test]
+fn pull_replace_in_a_folder_without_git_backs_up_then_writes() {
+    let home = TestHome::new().unwrap();
+    let mine = user_copy(home.path(), false);
+    let up = Upstream::new(&clean("2026-12-01", 3));
+    let o = teamwire(home.path(), &up.env(), &["evidence", "pull", "--replace"]);
+    assert!(o.success(), "{}{}", out(&o), err(&o));
+    let zips = backups(home.path());
+    assert_eq!(zips.len(), 1, "{zips:?}");
+    let zip = zips.first().cloned().unwrap_or_default();
+    let name = zip
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned();
+    assert!(
+        name.starts_with("evidence-20") && name.ends_with("Z.zip") && name.len() == 29,
+        "{name}"
+    );
+    let text = out(&o);
+    let backup_line = format!("backup: {}\n", zip.display());
+    let replaced = format!(
+        "replaced {} with teamwire evidence as of 2026-12-01",
+        user_file(home.path()).display()
+    );
+    assert!(text.contains(&backup_line), "{text}");
+    assert!(text.find(&backup_line) < text.find(&replaced), "{text}");
+    assert!(!text.contains("committed"), "{text}");
+    assert_eq!(read(&user_file(home.path())), up.text());
+    // The backup holds the copy as it was before.
+    assert_eq!(unzip(&["-p", zip.to_str().unwrap(), "evidence.json"]), mine);
+    assert!(!home.path().join("evidence").join(".git").exists());
+}
+
+#[test]
+fn pull_replace_in_a_git_folder_zips_git_and_commits_only_the_evidence() {
+    let home = TestHome::new().unwrap();
+    user_copy(home.path(), true);
+    let folder = home.path().join("evidence");
+    // Work of the user's own, staged but not committed, stays out of the commit.
+    write(&folder.join("mine.txt"), "draft");
+    git(&folder, &["add", "mine.txt"]);
+    let up = Upstream::new(&clean("2026-12-01", 3));
+    let o = teamwire(home.path(), &up.env(), &["evidence", "pull", "--replace"]);
+    assert!(o.success(), "{}{}", out(&o), err(&o));
+    assert!(
+        out(&o).ends_with("committed: evidence: pull upstream as of 2026-12-01\n"),
+        "{}",
+        out(&o)
+    );
+    assert_eq!(
+        git(&folder, &["log", "--format=%s"]),
+        "evidence: pull upstream as of 2026-12-01\nmine"
+    );
+    assert_eq!(
+        git(&folder, &["show", "--name-only", "--format=", "HEAD"]),
+        "evidence.json"
+    );
+    assert_eq!(git(&folder, &["status", "--porcelain"]), "A  mine.txt");
+    let zip = backups(home.path()).first().cloned().unwrap_or_default();
+    let listed = unzip(&["-l", zip.to_str().unwrap()]);
+    assert!(listed.contains(".git/HEAD"), "{listed}");
+    assert!(listed.contains("mine.txt"), "{listed}");
+}
+
+#[test]
+fn a_git_folder_shows_its_last_commit_in_the_comparison() {
+    let home = TestHome::new().unwrap();
+    user_copy(home.path(), true);
+    let up = Upstream::new(&clean("2026-11-18", 3));
+    let o = teamwire(home.path(), &up.env(), &["evidence", "pull"]);
+    let first = out(&o).lines().next().unwrap_or_default().to_owned();
+    assert!(first.contains("Z, last commit 20"), "{first}");
+    assert!(
+        out(&o).contains("\nyours is newer by 2 days.\n"),
+        "{}",
+        out(&o)
+    );
+}
+
+#[test]
+fn an_upstream_copy_that_breaks_a_rule_is_refused_and_nothing_is_written() {
+    let home = TestHome::new().unwrap();
+    let up = Upstream::new(&evidence_text("2026-12-01", 2, "http://x"));
+    let o = teamwire(home.path(), &up.env(), &["evidence", "pull", "--replace"]);
+    assert_eq!(o.exit_code, 1, "{}", out(&o));
+    assert!(
+        err(&o).contains(&format!(
+            "the upstream copy at {} breaks the evidence rules",
+            up.url
+        )),
+        "{}",
+        err(&o)
+    );
+    assert!(err(&o).contains("nothing was written"), "{}", err(&o));
+    assert!(!home.path().join("evidence").exists());
+
+    let mine = user_copy(home.path(), false);
+    let o = teamwire(home.path(), &up.env(), &["evidence", "pull", "--replace"]);
+    assert_eq!(o.exit_code, 1, "{}", out(&o));
+    assert_eq!(read(&user_file(home.path())), mine);
+    assert!(backups(home.path()).is_empty());
+}
+
+#[test]
+fn a_failed_fetch_names_the_url_and_writes_nothing() {
+    let home = TestHome::new().unwrap();
+    let gone = tempfile::tempdir().unwrap();
+    let url = format!("file://{}", gone.path().join("evidence.json").display());
+    let env = [("TEAMWIRE_EVIDENCE_URL", url.as_str())];
+    let o = teamwire(home.path(), &env, &["evidence", "pull"]);
+    assert_eq!(o.exit_code, 1, "{}", out(&o));
+    assert!(
+        err(&o).contains(&format!("cannot fetch the evidence from {url}: ")),
+        "{}",
+        err(&o)
+    );
+    assert!(!home.path().join("evidence").exists());
+    // The compiled-in copy is install's fallback, never pull's.
+    assert!(!user_file(home.path()).exists());
+}
+
+/// A folder holding a `zip` that fails, then the system folders.
+fn failing_zip() -> tempfile::TempDir {
+    let bin = tempfile::tempdir().unwrap();
+    let zip = bin.path().join("zip");
+    write(&zip, "#!/bin/sh\necho 'zip: disk full' >&2\nexit 15\n");
+    let made = std::fs::set_permissions(&zip, std::os::unix::fs::PermissionsExt::from_mode(0o755));
+    assert!(made.is_ok(), "{made:?}");
+    bin
+}
+
+#[test]
+fn a_failed_or_missing_zip_refuses_the_replace_and_changes_nothing() {
+    let home = TestHome::new().unwrap();
+    let mine = user_copy(home.path(), true);
+    let up = Upstream::new(&clean("2026-12-01", 3));
+    let bin = failing_zip();
+    let path = format!("{}:/usr/bin:/bin", bin.path().display());
+    let env = [
+        ("TEAMWIRE_EVIDENCE_URL", up.url.as_str()),
+        ("PATH", path.as_str()),
+    ];
+    let o = teamwire(home.path(), &env, &["evidence", "pull", "--replace"]);
+    assert_eq!(o.exit_code, 1, "{}", out(&o));
+    assert!(
+        err(&o).contains("the backup with zip failed, so nothing was replaced: zip: disk full"),
+        "{}",
+        err(&o)
+    );
+    assert!(!out(&o).contains("replaced "), "{}", out(&o));
+    assert_eq!(read(&user_file(home.path())), mine);
+    assert_eq!(
+        git(&home.path().join("evidence"), &["log", "--format=%s"]),
+        "mine"
+    );
+
+    // No zip on PATH at all.
+    let empty = tempfile::tempdir().unwrap();
+    let path = empty.path().display().to_string();
+    let env = [
+        ("TEAMWIRE_EVIDENCE_URL", up.url.as_str()),
+        ("PATH", path.as_str()),
+    ];
+    let o = teamwire(home.path(), &env, &["evidence", "pull", "--replace"]);
+    assert_eq!(o.exit_code, 1, "{}", out(&o));
+    assert!(err(&o).contains("zip did not run"), "{}", err(&o));
+    assert_eq!(read(&user_file(home.path())), mine);
+}
+
+#[test]
+fn dry_run_fetches_and_compares_then_writes_nothing() {
+    let home = TestHome::new().unwrap();
+    let up = Upstream::new(&clean("2026-12-01", 3));
+    let o = teamwire(home.path(), &up.env(), &["evidence", "pull", "--dry-run"]);
+    assert!(o.success(), "{}", err(&o));
+    assert!(
+        out(&o).contains("pull would write teamwire evidence as of 2026-12-01"),
+        "{}",
+        out(&o)
+    );
+    assert!(
+        out(&o).ends_with("dry run: nothing was written\n"),
+        "{}",
+        out(&o)
+    );
+    assert!(!home.path().join("evidence").exists());
+
+    let mine = user_copy(home.path(), false);
+    let o = teamwire(
+        home.path(),
+        &up.env(),
+        &["evidence", "pull", "--dry-run", "--replace"],
+    );
+    assert!(o.success(), "{}", err(&o));
+    assert!(
+        out(&o).contains("teamwire's is newer by 11 days.\ndry run: nothing was written\n"),
+        "{}",
+        out(&o)
+    );
+    assert_eq!(read(&user_file(home.path())), mine);
+    assert!(backups(home.path()).is_empty());
+}
+
+#[test]
+fn a_user_copy_equal_to_upstream_s_needs_nothing() {
+    let home = TestHome::new().unwrap();
+    let up = Upstream::new(&clean("2026-12-01", 3));
+    write(&user_file(home.path()), &up.text());
+    let o = teamwire(home.path(), &up.env(), &["evidence", "pull", "--replace"]);
+    assert!(o.success(), "{}", err(&o));
+    assert!(
+        out(&o).contains("is already teamwire's, as of 2026-12-01; nothing to do"),
+        "{}",
+        out(&o)
+    );
+    assert!(backups(home.path()).is_empty());
 }

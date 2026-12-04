@@ -22,6 +22,20 @@ pub(crate) fn utc_minute(t: Timestamp) -> String {
     )
 }
 
+/// `t` as `YYYYMMDDTHHMMSSZ`, in UTC, for a file name.
+pub(crate) fn utc_stamp(t: Timestamp) -> String {
+    let d = t.as_datetime();
+    format!(
+        "{:04}{:02}{:02}T{:02}{:02}{:02}Z",
+        d.year(),
+        u8::from(d.month()),
+        d.day(),
+        d.hour(),
+        d.minute(),
+        d.second()
+    )
+}
+
 /// When the file at `path` was last modified, as its metadata says.
 pub(crate) fn modified(path: &Path) -> Option<Timestamp> {
     let since = std::fs::metadata(path)
@@ -38,9 +52,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn times_are_utc_to_the_minute() {
+    fn times_are_utc_to_the_minute_or_to_the_second_for_a_name() {
         // 2026-12-04T00:12:34.5Z
         let t = Timestamp::from_unix_millis(1_796_343_154_500).unwrap();
         assert_eq!(utc_minute(t), "2026-12-04 00:12Z");
+        assert_eq!(utc_stamp(t), "20261204T001234Z");
     }
 }
