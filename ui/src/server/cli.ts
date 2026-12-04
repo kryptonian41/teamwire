@@ -1,6 +1,8 @@
 // The only place the server starts `teamwire`. The allow-list below is the
 // complete set of argument forms from AGENTS.md; nothing else can be built.
 
+import { constants } from "node:fs";
+import { access, stat } from "node:fs/promises";
 import { delimiter, isAbsolute, resolve } from "node:path";
 import { FactId, FactsView, MemoryQuery, ReadContext } from "../shared/memory.ts";
 import type { z } from "zod";
@@ -292,6 +294,23 @@ const commandName = (call: CliCall): string =>
             ? "user-key"
             : call.cmd;
 
+// spawn reports ENOENT for a missing binary and for a missing cwd. Inspect
+// the read directory only on failure, before attributing it to the CLI.
+async function readDirectoryProblem(cwd: string): Promise<Problem | null> {
+  let detail: string;
+  try {
+    if ((await stat(cwd)).isDirectory()) {
+      await access(cwd, constants.X_OK);
+      return null;
+    }
+    detail = "Read path is not a directory";
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    detail = code === "ENOENT" ? "Read directory does not exist" : code === "ENOTDIR" ? "Read path is not a directory" : "Cannot access read directory";
+  }
+  return { code: "bad_request", detail: `${detail}: ${cwd}` };
+}
+
 export function createRunner(config: CliConfig, opts: { timeoutMs?: number } = {}): Runner {
   return (async (call: CliCall) => {
     const name = commandName(call);
@@ -321,7 +340,8 @@ export function createRunner(config: CliConfig, opts: { timeoutMs?: number } = {
         env,
       });
     } catch (e) {
-      return { ok: false, problems: [{ code: "cli_failed", detail: `could not start ${config.bin}: ${(e as Error).message}` }] };
+      const dirProblem = cwd && await readDirectoryProblem(cwd);
+      return { ok: false, problems: [dirProblem || { code: "cli_failed", detail: `could not start ${config.bin}: ${(e as Error).message}` }] };
     }
     let timedOut = false;
     let tooLarge = false;

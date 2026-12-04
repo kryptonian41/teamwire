@@ -94,6 +94,23 @@ for (const suffix of ["?repo=relative", "?repo=/%00", "?kind=check", "?grade=lea
   expect((await get(`/api/memory${suffix}`)).status).toBe(400);
 });
 
+for (const suffix of ["", "/f002"]) for (const [name, why] of [["wrong-checkout", "does not exist"], ["reader", "not a directory"]] as const) {
+  test(`bad read directory on /api/memory${suffix}: ${why}`, async () => {
+    const dir = join(home, name);
+    const res = await get(`/api/memory${suffix}?${new URLSearchParams({ repo: dir })}`);
+    expect(res.status).toBe(400);
+    const { code, detail } = await res.json();
+    expect(code).toBe("bad_request");
+    expect(detail).toContain(dir);
+    expect(detail).toContain(why);
+  });
+}
+
+test("a bad binary in a usable checkout is still a CLI error", async () => {
+  const res = await createRunner({ bin: join(home, "no-teamwire") })({ cmd: "factsShow", repo, id: "f002" });
+  expect(res).toMatchObject({ok:false, problems:[{code:"cli_failed",detail:expect.stringContaining("could not start")}]});
+});
+
 test("malformed nested CLI shape is an error", async () => {
   const res = await get("/api/memory?grep=malformed");
   expect(await res.json()).toMatchObject({code:"shape_changed"});
