@@ -245,6 +245,13 @@ spec and the code for it, and run no build and no test.
    before members build on it. A `<n> proposed facts wait for a lead to
    accept or reject` line counts the proposals: read them with
    `teamwire facts list --status proposed`. A warning never stops a launch.
+10. Before you give a member a file that other work may also change, or a new numbered artifact, such as an ADR or a migration,
+    look at the active teams and the open pull requests of the same repository.
+    `teamwire teams` lists the teams, `teamwire status <team>` shows each
+    member's branch, and `gh pr list` with `gh pr view <n> --json files`
+    shows the pull requests. A local directory listing does not prove a number is free, because
+    another branch can hold it. Agree the owner, the reserved number and the merge order with the lead of each team whose work touches those files,
+    at `lead@<team>`, and write the agreement in the briefs. Ask only the teams whose work touches those files.
 
 **Read what earlier teams decided.** Before you ask anything, run
 `teamwire decisions --ref linear:GKA-580` for the ticket, or
@@ -297,7 +304,11 @@ spurious, each policy rule's example, and anything you would have to invent
 for a brief. Ask whether the team uses a plan-reviewer set or a reviewer
 set, with your model picks and the estimated money, as the rules under
 "Sets: several model families on one judging job" say. A set is opt-in.
-Use the `grilling` skill if you have it. Launch once every
+Use the `grilling` skill if you have it.
+
+Sort the questions before you ask them. A blocking question decides the scope, the acceptance criteria, the implementation, safety or an approval that a wave needs: settle it before that wave launches. A later-stage choice, such as a reviewer set, the pull requests or the merge order, blocks only its own stage: mark it open in the plan, ask it when that stage comes, and launch the waves it does not block. Never record a deferred choice as consent, and never fill it with a default the user did not give.
+
+Launch once every blocking
 question has an answer. Record each answer as a decision on the fact sheet,
 so later teams find it:
 
@@ -697,10 +708,13 @@ name keeps the user's switch. A team-level map covers only its own spec file
 
 **Every coding member needs `setup`.** A fresh worktree has no dependencies
 and no environment files, so a member without `setup` burns its budget on a
-broken checkout. `setup` runs in the member's directory, with that directory
-as its first argument, before the tab opens. Launch also gives it the
-variables `TEAMWIRE_TEAM`, `TEAMWIRE_ROLE`, `TEAMWIRE_HOME` and
-`TEAMWIRE_CHILD_CWD`. A `setup` at the top of the spec
+broken checkout. `setup` is a shell snippet, not a file name. Launch runs it
+as `sh -c <setup> teamwire-setup <dir>` in the member's directory, before
+the tab opens, so inside the snippet `$1` is that directory, and so is `$TEAMWIRE_CHILD_CWD`.
+Launch also sets `TEAMWIRE_TEAM`, `TEAMWIRE_ROLE` and `TEAMWIRE_HOME`. A script the snippet calls gets no argument on its own, so pass the
+directory in the spec: `"setup": "/abs/path/setup.sh \"$TEAMWIRE_CHILD_CWD\""`.
+`launch --dry-run` does not run `setup`, so a dry run proves nothing about
+it. A `setup` at the top of the spec
 covers the worktree members of that spec file only (see the `--add` list
 under "Changing the team while it runs"). `"setup": ""` opts a member out. A
 non-zero exit prints `failed:` and removes the worktree, so the same role,
@@ -740,7 +754,8 @@ these sections:
    a behaviour.
 4. **Out of scope**: what the member must leave alone.
 5. **When to do nothing**: preconditions under which the member changes
-   nothing and reports why, such as a bug that does not reproduce on the base.
+   nothing and reports why, such as a bug that does not reproduce on the base,
+   or every comment of a pull request fix round is already addressed at its current HEAD.
 6. **Where you are**: worktree, branch, base commit, and that the checkout is
    already set up, so no install command should run.
 7. **Read first, in this order**: the plan, the contract, the repository's
@@ -757,6 +772,13 @@ these sections:
     decide) and ends with the **Decisions I made** list, then `team_done`
     or `teamwire done`.
 14. **Open questions you must not answer.**
+
+**Claims in briefs and reprompts.** Keep what the member must make true apart from what the code does today.
+Each consequential claim about existing behaviour, one a member would build
+on, names its evidence: a command with its output, or a `path:line`, with the commit or the time it held at.
+A fact sheet entry counts, by its id. A claim you did not check says `unchecked`, and the brief
+names who checks it, so a member checks it before any work depends on it. Record a checked
+claim that later teams need on the fact sheet, with `teamwire facts add`, never in a second notes file.
 
 **Contract-first splits.** When one feature is split across members, the
 contract is a real module that exists before the feature members start:
@@ -1016,6 +1038,11 @@ run `teamwire received <team> <id>` for a message, or
 `teamwire received <team> <role>` for a result, so the hook and
 `teamwire status` stop listing it. Never resend it to yourself.
 
+Keep a question dialog to the user short while members run. While it stays
+open, members that need your decision wait, and a line that could not be
+typed into your pane is never typed again. After any question to the user, run `teamwire status <team>`
+and read each item your hooks list as missed before you act.
+
 The user can message your implementers and investigators, as
 `user`, with a `reprompt` or a `note`, and can send you a `note`. Each
 message to a member also reaches you as a copy:
@@ -1116,7 +1143,10 @@ until that file changes; any other flag needs one at its final HEAD. One whose
 verify FAILs for a reason outside its work, such as a dependency the shared
 environment lacks, gets that environment fixed and verify run again. Use
 `--unverified` on a finished member only when neither is possible, and tell
-the user which member and why. A member whose check or owns is wrong, such
+the user which member and why. Every `--unverified` close gets an exception entry in your final summary to the user:
+the member, its final HEAD, its last verified HEAD and that verdict, the reason, and the gap that remains.
+A deadline alone never authorizes `--unverified`, and it never lets you skip a check or say that one ran.
+A member whose check or owns is wrong, such
 as a check that runs files outside its work, gets
 `teamwire amend <team> --role <role> --check CMD --reason TEXT` (or
 `--owns PATTERN`, once per pattern, which replaces the whole list), then
@@ -1151,7 +1181,8 @@ attempt or higher effort. Rewrite its brief yourself.
 **Replace rather than rescue.** Remove the member with
 `teamwire close <team> --role <role> --unverified --stop`, and tell the user.
 `--unverified` skips the verify and closer checks, and `--stop` ends a running
-turn. Uncommitted work still blocks close, so have the member commit, or copy
+turn. The removal gets its exception entry in your final summary, as
+"Changing the team while it runs" says. Uncommitted work still blocks close, so have the member commit, or copy
 the work out, first. Start a replacement under a new role name. Its brief
 names the failed member's branch, its last diff, the failing command's output
 and the failed member's report. A restart that can see the earlier diff does
@@ -1270,7 +1301,8 @@ members merge, build, test and push, and you judge what they report.
    Hand off a member that is past its handoff point before you send it a
    reprompt with findings, so the fixes run in a fresh context.
 
-   The owner checks each finding against the code, fixes what holds on its
+   A reprompt follows the claim rule of a brief: each claim about the code
+   names its evidence or says `unchecked`. The owner checks each finding against the code, fixes what holds on its
    own branch, and answers with evidence where it does not. Even a one-line
    fix goes to its owner. Confirm each fix with
    `teamwire verify <team> --role <owner>`, then reprompt the integrator to
@@ -1296,7 +1328,27 @@ members merge, build, test and push, and you judge what they report.
    `teamwire verify <team> --role R --waive FLAG --reason TEXT`, with the
    reason. Set `base` on stacked branches, because verify counts the files
    a merge of any other branch brings in as the member's. "Verify flags" in
-   `reference.md` lists each flag and what to do about a merge.
+   `reference.md` lists each flag and what to do about a merge. A flag that a base merge raised
+   is waived only on the evidence that section asks for.
+
+   A normal `teamwire verify` runs each member's `check` itself, so each run
+   costs a full check. Capture its whole output once: the verdict, the `head` line, every flag and the exit code.
+   Read that copy instead of running verify again to filter or count. A pipe
+   such as `| tee` returns the last program's exit code, so keep verify's own,
+   in a file outside the repository:
+
+   ```bash
+   out=/abs/path/verify-api.txt; teamwire verify <team> --role api > "$out" 2>&1; code=$?; cat "$out"; echo "exit $code"
+   ```
+
+   `--waive` runs no check: it works out the member's diff flags again at its current HEAD and stores one waiver.
+   Run verify again for a new final verdict after a justified waiver, a new
+   commit, an amend of the member's check or owns, or a fixed prerequisite
+   such as a missing dependency. Once per commit means no rerun only to read
+   the output again. It does not forbid a justified retry or the closer's own runs.
+   To loop over roles, write the roles as words,
+   `for r in api web; do teamwire verify <team> --role "$r"; done`, because
+   zsh keeps an unquoted `$roles` as one word.
 5. **Open the pull requests once the user agrees.** Reprompt the integrator,
    or each owner for parallel tickets and a lone implementer, to push its
    branch and open its pull request. Watch them with `Monitor` and
@@ -1315,7 +1367,13 @@ members merge, build, test and push, and you judge what they report.
 6. **Run one more round on the pull request.** Send each owner its share of
    the bot and CI comments as one more reprompt, then reprompt the
    integrator to merge the fixes. Keep the owners and the integrator open
-   until this round is done.
+   until this round is done. Name the pull request's current HEAD sha in the reprompt,
+   from `gh pr view <n> --json headRefOid`. The owner first checks each comment against that HEAD.
+   A comment a commit already addressed gets no new change, and the owner
+   names that commit in its report. When every comment is already addressed,
+   the owner records `done` with a summary that starts `nothing to do:`. A
+   branch whose HEAD is still its base then gets verify's `no-commits` flag,
+   which is expected: waive it with the owner's report as the reason.
 
 Give mechanical work over the reports, such as a table or a digest, to a
 fresh subagent on a cheaper model than yours, with only the file paths. Never
@@ -1328,7 +1386,8 @@ nothing.
 ## Closing a team down
 
 Close when the plan is finished and integration is done, or tell the user why
-you are not. `TEAM-COMPLETE` alone is not that signal. Closing after wave 1
+you are not. `TEAM-COMPLETE` alone is not that signal. Your final summary to
+the user lists each `--unverified` exception entry of the run. Closing after wave 1
 would archive the team before wave 2 could join it.
 
 Read each member's token use with `teamwire metrics <team>` before you

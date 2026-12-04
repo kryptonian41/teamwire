@@ -384,10 +384,18 @@ the member's `owns`. A merge of another member's branch into it raises
 that branch, so set `base` on stacked branches. A member that merges a
 branch its `base` does not name, such as a moved `develop` under a pull
 request, gets an outside-owns flag for every file that merge brought in.
-Have it make that merge a commit of its own with nothing else in it, and
-name the merge's sha in its report. Then read its own commits with
-`git log --no-merges --first-parent`, and waive the merge's flags with
-the reason `brought in by merge <sha> of <branch>`.
+Have it make that merge a separate merge commit with nothing else in it, and
+name the merge's sha in its report. A waiver for such a flag needs evidence
+from the owner, or from the integrator on a joined branch, that separates the files the merge brought in unchanged from the files the member changed in its own commits and the files it changed while it resolved a conflict.
+The owner lists its own commits with `git log --no-merges --first-parent`.
+A file's name on the merge's file list is never evidence on its own. When
+`git diff <merge sha>^2 <merge sha> -- <path>` prints nothing, the file at
+the merge equals the incoming branch's copy. That proves the content was
+inherited at that merge, and it covers neither a conflict resolution nor any later commit that changed the file.
+Read the evidence in the report, and leave the code review to the reviewer.
+Waive each flag the evidence proves with the reason
+`brought in by merge <sha> of <branch>`. A flag that verify still raises at the final HEAD needs evidence for that HEAD.
+Never widen `owns` or weaken a test to silence a flag.
 
 ## Pull request lines
 
