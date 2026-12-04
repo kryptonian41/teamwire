@@ -82,8 +82,9 @@ pub(super) fn run(
 
 /// Refuses when an earlier refresh of `team` left `work`, so a second run
 /// never copies the user's older evidence over a team's work. `force`
-/// lets the plan be written again, but a work repository that holds a
-/// commit after its seed commit, on any branch, is never seeded again.
+/// lets the plan be written again and the work repository be started over,
+/// but only while that repository holds no commit after its seed commit.
+/// Each message names only what is in the folder.
 fn earlier_refresh(
     platform: &dyn Platform,
     work: &Path,
@@ -94,35 +95,78 @@ fn earlier_refresh(
         return Ok(());
     }
     let repo = work.join("repo");
-    if repo.exists() && !only_seeded(platform, &repo) {
-        return Err(format!(
-            "{} holds work of an earlier refresh of team {team}, commits after its seed \
-             commit, and refresh never copies over it; run teamwire evidence apply --from {} \
-             first, then remove {}, or pick another --team name",
-            repo.display(),
-            repo.display(),
-            work.display()
-        ));
-    }
+    let what = match work_state(platform, &repo) {
+        Work::Commits(after_seed) => {
+            return Err(format!(
+                "{} holds work of an earlier refresh of team {team}, {after_seed} commit(s) \
+                 after its seed commit, and refresh never copies over it; run teamwire \
+                 evidence apply --from {} first, then remove {}, or pick another --team name",
+                repo.display(),
+                repo.display(),
+                work.display()
+            ));
+        }
+        Work::Unreadable(why) => {
+            return Err(format!(
+                "{} is a git repository that git cannot read ({why}), so refresh leaves it \
+                 alone; remove {} or pick another --team name",
+                repo.display(),
+                work.display()
+            ));
+        }
+        Work::Absent => "It holds no work repository.".to_owned(),
+        Work::NotGit => format!(
+            "{} is not a git repository: an earlier copy stopped part way.",
+            repo.display()
+        ),
+        Work::NoCommit => format!("{} is a git repository with no commit.", repo.display()),
+        Work::SeedOnly => format!("{} holds only its seed commit.", repo.display()),
+    };
     if force {
         return Ok(());
     }
     Err(format!(
         "{} already exists from an earlier refresh of team {team}; pick another --team name, \
-         remove the folder, or pass --force to write its plan again",
+         remove the folder, or pass --force to write its plan again and start its work \
+         repository over. {what}",
         work.display()
     ))
 }
 
-/// True when `repo` is a git repository whose every branch holds only the
-/// seed commit `refresh` made. Anything else, a folder git cannot read
-/// included, counts as work.
-fn only_seeded(platform: &dyn Platform, repo: &Path) -> bool {
-    platform
-        .run(&git(repo, &["rev-list", "--all", "--count"]), GIT_TIMEOUT)
-        .ok()
-        .filter(teamwire_core::RunOutput::success)
-        .is_some_and(|o| o.stdout_trimmed() == "1")
+/// What an earlier refresh left in its work repository.
+enum Work {
+    Absent,
+    /// A folder without its own `.git`: no team can have worked in it,
+    /// because a worktree member needs a git repository.
+    NotGit,
+    NoCommit,
+    SeedOnly,
+    /// The number of commits after the seed commit, on every branch.
+    Commits(u64),
+    Unreadable(String),
+}
+
+/// Reads `repo`'s state. A folder counts as a git repository when it holds
+/// its own `.git`, so git missing from PATH never makes work look empty,
+/// and a parent repository never counts.
+fn work_state(platform: &dyn Platform, repo: &Path) -> Work {
+    if !repo.exists() {
+        return Work::Absent;
+    }
+    if !repo.join(".git").exists() {
+        return Work::NotGit;
+    }
+    let count = match platform.run(&git(repo, &["rev-list", "--all", "--count"]), GIT_TIMEOUT) {
+        Ok(out) if out.success() => out.stdout_trimmed(),
+        Ok(out) => return Work::Unreadable(out.failure_text()),
+        Err(e) => return Work::Unreadable(e.to_string()),
+    };
+    match count.parse::<u64>() {
+        Ok(0) => Work::NoCommit,
+        Ok(1) => Work::SeedOnly,
+        Ok(n) => Work::Commits(n - 1),
+        Err(_) => Work::Unreadable(format!("git rev-list printed {count:?}")),
+    }
 }
 
 /// Reads the user's copy, makes the repository the members work on, and
@@ -153,8 +197,23 @@ fn prepare(
         }
         (folder.clone(), false)
     } else {
-        let repo = work_dir(home, team).join("repo");
-        seed(platform, &folder, &repo)?;
+        let work = work_dir(home, team);
+        let repo = work.join("repo");
+        // `earlier_refresh` let an existing repository through only with
+        // `--force` and no commit after its seed, so it is started over.
+        let created = if work.exists() { repo.clone() } else { work };
+        if repo.exists() {
+            platform
+                .remove_dir_all(&repo)
+                .map_err(|e| format!("cannot remove {}: {e}", repo.display()))?;
+        }
+        if let Err(why) = seed(platform, &folder, &repo) {
+            // A half-made copy would block every later refresh of the team.
+            return Err(match platform.remove_dir_all(&created) {
+                Ok(()) => format!("{why}; removed {}", created.display()),
+                Err(e) => format!("{why}; could not remove {}: {e}", created.display()),
+            });
+        }
         lines.push(format!(
             "copied {} to {}, a git repository for the team",
             folder.display(),
@@ -258,8 +317,8 @@ fn ignore_worktrees(platform: &dyn Platform, folder: &Path) -> Result<bool, Stri
 
 /// Copies the user's folder to `repo`, makes `repo` a git repository that
 /// ignores `.worktrees/`, and commits what was copied. A `.git` and a
-/// `.worktrees` folder are not copied. A file already in `repo` is
-/// overwritten, so a second refresh starts from the user's newest copy.
+/// `.worktrees` folder are not copied. `repo` is new: the caller removes an
+/// earlier one first.
 fn seed(platform: &dyn Platform, folder: &Path, repo: &Path) -> Result<(), String> {
     let mut names = Vec::new();
     let mut todo = vec![PathBuf::new()];

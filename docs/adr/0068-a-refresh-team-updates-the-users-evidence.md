@@ -82,7 +82,10 @@ These follow from them:
   `$TEAMWIRE_HOME/evidence-work/<team>/` exists (lead, 2026-12-04).
   `--force` writes the plan again, but a work repository that holds any
   commit after its seed commit is never seeded again, because that would
-  put the user's older copy over the team's unapplied work.
+  put the user's older copy over the team's unapplied work. A work
+  repository with no commit after its seed, or with no `.git` at all, holds
+  no team's work, so `--force` starts it over. A copy that fails part way
+  removes the folder it made, so it never blocks the next refresh.
 
 ## Alternatives considered
 

@@ -382,6 +382,65 @@ fn a_second_refresh_needs_another_name_or_force_to_rewrite_its_plan() {
     );
 }
 
+/// A copy into the work repository that fails part way removes the work
+/// folder it made, so the next refresh of the team starts clean.
+#[test]
+fn a_failed_copy_leaves_no_work_folder_behind() {
+    let home = home_with_evidence(false);
+    let link = home.path().join("evidence/notes/loop");
+    std::os::unix::fs::symlink("..", &link).unwrap();
+    let args = ["evidence", "refresh", "--team", "evr"];
+    let run = teamwire(home.path(), &[], &args);
+    assert_eq!(run.code, 1, "{}{}", run.out, run.err);
+    let work = home.path().join("evidence-work/evr");
+    assert!(
+        run.err.contains(&format!("removed {}", work.display())),
+        "{}",
+        run.err
+    );
+    assert!(!work.exists(), "the half-made copy is still there");
+    std::fs::remove_file(&link).unwrap();
+    let run = teamwire(home.path(), &[], &args);
+    assert_eq!(run.code, 0, "{}{}", run.out, run.err);
+    assert_eq!(
+        git(&work.join("repo"), &["rev-list", "--all", "--count"]),
+        "1"
+    );
+}
+
+/// A work repository with no commit, or a folder that never became one,
+/// holds no team's work: the message says what is there, and `--force`
+/// starts it over.
+#[test]
+fn force_starts_over_a_work_repository_without_commits() {
+    let home = home_with_evidence(false);
+    let args = ["evidence", "refresh", "--team", "evr"];
+    let repo = home.path().join("evidence-work/evr/repo");
+    for (state, make) in [
+        ("is not a git repository", false),
+        ("is a git repository with no commit", true),
+    ] {
+        std::fs::create_dir_all(repo.join("notes")).unwrap();
+        std::fs::write(repo.join("notes/half.md"), "half a copy\n").unwrap();
+        if make {
+            git(&repo, &["init", "-q"]);
+        }
+        let run = teamwire(home.path(), &[], &args);
+        assert_eq!(run.code, 1, "{state}: {}{}", run.out, run.err);
+        assert!(
+            run.err.contains(&format!("{} {state}", repo.display())),
+            "{state}: {}",
+            run.err
+        );
+        assert!(!run.err.contains("holds work"), "{state}: {}", run.err);
+        let run = teamwire(home.path(), &[], &[&args[..], &["--force"]].concat());
+        assert_eq!(run.code, 0, "{state}: {}{}", run.out, run.err);
+        assert_eq!(git(&repo, &["rev-list", "--all", "--count"]), "1");
+        assert!(!repo.join("notes/half.md").exists(), "{state}");
+        std::fs::remove_dir_all(home.path().join("evidence-work")).unwrap();
+    }
+}
+
 // ---- the specs pass launch's validation ----
 
 /// A platform that runs real processes (the launch check asks git about the
