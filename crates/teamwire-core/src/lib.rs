@@ -16,6 +16,7 @@ pub mod completion;
 pub mod config;
 pub mod dialog;
 pub mod event;
+pub mod evidence;
 pub mod exclude;
 pub mod fact;
 pub mod harness;
@@ -49,6 +50,7 @@ pub use dialog::{
     PermissionDecision, PermissionRequest, SUMMARY_MAX, clock_time, decision_for, shown,
 };
 pub use event::{Event, EventType};
+pub use evidence::{EvidenceProblem, check_evidence, strict_date};
 pub use harness::{
     CallerSession, DEFAULT_HANDOFF_PCT, Fill, Harness, HarnessCaps, HarnessError, HarnessErrorCode,
     IdentityChannel, LaunchFile, LaunchSpec, Liveness, MIN_HANDOFF_TOKENS, MemberLaunch,
