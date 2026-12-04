@@ -4,13 +4,14 @@
 import { NAME_RE } from "../../shared/teamwire.ts";
 
 /** The team page's tabs, in the order they are shown. A hash that names none means Overview. */
-export const TABS = ["overview", "messages", "decisions", "tokens", "timeline"] as const;
+export const TABS = ["overview", "messages", "decisions", "memory", "tokens", "timeline"] as const;
 export type Tab = (typeof TABS)[number];
 const isTab = (p: string | undefined): p is Tab => p !== undefined && (TABS as readonly string[]).includes(p);
 
 export type Route =
   | { page: "overview" }
   | { page: "team"; team: string; tab: Tab; member: string | null }
+  | { page: "memory" }
   | { page: "history" }
   | { page: "archive"; dir: string; member: string | null }
   | { page: "notfound"; hash: string };
@@ -22,6 +23,7 @@ export function parseRoute(hash: string): Route {
   if (path === "" || path === "/") return { page: "overview" };
   const parts = path.split("/").filter((p, i) => i > 0 || p !== "");
   const [head, a, ...rest] = parts;
+  if (head === "memory" && a === undefined) return { page: "memory" };
   if (head === "history" && a === undefined) return { page: "history" };
   if (head === "history" && a !== undefined && ARCHIVE_RE.test(a)) {
     // `#/history/<dir>[/member/<role>]`
@@ -45,6 +47,7 @@ export const href = {
   overview: () => "#/",
   team: (team: string, tab: Tab = "overview") => (tab === "overview" ? `#/team/${team}` : `#/team/${team}/${tab}`),
   member: (team: string, role: string, tab: Tab = "overview") => `${href.team(team, tab)}/member/${role}`,
+  memory: () => "#/memory",
   history: () => "#/history",
   archive: (dir: string) => `#/history/${dir}`,
   archiveMember: (dir: string, role: string) => `#/history/${dir}/member/${role}`,

@@ -8,6 +8,7 @@ import { href, parseRoute, type Route } from "./model/route.ts";
 import type { TeamModel } from "./model/teams.ts";
 import { Overview } from "./Overview.tsx";
 import { Archive, History } from "./History.tsx";
+import { Memory } from "./Memory.tsx";
 import { TeamDetail } from "./TeamDetail.tsx";
 import type { Snapshot } from "../shared/api.ts";
 
@@ -49,6 +50,7 @@ export function App({ client }: { client: ApiClient }) {
             <a href={href.overview()} aria-current={current(route, "overview", "team")}>
               Teams
             </a>
+            <a href={href.memory()} aria-current={route.page === "memory" ? "page" : undefined}>Memory</a>
             <a href={href.history()} aria-current={current(route, "history", "archive")}>
               History
             </a>
@@ -90,6 +92,8 @@ function Routes({ route, teams, snapshot }: { route: Route; teams: TeamModel[]; 
       return <Overview teams={teams} loaded={snapshot !== null} neverPolled={snapshot?.lastGoodAt === null} />;
     case "team":
       return <TeamDetail team={teams.find((t) => t.name === route.team)} tab={route.tab} member={route.member} snapshot={snapshot} />;
+    case "memory":
+      return <Memory />;
     case "history":
       return <History liveTeams={liveTeams} />;
     case "archive":

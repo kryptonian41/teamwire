@@ -13,11 +13,12 @@ import { livenessInfo, refreshKey, type TeamModel } from "./model/teams.ts";
 import { removalText } from "./model/memberEvents.ts";
 import { buildDetail, knownRoles, type DetailSource } from "./model/detail.ts";
 import { Timeline } from "./Timeline.tsx";
+import { Memory } from "./Memory.tsx";
 import { Decisions } from "./Decisions.tsx";
 import { Tokens } from "./Tokens.tsx";
 import type { DecisionQuery } from "../shared/api.ts";
 
-const TAB_LABELS: Record<Tab, string> = { overview: "Overview", messages: "Messages", decisions: "Decisions", tokens: "Tokens", timeline: "Timeline" };
+const TAB_LABELS: Record<Tab, string> = { overview: "Overview", messages: "Messages", decisions: "Decisions", memory: "Memory", tokens: "Tokens", timeline: "Timeline" };
 
 export function TeamDetail({
   team,
@@ -176,6 +177,8 @@ export function TeamDetail({
       {tab === "messages" && <MessageSection team={team} pick={pick} />}
 
       {tab === "decisions" && <Decisions team={name} refresh={refresh} query={query} onQuery={setQuery} />}
+
+      {tab === "memory" && <Memory key={name} team={name} />}
 
       {tab === "tokens" && <Tokens team={name} refresh={refresh} />}
 
