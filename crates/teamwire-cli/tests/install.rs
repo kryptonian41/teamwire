@@ -391,6 +391,29 @@ fn install_covers_both_harnesses_when_both_are_named() {
     assert!(bed.installed_root().is_some());
 }
 
+/// Install writes each file beside the lead's skill, for Claude Code and for
+/// pi, so a pointer in the skill resolves in either lead.
+#[test]
+fn install_writes_every_file_beside_the_skill_for_both_harnesses() {
+    let bed = Bed::new();
+    let pi = fake_pi();
+    let agent = TestHome::new().unwrap();
+    let args = ["install", "--harness", "claude-code,pi"];
+    let run = bed.teamwire_pi(&pi, agent.path(), &args, &[]);
+    assert_eq!(run.code, 0, "{}{}", run.out, run.err);
+    let claude = bed.installed_root().unwrap().join("skills/teamwire");
+    let package = bed.home.path().join("pi-package/skills/teamwire");
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/skills/teamwire");
+    for name in ["reference.md", "recovery.md", "sets.md", "speckit.md"] {
+        let want = std::fs::read_to_string(source.join(name)).unwrap();
+        for dir in [&claude, &package] {
+            let path = dir.join(name);
+            assert!(path.is_file(), "install wrote no {}", path.display());
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), want, "{name}");
+        }
+    }
+}
+
 #[test]
 fn without_a_terminal_or_a_flag_install_keeps_to_claude_code() {
     let bed = Bed::new();

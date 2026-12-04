@@ -383,3 +383,147 @@ fn a_pull_request_fix_round_starts_from_the_current_head() {
         "\"When to do nothing\" lacks the pull request case: {brief}"
     );
 }
+
+/// The folder of the lead skill and the files beside `SKILL.md` in it.
+fn skill_dir() -> std::path::PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/skills/teamwire")
+}
+
+fn resource_files() -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(skill_dir())
+        .unwrap_or_else(|e| unreachable!("cannot list the skill folder: {e}"))
+        .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
+        .filter(|name| name.ends_with(".md") && name != "SKILL.md")
+        .collect();
+    names.sort();
+    names
+}
+
+/// The raw text of a file in `examples/`.
+fn raw(path: &str) -> String {
+    std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../examples")
+            .join(path),
+    )
+    .unwrap_or_else(|e| unreachable!("cannot read examples/{path}: {e}"))
+}
+
+/// The main skill names each file beside it in one table, with the case
+/// that sends the lead there, so no file is reached by luck and none is
+/// loaded on every route.
+#[test]
+fn every_file_beside_the_skill_has_a_trigger_in_the_main_skill() {
+    let skill = raw("skills/teamwire/SKILL.md");
+    let names = resource_files();
+    for name in ["recovery.md", "reference.md", "sets.md", "speckit.md"] {
+        assert!(names.iter().any(|n| n == name), "no {name}: {names:?}");
+    }
+    let (_, table) = skill
+        .split_once("## Files beside this skill")
+        .unwrap_or_else(|| unreachable!("the skill has no table of its files"));
+    let (table, _) = table.split_once("\n## ").unwrap_or((table, ""));
+    for name in &names {
+        let row = table
+            .lines()
+            .find(|l| l.starts_with(&format!("| `{name}` | ")))
+            .unwrap_or_else(|| unreachable!("the table has no row for {name}: {table}"));
+        let trigger = row.split(" | ").nth(1).unwrap_or_default();
+        assert!(trigger.len() > 20, "{name} has no trigger: {row}");
+        let first = raw(&format!("skills/teamwire/{name}"));
+        assert!(
+            first.lines().any(|l| l.starts_with("Read this file when")),
+            "{name} does not say when to read it"
+        );
+    }
+}
+
+/// Every pointer of the form `"Heading" in \`file.md\``, in the lead skill,
+/// its files, the pi part and the AFK skill, names a heading that exists in
+/// that file.
+#[test]
+fn every_section_pointer_names_a_heading_that_exists() {
+    let mut places: Vec<(String, String)> = vec![
+        ("SKILL.md".to_owned(), raw("skills/teamwire/SKILL.md")),
+        ("pi-lead.md".to_owned(), raw("skills/pi-lead.md")),
+        ("afk".to_owned(), raw("skills/afk/SKILL.md")),
+    ];
+    for name in resource_files() {
+        let text = raw(&format!("skills/teamwire/{name}"));
+        places.push((name, text));
+    }
+    let headings = |file: &str| -> Vec<String> {
+        raw(&format!("skills/teamwire/{file}"))
+            .lines()
+            .filter(|l| l.starts_with('#'))
+            .map(|l| l.trim_start_matches('#').trim().to_owned())
+            .collect()
+    };
+    let mut seen = 0;
+    for (place, text) in &places {
+        let flat = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        for (i, _) in flat.match_indices("\" in ") {
+            let before = &flat[..i];
+            let Some(open) = before.rfind('"') else {
+                continue;
+            };
+            let title = &before[open + 1..];
+            let rest = &flat[i + "\" in ".len()..];
+            let rest = rest.strip_prefix("the teamwire skill's ").unwrap_or(rest);
+            let Some(file) = rest
+                .strip_prefix('`')
+                .and_then(|r| r.split_once('`'))
+                .map(|(f, _)| f)
+            else {
+                continue;
+            };
+            if !file.ends_with(".md") || title.is_empty() || title.len() > 80 {
+                continue;
+            }
+            let file = file.rsplit('/').next().unwrap_or(file);
+            assert!(
+                headings(file).iter().any(|h| h == title),
+                "{place} points at \"{title}\" in {file}, which has no such heading"
+            );
+            seen += 1;
+        }
+    }
+    assert!(seen >= 10, "only {seen} pointers were checked");
+}
+
+/// The main skill and the pi part stay within 6,000 words, so a route that
+/// needs no extra file loads no more than that.
+#[test]
+fn the_main_skill_and_the_pi_part_stay_within_six_thousand_words() {
+    let words = raw("skills/teamwire/SKILL.md").split_whitespace().count()
+        + raw("skills/pi-lead.md").split_whitespace().count();
+    assert!(
+        words <= 6000,
+        "the main skill and the pi part hold {words} words"
+    );
+}
+
+/// The safeguards each lifecycle step needs sit in the main skill, which
+/// every route loads, not only in a file a route may skip.
+#[test]
+fn the_main_skill_keeps_each_lifecycle_safeguard() {
+    let skill = example("skills/teamwire/SKILL.md");
+    assert_has(
+        "the main skill",
+        &skill,
+        &[
+            "Read the folder's `.claude/` and `.mcp.json` before you launch members into it",
+            "teamwire watch <team>",
+            "`teamwire dialog answer`",
+            "Never replace or close a member whose dialog is pending",
+            "teamwire handoff <team> --role <role>",
+            "teamwire lead --handoff",
+            "Closer, always once code exists",
+            "teamwire close <team> --dry-run",
+            "Open the pull requests once the user agrees",
+            "`recovery.md`",
+            "`sets.md`",
+            "`speckit.md`",
+        ],
+    );
+}

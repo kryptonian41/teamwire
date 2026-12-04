@@ -806,6 +806,25 @@ fn a_missing_or_changed_afk_skill_fails_like_the_main_skill() {
     assert!(detail_of(&checks, "teamwire plugin").contains("run `teamwire install`"));
 }
 
+/// Each file beside the lead's skill is part of the plugin: one changed or
+/// missing fails as the skill itself does.
+#[test]
+fn a_missing_or_changed_file_beside_the_skill_fails_like_the_skill() {
+    for name in ["reference.md", "recovery.md", "sets.md", "speckit.md"] {
+        let bed = Bed::healthy();
+        let file = bed.plugin_root().join("skills/teamwire").join(name);
+        std::fs::write(&file, "changed").unwrap();
+        let checks = bed.checks();
+        assert_eq!(failing(&checks), ["teamwire plugin"], "{name} changed");
+        assert!(detail_of(&checks, "teamwire plugin").contains("another version"));
+
+        std::fs::remove_file(&file).unwrap();
+        let checks = bed.checks();
+        assert_eq!(failing(&checks), ["teamwire plugin"], "{name} missing");
+        assert!(detail_of(&checks, "teamwire plugin").contains("run `teamwire install`"));
+    }
+}
+
 #[test]
 fn a_plugin_for_another_binary_or_a_disabled_one_fails() {
     let bed = Bed::healthy();

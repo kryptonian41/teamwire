@@ -353,3 +353,52 @@ fn the_pi_skill_names_dialog_answer() {
     let skill = file(&files, "skills/teamwire/SKILL.md");
     assert!(skill.contains("teamwire dialog answer"), "{skill}");
 }
+
+/// Every file beside the shared `SKILL.md` in `examples/skills/teamwire/`
+/// reaches the pi package with its text unchanged, and a package that lacks
+/// one of them is stale.
+#[test]
+fn every_file_beside_the_skill_is_in_the_package_and_a_missing_one_is_stale() {
+    let bed = Bed::new();
+    let files = bed.pi().package_files(&want(), SHARED).unwrap();
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/skills/teamwire");
+    let mut names = Vec::new();
+    for entry in std::fs::read_dir(&dir).unwrap() {
+        let name = entry.unwrap().file_name().into_string().unwrap();
+        if !name.ends_with(".md") || name == "SKILL.md" {
+            continue;
+        }
+        let text = std::fs::read_to_string(dir.join(&name)).unwrap();
+        let path = format!("skills/teamwire/{name}");
+        let packaged = files
+            .iter()
+            .find(|(p, _)| p == Path::new(&path))
+            .map(|(_, t)| t.as_str());
+        assert_eq!(packaged, Some(text.as_str()), "{path}");
+        names.push(name);
+    }
+    assert!(names.len() >= 4, "only {names:?} beside the skill");
+
+    let pkg = package_dir(&bed.home());
+    for (path, text) in &files {
+        std::fs::create_dir_all(pkg.join(path).parent().unwrap()).unwrap();
+        std::fs::write(pkg.join(path), text).unwrap();
+    }
+    bed.packages(&[json!(pkg.display().to_string())]);
+    let status = |bed: &Bed| {
+        bed.pi()
+            .package_status(&want(), SHARED, &bed.home(), true)
+            .unwrap()
+    };
+    assert_eq!(status(&bed), LeadStatus::Current);
+    for name in &names {
+        let path = pkg.join("skills/teamwire").join(name);
+        let text = std::fs::read_to_string(&path).unwrap();
+        std::fs::remove_file(&path).unwrap();
+        assert!(
+            matches!(status(&bed), LeadStatus::Stale(_)),
+            "a package without {name} is not stale"
+        );
+        std::fs::write(&path, text).unwrap();
+    }
+}

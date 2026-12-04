@@ -367,6 +367,32 @@ mod tests {
         assert_ne!(a, b);
     }
 
+    /// Every file beside the lead's `SKILL.md` in `examples/skills/teamwire/`
+    /// reaches the plugin with its text unchanged, so a pointer in the skill
+    /// never names a file the lead cannot open.
+    #[test]
+    fn every_file_beside_the_skill_is_in_the_plugin() {
+        let files = PluginFiles::render(Path::new("/h/claude-plugin"), &want(None)).unwrap();
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/skills/teamwire");
+        let mut seen = 0;
+        for entry in std::fs::read_dir(&dir).unwrap() {
+            let name = entry.unwrap().file_name().into_string().unwrap();
+            if !name.ends_with(".md") || name == "SKILL.md" {
+                continue;
+            }
+            let text = std::fs::read_to_string(dir.join(&name)).unwrap();
+            let path = format!("teamwire/skills/teamwire/{name}");
+            let packaged = files
+                .files
+                .iter()
+                .find(|(p, _)| p == Path::new(&path))
+                .map(|(_, t)| t.as_str());
+            assert_eq!(packaged, Some(text.as_str()), "{path}");
+            seen += 1;
+        }
+        assert!(seen >= 4, "only {seen} files beside the skill");
+    }
+
     #[test]
     fn a_home_that_is_not_the_default_reaches_the_server_and_the_hook() {
         let files = PluginFiles::render(Path::new("/d"), &want(Some("/scratch tw"))).unwrap();
