@@ -2,7 +2,9 @@
 // FILE_KINDS table and a validated name, then its real path (symlinks
 // followed) must stay inside the team's or archive's own directory.
 
-import { readdir, realpath, stat } from "node:fs/promises";
+import { open, readdir, realpath, stat } from "node:fs/promises";
+import { constants } from "node:fs";
+import { FactSnapshot } from "../shared/memory.ts";
 import { join, relative, sep, isAbsolute } from "node:path";
 import {
   AFK_FILE_NAMES,
@@ -144,17 +146,58 @@ export function parseArchiveName(dir: string): { team: string; date: string; tim
   return { team: m[1]!, date: m[2]!, time: m[3] ?? "" };
 }
 
-/** The archive's directory when its name parses and it is a real directory under `archive/`. */
-export async function archiveDir(home: string, dir: string): Promise<string | null> {
+/** With exactName, return the canonical path of this named archive, never
+ * a sibling reached by an alias. The archive root itself may live elsewhere. */
+export async function archiveDir(home: string, dir: string, { exactName = false } = {}): Promise<string | null> {
   if (!parseArchiveName(dir)) return null;
   const path = join(home, "archive", dir);
   try {
     const [realBase, real] = await Promise.all([realpath(join(home, "archive")), realpath(path)]);
-    if (!inside(realBase, real) || relative(realBase, real).includes(sep)) return null;
-    return (await stat(real)).isDirectory() ? path : null;
+    const child = relative(realBase, real);
+    if (!inside(realBase, real) || child.includes(sep) || (exactName && child !== dir)) return null;
+    if (!(await stat(real)).isDirectory()) return null;
+    return exactName ? real : path;
   } catch {
     return null;
   }
+}
+
+/** Only an absent facts.json is unavailable. Neither a bad file nor a sibling
+ * archive under the same team name is evidence of an empty snapshot. */
+export async function readArchiveMemory(home: string, dir: string): Promise<{ ok: true; snapshot: FactSnapshot | null } | { ok: false; problem: Problem }> {
+  const archive = await archiveDir(home, dir, { exactName: true });
+  if (!archive) return notFound(`no archive named ${dir}`);
+  const unsafe = { ok: false, problem: { code: "forbidden", detail: "facts.json must be a regular unlinked file in this archive" } } as const;
+  const tooLarge = { ok: false, problem: { code: "too_large", detail: `facts.json exceeds the ${MAX_FILE_BYTES} byte snapshot limit` } } as const;
+  let file;
+  try {
+    file = await open(join(archive, "facts.json"), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return { ok: true, snapshot: null };
+    return unsafe;
+  }
+  try {
+    const info = await file.stat();
+    if (!info.isFile() || info.nlink !== 1) return unsafe;
+    if (info.size > MAX_FILE_BYTES) return tooLarge;
+    // Include a sentinel byte: a file that grows after stat cannot yield a
+    // truncated but valid JSON prefix. Read and stat the same descriptor.
+    const buf = Buffer.alloc(info.size + 1);
+    let n = 0;
+    while (n < buf.length) {
+      const { bytesRead } = await file.read(buf, n, buf.length - n);
+      if (!bytesRead) break;
+      n += bytesRead;
+    }
+    if (n !== info.size) return { ok: false, problem: { code: "shape_changed", detail: "facts.json changed during read" } };
+    const parsed = FactSnapshot.safeParse(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(buf.subarray(0, n))));
+    if (parsed.success) return { ok: true, snapshot: parsed.data };
+  } catch {
+    // JSON parser errors can quote file contents; report the file, never its bytes.
+  } finally {
+    await file.close();
+  }
+  return { ok: false, problem: { code: "shape_changed", detail: "Cannot read facts.json as a complete fact snapshot" } };
 }
 
 /** Archives, newest first by the date and time in the directory name. */

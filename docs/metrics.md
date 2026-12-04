@@ -185,8 +185,10 @@ wave-1 contract:
 `$TEAMWIRE_HOME/teams/` and every whole archive under
 `$TEAMWIRE_HOME/archive/`. A team seen live and archived counts once, as in
 the metrics. `teamwire models --for <class>` shows the report beside the
-public evidence in `examples/models/evidence.json`, and never blends the two
-into one score.
+public evidence, and never blends the two into one score. The evidence is the
+user's copy at `$TEAMWIRE_HOME/evidence/evidence.json` when it exists, else
+the copy of `examples/models/evidence.json` compiled into the binary
+(ADR 0067).
 
 The report has one row per group of members that share a harness, a model,
 an effort, a task class and a kind. A member that never reached

@@ -1,4 +1,4 @@
-//! `teamwire preset`: the six team shapes and the five steps added to a team.
+//! `teamwire preset`: the seven team shapes and the five steps added to a team.
 //!
 //! The presets are the files of `examples/presets/`, compiled into the binary
 //! so the command works wherever it is installed. Each file is a team spec
@@ -17,7 +17,7 @@ use crate::{Global, PresetArgs, USAGE};
 /// come first. The `plan-review` and `plan-review-set` steps go before the
 /// implementers, the `review-set` step after the last implementer it reads,
 /// and the `integrator` and `closer` steps after the last wave.
-const PRESETS: [(&str, &str); 11] = [
+const PRESETS: [(&str, &str); 12] = [
     (
         "survey",
         include_str!("../../../../examples/presets/survey.json"),
@@ -41,6 +41,10 @@ const PRESETS: [(&str, &str); 11] = [
     (
         "speckit",
         include_str!("../../../../examples/presets/speckit.json"),
+    ),
+    (
+        "evidence-refresh",
+        include_str!("../../../../examples/presets/evidence-refresh.json"),
     ),
     (
         "plan-review",
@@ -110,7 +114,7 @@ fn key_rank(key: &str) -> (usize, &str) {
 }
 
 /// `value` as indented JSON with keys in `KEY_ORDER`.
-fn pretty(value: &Value, depth: usize) -> String {
+pub(crate) fn pretty(value: &Value, depth: usize) -> String {
     let pad = "  ".repeat(depth + 1);
     let close = "  ".repeat(depth);
     match value {

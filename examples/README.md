@@ -8,7 +8,7 @@ and its MCP entry in `~/.claude.json`.
 
 | Path | What it is | Where it goes |
 | --- | --- | --- |
-| `presets/*.json` | The six team shapes and the five steps added to a team (`plan-review` or `plan-review-set` first, `review-set` after the last implementer it reads, then `integrator` and `closer` after the last wave). `teamwire preset` prints them. | Copy one, fill in the `CHANGEME` and `/abs/path` values, leave out each member that has a `_launch` or `_launch_after` note and add it later with `--add`, then `teamwire launch --spec FILE`. |
+| `presets/*.json` | The seven team shapes and the five steps added to a team (`plan-review` or `plan-review-set` first, `review-set` after the last implementer it reads, then `integrator` and `closer` after the last wave). `teamwire preset` prints them. | Copy one, fill in the `CHANGEME` and `/abs/path` values, leave out each member that has a `_launch` or `_launch_after` note and add it later with `--add`, then `teamwire launch --spec FILE`. |
 | `skills/teamwire/SKILL.md` | The lead's procedures, written for `teamwire` commands and MCP tools. | Run `teamwire install`. It puts the skill, compiled into the binary from this file, into the teamwire plugin under `$TEAMWIRE_HOME/claude-plugin/`. Claude Code names it `teamwire:teamwire`. |
 | `skills/teamwire/reference.md` | The lead's lookup tables: watch lines, flags, refusals, spec fields, close steps, the fact sheet. `SKILL.md` names the section to read at each trigger. | `teamwire install` puts it beside `SKILL.md`, in the Claude Code plugin and in the pi package. |
 | `skills/teamwire/recovery.md` | A member in trouble or at a permission dialog, member and lead handoffs, and reopen. | The same as `reference.md`. |

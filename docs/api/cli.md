@@ -1269,7 +1269,7 @@ line into the session, as `teamwire_watch` does. The package refuses
 
 ### `teamwire preset [NAME]`
 
-Without a name, lists the six team shapes and the five steps added to a
+Without a name, lists the seven team shapes and the five steps added to a
 team. The `plan-review` and `plan-review-set` steps go before the
 implementers. The `review-set` step goes after the last implementer it
 reads, and the `integrator` and `closer` steps go after the last wave. With a name, prints
@@ -1416,8 +1416,16 @@ the environment, else from `config.toml` in the state directory that
 `--for CLASS` adds two sections for one task class, and never blends them
 into one score or names one best model:
 
-- **Public evidence** from `examples/models/evidence.json`, compiled into
-  the binary. The section starts with the file's `as_of` date. The entries
+- **Public evidence** from the user's copy at
+  `$TEAMWIRE_HOME/evidence/evidence.json` when that file exists, else from
+  `examples/models/evidence.json` as compiled into the binary (ADR 0067). The
+  section's first line names the copy and its `as_of` date:
+  `Public evidence for <class>: your copy at <path>, as of <date>.` or
+  `Public evidence for <class>: built in, as of <date>.` A user copy that
+  does not parse or breaks a rule of `check_evidence` stops the command with
+  exit 1, naming the file, the number of problems and the first five. It
+  never falls back to the compiled-in copy. Without `--for` the evidence is
+  not read. The entries
   of the class come in two halves: the models this harness reaches, then the
   ones it does not. Each half is grouped by source, in rank order, and each
   entry shows its model, effort, kind, claim, source date and URL. A
@@ -1443,9 +1451,159 @@ An unknown class is a usage error, exit 3, and the message lists the seven
 classes. `--json` prints one object with `harness` and `catalog` (the
 `ModelCatalog`). Each object in `catalog.models` also holds `family`, the
 same string as the text's family column. With `--for` it also holds `task_class`, `evidence`
-(`as_of`, `reachable` entries with their `spec_values`, `unreachable`
-entries) and `outcomes` (`teams`, `rows` with a `small_sample` flag each,
+(`source`, `user` or `builtin`; `path`, the user's file or null; `as_of`,
+`reachable` entries with their `spec_values`, `unreachable` entries) and `outcomes` (`teams`, `rows` with a `small_sample` flag each,
 `unclassified` with `rows` and `members`, and `errors`).
+
+### `teamwire evidence check [FILE]`
+
+Checks FILE, or without it the copy `models --for` reads, against the rules
+of `check_evidence` (`docs/api/core.md` section 6d). Reads only. A clean
+file prints `<name>: as_of <date>, <n> entries, no problems` and exits 0.
+A file with problems prints `<name>: <n> problems`, then every problem on
+its own line, and exits 1. A file that cannot be read or does not parse as
+evidence exits 1 with the reason. `<name>` is FILE, `your copy at <path>`
+or `built in`.
+
+### `teamwire evidence status`
+
+Prints the evidence in use, one fact per line, and reads only (ADR 0067):
+
+```
+evidence: your copy at /Users/u/.teamwire/evidence/evidence.json
+as_of 2026-12-03, 1023 entries
+file modified 2026-12-04 00:12Z
+git repository: yes, last commit 2026-12-04 00:12Z, uncommitted changes: none
+upstream: https://raw.githubusercontent.com/kryptonian41/teamwire/main/examples/models/evidence.json
+```
+
+With no user copy the first line is `evidence: built in; you have no copy at
+<path>` and the file line says the copy is compiled in. The folder counts as
+a git repository only when it is the top of its own repository (`git
+rev-parse --show-toplevel`), so a `$TEAMWIRE_HOME` inside another repository
+does not make it one. Times are UTC. The upstream URL is
+`TEAMWIRE_EVIDENCE_URL` from the environment, else the same key in
+`$TEAMWIRE_HOME/config.toml`, else teamwire's file on GitHub. A user copy
+that is broken adds its problems after the other lines and exits 1.
+
+### `teamwire evidence pull [--replace] [--dry-run] [--git yes|no]`
+
+Fetches the evidence at the upstream URL (as `status` names it) through
+`Platform::fetch`, which takes `https://` and `file://` URLs, with a 30 s
+timeout and a 20 MB limit. A failed fetch, and an upstream copy that breaks
+a rule, exit 1 naming the URL and the reason, and nothing is written. `pull`
+never writes the compiled-in copy.
+
+- **No user copy:** makes `$TEAMWIRE_HOME/evidence/` with the upstream
+  `evidence.json`, `notes/.gitkeep`, `AGENTS.md` (the evidence rules for an
+  agent that edits the folder), `CLAUDE.md` (`@AGENTS.md`), and in a git
+  folder `.gitignore` (`.worktrees/`), `git init` and a first commit. With a
+  terminal it asks `Keep your evidence folder as a git repository? [Y/n]`;
+  without one `--git` decides, and its default is yes. The folder is made
+  whole or not at all: when `git init` or the first commit fails, the
+  command removes what it made, prints the git error and exits 1, so a
+  rerun starts clean. In a folder that was already there it removes only
+  the pieces it added.
+- **A user copy exists:** prints both copies and which is newer:
+
+  ```
+  your evidence:                 as_of 2026-12-03, 1023 entries, file modified 2026-12-04 00:12Z, last commit 2026-12-04 00:12Z
+  teamwire evidence (upstream):  as_of 2026-11-30,  439 entries
+    https://raw.githubusercontent.com/kryptonian41/teamwire/main/examples/models/evidence.json
+  yours is newer by 3 days.
+  ```
+
+  The `last commit` part appears only in a git folder; a tie reads `both are
+  as of <date>.` With a terminal it asks `Replace yours with teamwire's?
+  [y/N]`, and only `y` or `yes` replaces. Without a terminal it replaces
+  nothing, prints `no terminal to ask, so nothing was replaced; run teamwire
+  evidence pull --replace to replace it`, and exits 0. `--replace` replaces
+  without asking. A copy byte for byte equal to upstream's needs nothing.
+- **Every replace** first zips the whole folder, `.git` included, with the
+  system `zip` through `Platform::run`, to
+  `$TEAMWIRE_HOME/evidence-backups/evidence-<YYYYMMDDTHHMMSSZ>.zip` (UTC, from
+  the clock), and prints `backup: <path>`. If `zip` is missing or fails, the
+  replace is refused with exit 1 and nothing changes. Then it writes
+  `evidence.json` and, in a git folder, commits that file alone with the
+  message `evidence: pull upstream as of <as_of>`. Anything else the user
+  staged stays out of the commit.
+- `--dry-run` fetches and prints the comparison, then writes nothing.
+- A symlink at `evidence.json`, or at the folder, counts as the user's copy
+  even when its target is missing, such as a link to a drive that is not
+  mounted. Such a copy cannot be read, so `check`, `status`, `models --for`
+  and `pull` exit 1 naming the path. `pull` never replaces it.
+
+The replace step that install and `apply` share reads every note to be
+copied before it writes anything. A note that cannot be read stops it, with
+nothing written and the backup kept. A symlink among the notes, at any
+depth, is never followed: the step prints `skipped symlink notes/<path>`
+and copies nothing for it.
+
+### `teamwire evidence refresh [--team NAME] [--out DIR] [--force]`
+
+Writes a team that refreshes the user's copy, and launches nothing
+(ADR 0068). The team is named NAME, by default `evref<MMDD>` from today's
+UTC date. DIR is by default `$TEAMWIRE_HOME/evidence-work/<team>/plan/`. It
+gets four specs, one per wave, and six briefs, each `<role>.md`:
+
+| File | Members |
+| --- | --- |
+| `wave1.json` | `srcboards`, `srcmodels`, `srcthin`: investigators in panes, `read_only_survey` |
+| `wave2.json` | `evdata`: the implementer, in a worktree, `contained_feature`, check `teamwire evidence check evidence.json`, owns `evidence.json` and `notes/` |
+| `wave3.json` | `evrev`: the reviewer, `judgement` |
+| `wave4.json` | `closer`, `judgement`; local gate `teamwire evidence check evidence.json`, none left to CI, no fix revert |
+
+Every `model` and `effort` is `CHANGEME`, and the team `setup` is the
+presets' failing placeholder, so a launch stops until the lead fills them.
+Each member's `task_file` is its brief in DIR. The briefs hold today's date,
+the copy's `as_of` and entry count, the ten sources read longest ago (each
+source's newest `published`, oldest first), the entries per class, and the
+paths of the copy, its notes and the team's reports. They name `AGENTS.md`
+in the evidence folder for the rules, never a file of teamwire's repository.
+
+In a folder that is the top of its own git repository, the team works there:
+the investigators' `cwd` and the implementer's `repo` are the folder, and
+`base` is its current branch (`git symbolic-ref --short HEAD`). A missing
+`.worktrees/` line is added to its `.gitignore` and committed. In a folder
+without git, `refresh` copies the folder (without `.git` and `.worktrees`)
+to `$TEAMWIRE_HOME/evidence-work/<team>/repo/`, runs `git init` there, adds
+`.worktrees/` to its `.gitignore`, commits the copy, and points the specs
+there. It prints the files, the order of the waves, `teamwire launch
+--dry-run --spec <DIR>/wave1.json`, the branch to merge after the closer,
+and for a folder without git `teamwire evidence apply --from <repo>`.
+
+Refuses with exit 1 when the user has no copy, and when DIR already holds a
+`wave1.json`, unless `--force`. It also refuses when an earlier refresh of
+the same team left `$TEAMWIRE_HOME/evidence-work/<team>/`, plan or work
+repository, and names the path: pick another `--team` name or remove the
+folder. The message says what the work repository holds: nothing, a
+folder that is not a git repository (a copy that stopped part way), a git
+repository with no commit, or only its seed commit. `--force` writes the
+plan again, and then removes such a work repository and copies the user's
+folder into a new one. A work repository with any commit after the seed,
+on any branch (`git rev-list --all --count` above 1), is never copied
+over, even with `--force`; the message gives the number of those commits
+and says to run `teamwire evidence apply --from <repo>` first. A work
+repository counts as a git repository only when it holds its own `.git`.
+When the copy into a new work repository fails, `refresh` removes the
+folder it made, `evidence-work/<team>/` or its `repo/`, and says so, so a
+rerun starts clean. A NAME that is not a team name is a usage error,
+exit 3.
+
+### `teamwire evidence apply --from DIR [--replace] [--dry-run]`
+
+Brings a refreshed copy back into the user's folder (ADR 0068). It checks
+`DIR/evidence.json` with the rules of `check_evidence` and refuses with
+exit 1, writing nothing, when it breaks one. It refuses too when the user
+has no copy. Then it prints the comparison `evidence pull` prints, with the
+label `refreshed copy at <DIR>`. With a terminal it asks `Replace yours with
+the refreshed copy? [y/N]`; without one it replaces nothing and names
+`teamwire evidence apply --from <DIR> --replace`. `--replace` replaces
+without asking. A replace zips the folder first, as `pull` does, then writes
+`evidence.json`, copies each new or changed file of `DIR/notes/` into the
+user's `notes/` (deleting nothing), and in a git folder commits both with
+`evidence: apply the refresh as of <as_of>`. `--dry-run` prints the
+comparison and writes nothing. A copy equal to the user's needs nothing.
 
 ## Member commands
 
@@ -1723,8 +1881,8 @@ and still exits 0.
 
 | Command | Does |
 | --- | --- |
-| `teamwire doctor [--base REF]` | Read-only checks: `quick_check` on each team database, schema versions (a team at an older schema passes, with a note that the next write migrates it), free disk (a failure below 200 MB, the same floor as launch), network filesystem, stale close locks (a lock is stale when its pid is gone or now belongs to a process that started at another time) and watch leases (stale when the pid is gone, or alive with a heartbeat over 600 s old), herdr's session hook present, `.worktrees/` ignored in the current repo, harness and host binaries on `PATH`, `claude --version` and `claude --help` (a warning when the help lacks any of `--session-id`, `--resume`, `--permission-mode`, `--append-system-prompt-file`, `--settings`, `--mcp-config`, `--model`, `--effort`), the host's version (`herdr --version` or `tmux -V`; a probe that fails or takes over 5 s is a warning), a warning naming, never showing, any of `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, `CLAUDE_CODE_USE_BEDROCK` or `CLAUDE_CODE_USE_VERTEX` that is set (each overrides the stored login for every member), a warning per open team with a member that another teamwire build started, a `facts store` line for `$TEAMWIRE_HOME/facts/facts.db` (`ok, schema version <n>`, `ok (not created yet)` when the file is missing, or a failure when `quick_check` finds a problem, the file cannot be opened, or its version is newer than this binary), a per-team check `team <team> counters` that fails when a message counter is below the largest id in use or its counter row is missing (`counter <name> is missing but <n> is in use`), and prints the SQL statement that repairs it (doctor never runs the repair), the teamwire plugin installed at user scope, enabled, and with the files Claude Code loads matching this binary (not compared when this binary is a build under `target/`), a failure for a leftover ADR 0012 skill or MCP entry (`old lead setup`), and a warning for a local- or project-scope `teamwire` entry in the current directory, which Claude Code starts as a second server beside the plugin's. A plugin whose files match what this binary renders for the home it was installed for, but whose home differs from this run's, is a warning and gives no `teamwire install` advice: `warn teamwire plugin: installed for state directory <A>; this run uses <B>` (`<A>` reads `~/.teamwire (the default)` for a plugin installed for the default directory). Any other difference stays a failure. Doctor also prints a host line, for herdr and tmux, with the reason for the pick: `ok   host: herdr (HERDR_ENV is 1)`, `host: tmux (TMUX is set)`, `host: tmux (both HERDR_ENV and TMUX are set; the nearest parent is tmux)` or `host: herdr (both HERDR_ENV and TMUX are set; no parent is tmux or herdr, so herdr first)`. With no host the old line stays. Exit 0 when all pass, 2 otherwise. When `pi` is on PATH, doctor also lists a `pi on PATH` line with its version, and checks the pi lead package (`pi lead package`): not listed in pi's `settings.json` is ok and names `teamwire install --harness pi`, files at `$TEAMWIRE_HOME/pi-package/` that are not this binary's (not compared for a build under `target/`) are a warning. `--base REF` (default `HEAD`) names the commit members start from; it changes only the spec-kit lines. Inside a git repository (the nearest folder at or above the current one that holds `.git`) whose root holds `.specify/` on disk, or whose `--base` commit holds it, doctor also prints nine spec-kit lines after `.worktrees ignored`. Each is `ok` or a warning, never a failure. Each names the ref and its short commit id as `in <ref> (<sha7>)`, and each warning names the file and one action, ending `then commit on <ref>` where a commit is needed. A worktree is cut from a commit, so the lines read files from that commit (`git rev-parse`, `git ls-tree`, `git show`), never from git's index or the disk, except where a line below says so. The lines: `spec-kit version` (the `version` in the committed `.specify/integration.json`; ok on the 1.3 line, naming the tested release 1.3.3.dev0, spec-kit commit c438494; a warning outside it, with the action to run `specify integration upgrade <key>` with spec-kit 1.3 installed), `spec-kit committed` (compares the disk with the commit, by design: each file of `.specify/` and each `speckit-` entry of `.claude/skills/` and `.pi/prompts/` that is on disk but not in the commit, named as changed, new, untracked, or git-ignored with the rule and its file; the feature pointer and what spec-kit's own `.specify/.gitignore` ignores are left out; the action removes each ignore rule and names the exact `git add`, with the edited ignore file; when `<ref>` is not the checked-out branch, it ends `run git switch <ref> and commit there, or commit here and merge this branch into <ref>`), `spec-kit constitution` (the committed constitution holds no template placeholder such as `[PROJECT_NAME]`; the line says when the copy on disk differs), `spec-kit integrations` (lists the committed `integration.json`'s `installed_integrations` and its older `default_integration` and `integration` keys, and warns for each one whose command folder has no `speckit-` entry in the commit: `claude` `.claude/skills/speckit-*`, `pi` `.pi/prompts/speckit.*.md`; a folder on disk but not committed points at `spec-kit committed`; a broken file gets `delete it, run specify integration install <key> for each integration members use`), `spec-kit git extension` (a warning when the committed `.specify/extensions.yml` lists `git` under `installed:`, as an id or a mapping with an `id`, in any YAML form `PyYAML` reads that doctor's reader knows; action `specify extension remove git`), `spec-kit hooks` (a warning for each hook in the committed `extensions.yml` with `optional: false`, not `enabled: false` and no `condition`, of an extension other than `git`, since every spec-kit command file says the agent MUST run it; it names the extension, command and event, and the action is to read what it runs, then `specify extension remove <id>` or set `optional: true`), `spec-kit events` (a warning only for hooks spec-kit really wrote in the commit: a `.claude/settings.json` hook tagged `"__speckit_event__": true`, `.specify/events.py`; a manifest that declares `events:` while spec-kit wrote no hook is ok, with a note; the action names `specify extension remove <id>`, `specify extension disable <id>` or `specify integration upgrade <key> --force --integration-options="--events false"`), `spec-kit feature pointer` (asks `git check-ignore --no-index` on the working tree whether `.specify/feature.json` is ignored; a pointer tracked in the commit gets `git rm --cached .specify/feature.json`) and `spec-kit workflows` (always ok; lists the workflow ids in the committed `.specify/workflows/workflow-registry.json` and says teamwire starts none of them). A `--base` that git cannot resolve, or a git that refuses the repository, gives one `spec-kit base` warning that quotes git's first stderr line, and no other spec-kit line. Any other git error is quoted as git said it; "not in" the commit is said only when `ls-tree` does not list the path. An `extensions.yml` the reader cannot read (an anchor, a tag, an unclosed list) is a warning that says to check the file by hand, never ok. No spec-kit line is a `FAIL`, so none of them refuses `teamwire afk start`, which runs these checks with `HEAD`. AFK with spec-kit runs only from a `spec.md`, `plan.md` and `tasks.md` the user already reviewed. Doctor reads these files and asks git; it never runs `specify`. Outside such a repository it prints none of these lines. |
-| `teamwire install [--dry-run] [--force] [--harness ID[,ID]]` | Installs the teamwire plugin `teamwire@teamwire` (ADR 0018): writes a local marketplace to `$TEAMWIRE_HOME/claude-plugin/` holding the skills (`skills/teamwire/SKILL.md` with the four files beside it, `reference.md`, `recovery.md`, `sets.md` and `speckit.md`, and `skills/afk/SKILL.md`, which Claude Code lists as `/teamwire:afk`), the lead's MCP server `<this binary> [--home DIR] mcp --lead` the lead's Stop hook `<this binary> [--home DIR] hook claude-lead-stop`, and the lead's tool hook `<this binary> [--home DIR] hook lead-tool --harness claude-code` on `PostToolUse` for every tool call (ADR 0035, ADR 0043), then registers it at user scope through `claude plugin marketplace add|update` and `claude plugin install|update|enable`. The plugin's version is a hash of its files, every skill file included, so a new binary or skill is a new version. Then removes an ADR 0012 setup: the stamped skill under `<claude dir>/skills/teamwire/` and the user MCP entry `teamwire` (through `claude mcp remove`). Skips what is already current. Refuses, before any change, a skill edited by hand, an MCP entry named `teamwire` that is not the lead's server, a marketplace named `teamwire` from another source, a binary inside a `target/` directory, and a `claude` whose `plugin` command does not run; `--force` passes the first four. A foreign MCP entry is described with secret flag values (`--token X`, `--token=X`) hidden and URLs printed without user info or query. Exit 0 when done or when nothing needed a change, 1 when refused or when a change failed before anything was changed, 2 when a change failed after another was made (the message lists what was done; run it again). `--harness` names the harnesses to install for (`claude-code`, `pi`). A name that is not on PATH is refused with exit 1, and an unknown name is a usage error, exit 3. Without it, a terminal gets a numbered selector of the harnesses found on PATH, all selected by default, and a script without a terminal gets `claude-code`. For pi, install writes the lead package to `$TEAMWIRE_HOME/pi-package/` (the lead extension, which registers `mcp --lead`, runs `hook lead-stop --harness pi`, `hook lead-tool --harness pi` and the `teamwire_watch` tool; the skill with its pi part; the four files beside it, `reference.md`, `recovery.md`, `sets.md` and `speckit.md`) and lists it with `pi install <dir>`, run with `PI_OFFLINE=1`, only when pi's `settings.json` does not list it yet (ADR 0030). pi loads the folder in place, so changed files need no second `pi install`; install prints that open pi sessions see the change after a restart. |
+| `teamwire doctor [--base REF]` | Read-only checks: `quick_check` on each team database, schema versions (a team at an older schema passes, with a note that the next write migrates it), free disk (a failure below 200 MB, the same floor as launch), network filesystem, stale close locks (a lock is stale when its pid is gone or now belongs to a process that started at another time) and watch leases (stale when the pid is gone, or alive with a heartbeat over 600 s old), herdr's session hook present, `.worktrees/` ignored in the current repo, harness and host binaries on `PATH`, `claude --version` and `claude --help` (a warning when the help lacks any of `--session-id`, `--resume`, `--permission-mode`, `--append-system-prompt-file`, `--settings`, `--mcp-config`, `--model`, `--effort`), the host's version (`herdr --version` or `tmux -V`; a probe that fails or takes over 5 s is a warning), a warning naming, never showing, any of `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, `CLAUDE_CODE_USE_BEDROCK` or `CLAUDE_CODE_USE_VERTEX` that is set (each overrides the stored login for every member), a warning per open team with a member that another teamwire build started, a `facts store` line for `$TEAMWIRE_HOME/facts/facts.db` (`ok, schema version <n>`, `ok (not created yet)` when the file is missing, or a failure when `quick_check` finds a problem, the file cannot be opened, or its version is newer than this binary), a per-team check `team <team> counters` that fails when a message counter is below the largest id in use or its counter row is missing (`counter <name> is missing but <n> is in use`), and prints the SQL statement that repairs it (doctor never runs the repair), the teamwire plugin installed at user scope, enabled, and with the files Claude Code loads matching this binary (not compared when this binary is a build under `target/`), a failure for a leftover ADR 0012 skill or MCP entry (`old lead setup`), and a warning for a local- or project-scope `teamwire` entry in the current directory, which Claude Code starts as a second server beside the plugin's. A plugin whose files match what this binary renders for the home it was installed for, but whose home differs from this run's, is a warning and gives no `teamwire install` advice: `warn teamwire plugin: installed for state directory <A>; this run uses <B>` (`<A>` reads `~/.teamwire (the default)` for a plugin installed for the default directory). Any other difference stays a failure. Doctor also prints a host line, for herdr and tmux, with the reason for the pick: `ok   host: herdr (HERDR_ENV is 1)`, `host: tmux (TMUX is set)`, `host: tmux (both HERDR_ENV and TMUX are set; the nearest parent is tmux)` or `host: herdr (both HERDR_ENV and TMUX are set; no parent is tmux or herdr, so herdr first)`. With no host the old line stays. Exit 0 when all pass, 2 otherwise. When `pi` is on PATH, doctor also lists a `pi on PATH` line with its version, and checks the pi lead package (`pi lead package`): not listed in pi's `settings.json` is ok and names `teamwire install --harness pi`, files at `$TEAMWIRE_HOME/pi-package/` that are not this binary's (not compared for a build under `target/`) are a warning. `--base REF` (default `HEAD`) names the commit members start from; it changes only the spec-kit lines. Inside a git repository (the nearest folder at or above the current one that holds `.git`) whose root holds `.specify/` on disk, or whose `--base` commit holds it, doctor also prints nine spec-kit lines after `.worktrees ignored`. Each is `ok` or a warning, never a failure. Each names the ref and its short commit id as `in <ref> (<sha7>)`, and each warning names the file and one action, ending `then commit on <ref>` where a commit is needed. A worktree is cut from a commit, so the lines read files from that commit (`git rev-parse`, `git ls-tree`, `git show`), never from git's index or the disk, except where a line below says so. The lines: `spec-kit version` (the `version` in the committed `.specify/integration.json`; ok on the 1.3 line, naming the tested release 1.3.3.dev0, spec-kit commit c438494; a warning outside it, with the action to run `specify integration upgrade <key>` with spec-kit 1.3 installed), `spec-kit committed` (compares the disk with the commit, by design: each file of `.specify/` and each `speckit-` entry of `.claude/skills/` and `.pi/prompts/` that is on disk but not in the commit, named as changed, new, untracked, or git-ignored with the rule and its file; the feature pointer and what spec-kit's own `.specify/.gitignore` ignores are left out; the action removes each ignore rule and names the exact `git add`, with the edited ignore file; when `<ref>` is not the checked-out branch, it ends `run git switch <ref> and commit there, or commit here and merge this branch into <ref>`), `spec-kit constitution` (the committed constitution holds no template placeholder such as `[PROJECT_NAME]`; the line says when the copy on disk differs), `spec-kit integrations` (lists the committed `integration.json`'s `installed_integrations` and its older `default_integration` and `integration` keys, and warns for each one whose command folder has no `speckit-` entry in the commit: `claude` `.claude/skills/speckit-*`, `pi` `.pi/prompts/speckit.*.md`; a folder on disk but not committed points at `spec-kit committed`; a broken file gets `delete it, run specify integration install <key> for each integration members use`), `spec-kit git extension` (a warning when the committed `.specify/extensions.yml` lists `git` under `installed:`, as an id or a mapping with an `id`, in any YAML form `PyYAML` reads that doctor's reader knows; action `specify extension remove git`), `spec-kit hooks` (a warning for each hook in the committed `extensions.yml` with `optional: false`, not `enabled: false` and no `condition`, of an extension other than `git`, since every spec-kit command file says the agent MUST run it; it names the extension, command and event, and the action is to read what it runs, then `specify extension remove <id>` or set `optional: true`), `spec-kit events` (a warning only for hooks spec-kit really wrote in the commit: a `.claude/settings.json` hook tagged `"__speckit_event__": true`, `.specify/events.py`; a manifest that declares `events:` while spec-kit wrote no hook is ok, with a note; the action names `specify extension remove <id>`, `specify extension disable <id>` or `specify integration upgrade <key> --force --integration-options="--events false"`), `spec-kit feature pointer` (asks `git check-ignore --no-index` on the working tree whether `.specify/feature.json` is ignored; a pointer tracked in the commit gets `git rm --cached .specify/feature.json`) and `spec-kit workflows` (always ok; lists the workflow ids in the committed `.specify/workflows/workflow-registry.json` and says teamwire starts none of them). A `--base` that git cannot resolve, or a git that refuses the repository, gives one `spec-kit base` warning that quotes git's first stderr line, and no other spec-kit line. Any other git error is quoted as git said it; "not in" the commit is said only when `ls-tree` does not list the path. An `extensions.yml` the reader cannot read (an anchor, a tag, an unclosed list) is a warning that says to check the file by hand, never ok. No spec-kit line is a `FAIL`, so none of them refuses `teamwire afk start`, which runs these checks with `HEAD`. AFK with spec-kit runs only from a `spec.md`, `plan.md` and `tasks.md` the user already reviewed. Doctor reads these files and asks git; it never runs `specify`. Outside such a repository it prints none of these lines. Doctor also prints an `evidence` line after the spec-kit lines (ADR 0068): `ok   evidence: your copy at <path>, as of <date>, <n> entries`, or `ok   evidence: built in, as of <date> (run teamwire install or teamwire evidence pull for your own copy)`, or a warning that quotes the problems of a user copy that breaks the rules. When `$TEAMWIRE_HOME/evidence/` is the top of its own git repository and has uncommitted changes, a `warn evidence folder: <folder> has uncommitted changes; ...` line follows. Neither is ever a `FAIL`, so the evidence never refuses `teamwire afk start`. |
+| `teamwire install [--dry-run] [--force] [--harness ID[,ID]] [--evidence pull\|replace\|builtin\|builtin-replace\|skip] [--evidence-git yes\|no]` | Installs the teamwire plugin `teamwire@teamwire` (ADR 0018): writes a local marketplace to `$TEAMWIRE_HOME/claude-plugin/` holding the skills (`skills/teamwire/SKILL.md` with the four files beside it, `reference.md`, `recovery.md`, `sets.md` and `speckit.md`, and `skills/afk/SKILL.md`, which Claude Code lists as `/teamwire:afk`), the lead's MCP server `<this binary> [--home DIR] mcp --lead` the lead's Stop hook `<this binary> [--home DIR] hook claude-lead-stop`, and the lead's tool hook `<this binary> [--home DIR] hook lead-tool --harness claude-code` on `PostToolUse` for every tool call (ADR 0035, ADR 0043), then registers it at user scope through `claude plugin marketplace add|update` and `claude plugin install|update|enable`. The plugin's version is a hash of its files, every skill file included, so a new binary or skill is a new version. Then removes an ADR 0012 setup: the stamped skill under `<claude dir>/skills/teamwire/` and the user MCP entry `teamwire` (through `claude mcp remove`). Skips what is already current. Refuses, before any change, a skill edited by hand, an MCP entry named `teamwire` that is not the lead's server, a marketplace named `teamwire` from another source, a binary inside a `target/` directory, and a `claude` whose `plugin` command does not run; `--force` passes the first four. A foreign MCP entry is described with secret flag values (`--token X`, `--token=X`) hidden and URLs printed without user info or query. Exit 0 when done or when nothing needed a change, 1 when refused or when a change failed before anything was changed, 2 when a change failed after another was made (the message lists what was done; run it again). `--harness` names the harnesses to install for (`claude-code`, `pi`). A name that is not on PATH is refused with exit 1, and an unknown name is a usage error, exit 3. Without it, a terminal gets a numbered selector of the harnesses found on PATH, all selected by default, and a script without a terminal gets `claude-code`. For pi, install writes the lead package to `$TEAMWIRE_HOME/pi-package/` (the lead extension, which registers `mcp --lead`, runs `hook lead-stop --harness pi`, `hook lead-tool --harness pi` and the `teamwire_watch` tool; the skill with its pi part; the four files beside it, `reference.md`, `recovery.md`, `sets.md` and `speckit.md`) and lists it with `pi install <dir>`, run with `PI_OFFLINE=1`, only when pi's `settings.json` does not list it yet (ADR 0030). pi loads the folder in place, so changed files need no second `pi install`; install prints that open pi sessions see the change after a restart. After the lead setup, on every install, also when the setup is already current, install runs an evidence step (ADR 0067, ADR 0068). With no user copy it makes `$TEAMWIRE_HOME/evidence/` as `teamwire evidence pull` does, filled from the upstream copy, and asks `Keep your evidence folder as a git repository? [Y/n]` with a terminal; without one `--evidence-git yes\|no` decides, and its default is yes. A fetch that fails, or an upstream copy that breaks a rule, writes the compiled-in copy and prints `could not fetch <url>: <reason>; wrote the built-in evidence as of <as_of>; run teamwire evidence pull later`. When git is wanted but does not run, the step is refused and no folder is made. With a user copy it prints the comparison `evidence pull` prints, asks `Replace yours with teamwire's? [y/N]` with a terminal, and without one keeps the copy and names the command that replaces it from the same source: `teamwire install --evidence replace` after a fetch, `teamwire install --evidence builtin-replace` after the built-in comparison; a replace backs up the folder first and, in a git folder, commits `evidence: install, as of <as_of>`. A failed fetch keeps the user's copy and says so. `--evidence` picks the step: `pull` (the default) as above, `replace` fetches and replaces without asking (a failed fetch is then a failure), `builtin` uses the compiled-in copy with no fetch and the same comparison, `builtin-replace` replaces the user's copy with the compiled-in one without asking and with no fetch (with no user copy it acts as `builtin`), `skip` leaves the evidence alone and prints nothing. `--dry-run` prints the evidence plan (`would fetch ...`, `would make <folder> a git repository`) and fetches nothing. An evidence step that fails is exit 2 when the lead setup was changed before it, and exit 1 when nothing else changed. |
 | `teamwire uninstall [--dry-run] [--force]` | Runs `claude plugin uninstall` and `claude plugin marketplace remove`, deletes `$TEAMWIRE_HOME/claude-plugin/` (the whole plugin directory, every skill file), and removes an ADR 0012 skill and MCP entry with the same refusals as `install`; `--force` removes an edited skill, a foreign entry, or a marketplace named `teamwire` from another source anyway. A binary under `target/` may uninstall. Exit codes as for `install`. `claude plugin uninstall` leaves the plugin's cache folder on disk, which is Claude Code's behaviour: Claude Code keeps it at `<claude dir>/plugins/cache/teamwire/teamwire/<version>/`, one folder per installed version. `uninstall` does not delete it. When `pi` is on PATH, it also runs `pi remove <dir>` for a listed lead package and deletes `$TEAMWIRE_HOME/pi-package/`. |
 | `teamwire export <team> [--out FILE]` | Every record as JSON lines with CloudEvents-style names (STO-14). A member record carries `quiet`, whether the member is quiet in effect, and `set`, its set label or `null`. From a member session the lead's session id is left out: `team.lead_session` and the `old_session` and `new_session` of every `team.lead_adopted` event are null. |
 | `teamwire metrics [<team>] [--since DURATION] [--json]` | Local metrics from the event rows (`docs/metrics.md`). With a team name, a team that is closed is read from its newest archive under `$TEAMWIRE_HOME/archive/`; a team never seen is refused. `teamwire.member.tokens` lines cover Claude Code and pi members alike; what each harness reports is in `docs/metrics.md`. A `teamwire.member.cost` line gives the dollars a member's harness recorded, per model, to exactly 4 decimal places, such as `teamwire.member.cost{team=alpha,role=readb,kind=reviewer,model=openai/gpt-6.2-astra,effort=high,task_class=judgement} 1.5878 usd`. Only pi records money: a Claude Code member, and a model whose total is 0, gets no such line, and a missing line means "not recorded". When the named team's store cannot be read (for example a schema newer than this binary), it prints the error and exits 6; without a team, an unreadable team is a warning and the exit stays 0. |

@@ -531,3 +531,33 @@ th.num, td.num { text-align: right; white-space: nowrap; font-variant-numeric: t
 /* The drawer is a flex column. A box with overflow (a table's scroll box) would
    otherwise shrink to no height once the content is taller than the screen. */
 .drawer > * { flex-shrink: 0; }
+
+.memory { overflow-wrap: anywhere; }
+.memory-filters { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--s3); align-items: end; }
+.memory-filters label { display: grid; gap: var(--s1); font-weight: 500; font-size: var(--t-small); }
+.memory-wide { grid-column: span 3; }
+.memory-filters input, .memory-filters select {
+  min-width: 0; width: 100%; padding: var(--s2); font: inherit; font-size: var(--t-body); color: var(--ink);
+  border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface);
+}
+.memory-context { display: flex; flex-wrap: wrap; gap: var(--s3); align-items: center; justify-content: space-between; margin: var(--s4) 0; }
+.memory-context code { overflow-wrap: anywhere; }
+.memory-entries { list-style: none; padding: 0; display: grid; gap: var(--s2); }
+.memory-entries li, .memory-record { min-width: 0; border-radius: var(--r-lg); background: var(--surface); }
+.memory-summary, .memory-record > summary { padding: var(--s3); color: var(--ink); cursor: pointer; }
+.memory-summary { display: grid; gap: var(--s2); width: 100%; border: 0; border-radius: var(--r-lg); text-align: left; background: transparent; }
+.memory-summary:hover, .memory-summary[aria-expanded="true"] { background: var(--surface-2); }
+.memory-title { font-weight: 600; }
+.memory-title code { margin-right: var(--s2); color: var(--accent); }
+.memory-detail { padding: var(--s3); }
+.memory-fields { display: grid; grid-template-columns: minmax(8em, max-content) minmax(0, 1fr); gap: var(--s1) var(--s3); margin: 0; }
+.memory-fields dt { color: var(--muted); }
+.memory-fields dd, .memory-fields ul { margin: 0; }
+.memory-fields ul { padding-left: var(--s3); }
+.memory-detail h4 { margin: var(--s2) 0; }
+.memory-revision + .memory-revision { margin-top: var(--s4); }
+@media (max-width: 720px) {
+  .memory-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s2); }
+  .memory-wide { grid-column: 1 / -1; }
+  .memory-fields { grid-template-columns: minmax(5em, 35%) minmax(0, 1fr); }
+}

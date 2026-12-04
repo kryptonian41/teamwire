@@ -66,7 +66,7 @@ teamwire/
     ├── skills/teamwire/*.md       reference, recovery, sets, speckit: the files
     │                              the skill loads on a trigger, embedded too
     ├── skills/afk/SKILL.md        the AFK skill (Claude Code leads only)
-    ├── presets/*.json             the six team shapes and five steps
+    ├── presets/*.json             the seven team shapes and five steps
     └── mcp/lead.json              the lead MCP server, which the teamwire
                                    plugin carries; never merged into a
                                    project's .mcp.json (ADR 0018)

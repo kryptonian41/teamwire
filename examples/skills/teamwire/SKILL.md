@@ -88,6 +88,7 @@ run. `teamwire preset <name>` prints a shape or step with its rules.
 | `survey` | Read-only investigation across several areas. |
 | `contract-split` | Last resort: one feature split across implementers ("Contract splits" in `reference.md`). |
 | `speckit` | A feature built with GitHub's spec-kit ("Spec-kit features" in `speckit.md`). |
+| `evidence-refresh` | The user's model evidence needs fresh numbers ("Refreshing the evidence" in `reference.md`). |
 | `plan-review`, `plan-review-set`, `review-set`, `integrator`, `closer` | Steps added to a team, at their place in "The run in order"; a set only when the user chose one. |
 
 ## Plan the work, then check the plan
@@ -180,13 +181,14 @@ investigator.
 
 | Kind | Does | May not | Set `mode` |
 | --- | --- | --- | --- |
-| `implementer` | Builds its brief, with a test that fails without each change; commits per unit; says `done` only when its checks pass. | Edit files it does not own. Reformat code outside its task. Delete, skip or loosen a test or a check configuration, unless the brief says to. Fix a failing check more than twice. Run `git stash`, `git reset --hard` or `git checkout -- .`. Run `git worktree add`, `git worktree remove`, `git worktree move` or `git worktree prune`. | `worktree` (required) |
-| `reviewer` | Reports ranked correctness, security and data-loss findings on a finished diff. A brief never offers it a worktree. It runs tests in its own clone. | Edit or commit anything. Propose fixes. Report style or naming. Run `git worktree add`, `git worktree remove`, `git worktree move` or `git worktree prune`. | `pane` |
-| `plan_reviewer` | Paraphrases each brief and reports ranked findings on the plan. | Edit or commit anything. Propose fixes. Send messages. Run `git worktree add`, `git worktree remove`, `git worktree move` or `git worktree prune`. | `pane` (launch refuses `worktree`) |
-| `reconciler` | Checks one set's findings and writes one report per owner. | Edit or commit anything. Propose fixes. Decide a judgement call. Send messages. Run `git worktree add`, `git worktree remove`, `git worktree move` or `git worktree prune`. | `pane` (launch refuses `worktree`) |
-| `investigator` | Answers a question from code, logs and data. | Edit or commit anything. Run `git worktree add`, `git worktree remove`, `git worktree move` or `git worktree prune`. | `pane` |
-| `closer` | Turns the team's claims into evidence in a clone of its own, and writes one report. | Edit source, commit, or message any member. Run `git worktree add`, `git worktree remove`, `git worktree move` or `git worktree prune`. Use your checkout or a member's worktree. | `pane` |
+| `implementer` | Builds its brief, with a test that fails without each change; commits per unit; says `done` only when its checks pass. | Edit files it does not own. Reformat code outside its task. Delete, skip or loosen a test or a check configuration, unless the brief says to. Fix a failing check more than twice. Run `git stash`, `git reset --hard` or `git checkout -- .`. | `worktree` (required) |
+| `reviewer` | Reports ranked correctness, security and data-loss findings on a finished diff. A brief never offers it a worktree. It runs tests in its own clone. | Edit or commit anything. Propose fixes. Report style or naming. | `pane` |
+| `plan_reviewer` | Paraphrases each brief and reports ranked findings on the plan. | Edit or commit anything. Propose fixes. Send messages. | `pane` (launch refuses `worktree`) |
+| `reconciler` | Checks one set's findings and writes one report per owner. | Edit or commit anything. Propose fixes. Decide a judgement call. Send messages. | `pane` (launch refuses `worktree`) |
+| `investigator` | Answers a question from code, logs and data. | Edit or commit anything. | `pane` |
+| `closer` | Turns the team's claims into evidence in a clone of its own, and writes one report. | Edit source, commit, or message any member. Use your checkout or a member's worktree. | `pane` |
 
+No member may run `git worktree add`, `remove`, `move` or `prune`.
 Reviewers, plan reviewers, reconcilers, closers and every member with `"quiet": true` send nothing,
 and only their own lead may message them. The `quiet` setting makes a member of any kind quiet,
 and launch refuses `"quiet": false` on one of them. A planner in a later planner set is an `investigator` with `"quiet": true`.
@@ -202,6 +204,10 @@ warns below the AFK skill's table.
 
 1. Run `teamwire models --harness claude-code` and `teamwire models --harness pi`
    and `teamwire models --for <class>` per class. The `family` column names each model's family.
+   `--for` reads the user's copy of the evidence, `$TEAMWIRE_HOME/evidence/evidence.json`,
+   when it exists: that copy wins over the copy built into teamwire, and one
+   that breaks a rule is an error. To check or refresh it, read
+   "Refreshing the evidence" in `reference.md`.
 2. **Pick `model` and `effort` yourself**, with a one-line reason per member.
 3. **Set the member's `harness` from the model's family.** A Claude model runs on Claude Code: `"harness": "claude-code"`.
    When Claude Code is not working, put the member on pi with the same Claude model.
