@@ -1957,9 +1957,12 @@ fn the_skill_teaches_the_lead_to_answer_a_permission_dialog() {
 
 #[test]
 fn the_skill_states_the_rules_the_audit_found_missing() {
-    // The rules now sit in the main skill and the files beside it, wrapped
-    // anew, so compare the words of every file with the words of each phrase.
+    // Each rule must sit in the file the lead reads at that step: a rule of
+    // the main flow in SKILL.md, which every route loads, and a rule of one
+    // branch in that branch's file. Words found in some other file do not
+    // count, since a route that skips that file never reads them.
     let flat = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let file = |name: &str| flat(&example(&format!("skills/teamwire/{name}")));
     let reference = example("skills/teamwire/reference.md");
     let both = flat(
         &[
@@ -1972,36 +1975,72 @@ fn the_skill_states_the_rules_the_audit_found_missing() {
         .map(|name| example(&format!("skills/teamwire/{name}")))
         .join("\n"),
     );
-    for phrase in [
-        "## The run in order",
-        "`TEAM-COMPLETE 3/3 done. If no wave is due: add the integrator when branches join, then the closer (teamwire preset closer).`",
-        "warning: no closer",
-        "a report that starts with\n    a summary of at most ten lines",
-        "`Questions for the parent`, right after its\n  summary",
-        "grep the whole repository for the name and for its old value",
-        "has\n   one owner. Name that owner in both briefs.",
-        "apps that comment on the pull request",
-        "list each member's `setup` in the\n   closer's task",
-        "`teamwire_pr_watch`",
-        "brought in by merge <sha> of <branch>",
-        "A brief never offers it a worktree. It runs tests in its own clone.",
-        "gets a waiver per flag",
-        "teamwire turns\non auto-compact for every Claude Code member",
-        "teamwire sets no compaction for pi",
-        "Put the whole brief, the shared parts too, in each `task_file`.",
-        "Each `--add` spec stands alone",
-        "A login, update or trust dialog needs the user",
-        "comes once more\n   on top of these",
-        "command still hands off",
-        "Launch counts every implementer not\n  yet removed",
-        "This section describes Claude Code.",
-        "For a pi member, write the tdd",
-        "**A turn that died.**",
-        "Verify runs `check` with `sh -c`",
-        "AFK runs are the one exception",
-        "`[teamwire:<team> msg <id> <type> from <sender>]`",
+    for (name, phrase) in [
+        ("SKILL.md", "## The run in order"),
+        (
+            "SKILL.md",
+            "`TEAM-COMPLETE 3/3 done. If no wave is due: add the integrator when branches join, then the closer (teamwire preset closer).`",
+        ),
+        ("SKILL.md", "warning: no closer"),
+        (
+            "SKILL.md",
+            "a report that starts with\n    a summary of at most ten lines",
+        ),
+        (
+            "SKILL.md",
+            "`Questions for the parent`, right after its\n  summary",
+        ),
+        (
+            "SKILL.md",
+            "grep the whole repository for the name and for its old value",
+        ),
+        (
+            "SKILL.md",
+            "has\n   one owner. Name that owner in both briefs.",
+        ),
+        ("SKILL.md", "apps that comment on the pull request"),
+        (
+            "SKILL.md",
+            "list each member's `setup` in the\n   closer's task",
+        ),
+        ("SKILL.md", "`teamwire_pr_watch`"),
+        ("reference.md", "brought in by merge <sha> of <branch>"),
+        (
+            "SKILL.md",
+            "A brief never offers it a worktree. It runs tests in its own clone.",
+        ),
+        ("SKILL.md", "gets a waiver per flag"),
+        (
+            "recovery.md",
+            "teamwire turns\non auto-compact for every Claude Code member",
+        ),
+        ("recovery.md", "teamwire sets no compaction for pi"),
+        (
+            "SKILL.md",
+            "Put the whole brief, the shared parts too, in each `task_file`.",
+        ),
+        ("SKILL.md", "Each `--add` spec stands alone"),
+        (
+            "recovery.md",
+            "A login, update or trust dialog needs the user",
+        ),
+        ("SKILL.md", "comes once more\n   on top of these"),
+        ("recovery.md", "command still hands off"),
+        (
+            "SKILL.md",
+            "Launch counts every implementer not\n  yet removed",
+        ),
+        ("reference.md", "This section describes Claude Code."),
+        ("SKILL.md", "For a pi member, write the tdd"),
+        ("recovery.md", "**A turn that died.**"),
+        ("SKILL.md", "Verify runs `check` with `sh -c`"),
+        ("SKILL.md", "AFK runs are the one exception"),
+        (
+            "SKILL.md",
+            "`[teamwire:<team> msg <id> <type> from <sender>]`",
+        ),
     ] {
-        assert!(both.contains(&flat(phrase)), "the skill lacks: {phrase}");
+        assert!(file(name).contains(&flat(phrase)), "{name} lacks: {phrase}");
     }
     for gone in [
         "With auto-compact\noff",

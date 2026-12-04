@@ -502,6 +502,88 @@ fn every_section_pointer_names_a_heading_that_exists() {
         }
     }
     assert!(seen >= 10, "only {seen} pointers were checked");
+    let mut in_presets = 0;
+    for (preset, text) in preset_texts() {
+        for (file, title) in preset_pointers(&text) {
+            assert!(
+                headings(&file).iter().any(|h| h == &title),
+                "{preset} points at '{title}' in {file}, which has no such heading"
+            );
+            in_presets += 1;
+        }
+    }
+    assert!(
+        in_presets >= 20,
+        "only {in_presets} preset pointers were checked"
+    );
+}
+
+/// Every string of every preset, flattened, with the preset's file name.
+fn preset_texts() -> Vec<(String, String)> {
+    fn strings(value: &serde_json::Value, out: &mut Vec<String>) {
+        match value {
+            serde_json::Value::String(s) => out.push(s.clone()),
+            serde_json::Value::Array(items) => items.iter().for_each(|v| strings(v, out)),
+            serde_json::Value::Object(map) => map.values().for_each(|v| strings(v, out)),
+            _ => {}
+        }
+    }
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/presets");
+    let mut texts = Vec::new();
+    for entry in std::fs::read_dir(&dir).unwrap_or_else(|e| unreachable!("no presets: {e}")) {
+        let path = entry
+            .unwrap_or_else(|e| unreachable!("cannot list the presets: {e}"))
+            .path();
+        let text = std::fs::read_to_string(&path)
+            .unwrap_or_else(|e| unreachable!("cannot read {}: {e}", path.display()));
+        let doc: serde_json::Value = serde_json::from_str(&text)
+            .unwrap_or_else(|e| unreachable!("{} is not JSON: {e}", path.display()));
+        let mut out = Vec::new();
+        strings(&doc, &mut out);
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        texts.push((name.into_owned(), out.join(" ")));
+    }
+    texts
+}
+
+/// The section pointers in a preset's text, as (file, heading) pairs. A
+/// preset writes "'Heading' in the skill's `file.md`", or "the skill's
+/// 'Heading'" or "the skill's section 'Heading'" for a heading of
+/// `SKILL.md`. A heading may hold an
+/// apostrophe, so a title ends at a quote that no letter follows.
+fn preset_pointers(text: &str) -> Vec<(String, String)> {
+    fn title_end(rest: &str) -> Option<usize> {
+        rest.char_indices()
+            .find(|&(i, c)| {
+                c == '\''
+                    && !rest[i + 1..]
+                        .chars()
+                        .next()
+                        .is_some_and(char::is_alphanumeric)
+            })
+            .map(|(i, _)| i)
+    }
+    let mut found = Vec::new();
+    for (i, _) in text.match_indices("' in the skill's `") {
+        let before = &text[..i];
+        let Some(open) = before.rfind(" '") else {
+            continue;
+        };
+        let title = &before[open + 2..];
+        let rest = &text[i + "' in the skill's `".len()..];
+        if let Some((file, _)) = rest.split_once('`') {
+            found.push((file.to_owned(), title.to_owned()));
+        }
+    }
+    for form in ["skill's '", "skill's section '"] {
+        for (i, _) in text.match_indices(form) {
+            let rest = &text[i + form.len()..];
+            if let Some(end) = title_end(rest) {
+                found.push(("SKILL.md".to_owned(), rest[..end].to_owned()));
+            }
+        }
+    }
+    found
 }
 
 /// The main skill and the pi part stay within 6,282 words, the agreed budget
