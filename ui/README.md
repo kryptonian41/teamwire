@@ -13,13 +13,15 @@ every 5 seconds, and the archives of closed teams.
 
 ## Memory
 
-Open **Memory** in the main navigation, even when no team is running. It
-starts with `current` facts and stored decisions from this repository and
-machine, not every repository. **Read directory** shows where the CLI
-reads them. To use a different checkout, enter its absolute path under
-**Repository checkout** and choose **Apply filters**. Leaving it blank
-uses the server's working directory. Both the list and an expanded entry
-are evaluated in that directory.
+Open **Memory** in the main navigation, even when no team is running.
+Initially no checkout is selected. The CLI lists `current` entries using
+the server's working directory, shown under **Read directory**. With
+`teamwire ui start` that directory is `$TEAMWIRE_HOME`. If it is outside a
+Git checkout, the default list can only show machine entries. To include
+one repository's facts and stored decisions, enter its absolute checkout
+path under **Repository checkout** and choose **Apply filters**. Both the
+list and an expanded entry use that directory. This is not a search across
+all repositories.
 
 - Search the latest revision's text, or filter by scope, status, grade or
   kind. Choose another status to investigate `suspect` or `contradicted`

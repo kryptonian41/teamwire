@@ -4,9 +4,12 @@ import live from "../../fixtures/memory.json";
 import archived from "../../fixtures/archive-memory.json";
 import { FactSnapshot, FactsView, type MemoryQuery } from "../shared/memory.ts";
 import { App } from "./App.tsx";
-import { httpClient, mockClient } from "./api.ts";
+import { httpClient, mockClient, mockSnapshot } from "./api.ts";
+import { ClientContext } from "./hooks.ts";
+import { joinAll } from "./model/teams.ts";
+import { TeamDetail } from "./TeamDetail.tsx";
 import { FactDetail } from "./FactDetail.tsx";
-import { MemoryResults, SnapshotResults } from "./Memory.tsx";
+import { MemoryResults, parseMemoryFilters, SnapshotResults } from "./Memory.tsx";
 
 const facts = FactsView.parse(live).entries;
 const snapshot = FactSnapshot.parse(archived);
@@ -20,7 +23,30 @@ test("top-level Memory opens before the first team poll", () => {
   try {
     const html = render(<App client={mockClient} />);
     for (const text of ['href="#/memory"', "<h1>Memory</h1>", "Repository", "Originating team", "Status", "Grade", "Kind", "Scope", "suspect", "contradicted", "proposed", "purged"]) expect(html).toContain(text);
+    expect(html).toContain("No checkout selected");
+    expect(html).toContain("outside a Git checkout");
+    expect(html).toContain("only machine entries");
   } finally { if (original) Object.defineProperty(globalThis,"location",original); else Reflect.deleteProperty(globalThis,"location"); }
+});
+
+test("applying filters from the payments tab still finds team-scoped proposals", async () => {
+  const snapshot = mockSnapshot(0);
+  const team = joinAll(snapshot.status, snapshot.teams).find(t => t.name === "payments");
+  const html = render(<ClientContext.Provider value={mockClient}>
+    <TeamDetail team={team} tab="memory" member={null} snapshot={snapshot}/>
+  </ClientContext.Provider>);
+  expect(html).toContain("Entries written by <strong>payments</strong>, across all scopes");
+  expect(html).toContain("excerpts from member reports");
+  const submitted = new FormData();
+  // Take the team from the actual rendered form, not from the fixture's name.
+  await new HTMLRewriter().on("form.memory-filters input[name]", { element(input) {
+    submitted.set(input.getAttribute("name")!, input.getAttribute("value") ?? "");
+  } }).transform(new Response(html)).text();
+  submitted.set("scope", "team");
+  submitted.set("status", "proposed");
+  const query = parseMemoryFilters(submitted);
+  if (!query.success) throw query.error;
+  expect((await mockClient.memory(query.data)).entries.map(e=>e.display_id)).toEqual(["f005"]);
 });
 
 for (const [id, words] of [

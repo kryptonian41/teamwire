@@ -11,6 +11,10 @@ function Choices({ label, name, options, initial }: { label: string; name: strin
   </select></label>;
 }
 
+export function parseMemoryFilters(fields: FormData) {
+  return MemoryQuery.safeParse(Object.fromEntries([...fields].filter(([,value]) => value !== "")));
+}
+
 export function Memory({ team }: { team?: string }) {
   const [query, setQuery] = useState<MemoryQuery>(team ? { team } : {});
   const [validation, setValidation] = useState("");
@@ -18,8 +22,7 @@ export function Memory({ team }: { team?: string }) {
   const tick = useNow(REFRESH_MS);
   function apply(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const raw = Object.fromEntries([...new FormData(e.currentTarget)].filter(([,v]) => v !== ""));
-    const result = MemoryQuery.safeParse(team ? { ...raw, team } : raw);
+    const result = parseMemoryFilters(new FormData(e.currentTarget));
     if (!result.success) {
       setValidation(`Invalid ${String(result.error.issues[0]?.path[0] ?? "filter")}. Use an absolute checkout path, a team name or plain search text.`);
       return;
@@ -31,13 +34,14 @@ export function Memory({ team }: { team?: string }) {
   return <section className="memory" aria-label="Memory">
     <div className="page-head">
       {team ? <h2>Memory</h2> : <h1>Memory</h1>}
-      <p className="lede">{team ? <>Entries written by <strong>{team}</strong>, across all scopes.</> : "Graded facts and stored decisions for a repository and this machine."}</p>
+      <p className="lede">{team ? <>Entries written by <strong>{team}</strong>, across all scopes.</> : "Browse graded facts and stored decisions."}</p>
       {team && <p className="quiet">The Decisions tab shows excerpts from member reports, not these stored decisions.</p>}
     </div>
     <form className="memory-filters" role="search" onSubmit={apply}>
       <label className="memory-wide">Repository checkout<input name="repo" maxLength={4096} placeholder="Absolute path (default: server directory)" spellCheck={false}/></label>
       <label className="memory-wide">Search entry text<input name="grep" type="search" maxLength={200} placeholder="Words in the latest revision"/></label>
-      {!team && <label>Originating team<input name="team" maxLength={12} placeholder="Repository + machine" spellCheck={false}/></label>}
+      {team ? <input type="hidden" name="team" value={team}/> :
+        <label>Originating team<input name="team" maxLength={12} placeholder="Repository + machine" spellCheck={false}/></label>}
       <Choices name="status" label="Status" options={FactStatus.options} initial="current"/>
       <Choices name="scope" label="Scope" options={FactScope.options}/>
       <Choices name="grade" label="Grade" options={FactGrade.options}/>
@@ -56,6 +60,9 @@ function LiveList({query, refresh, onRefresh}: {query: MemoryQuery; refresh: str
   return <>
     <div className="memory-context"><span>Read directory: <code>{load.data?.repo ?? query.repo ?? "server working directory"}</code></span>
       <button className="btn" onClick={onRefresh}>Refresh</button></div>
+    {!query.repo && <p className="sub">No checkout selected. Memory uses the server directory shown above. {query.team
+      ? "Enter a checkout to evaluate these entries there."
+      : "If that directory is outside a Git checkout, the default list contains only machine entries. Enter a repository checkout above and apply the filters to include its entries."}</p>}
     <MemoryResults load={load} refresh={refresh}/>
   </>;
 }

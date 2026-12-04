@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, expect, test } from "bun:test";
+import { afterAll, beforeAll, expect, spyOn, test } from "bun:test";
 import { chmod, link, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -69,6 +69,19 @@ test("default read context is explicit; omitted optional metadata stays readable
   expect(body.entries[2].entry.revisions[0].grade).toBeNull();
   expect(body.entries[2].entry.revisions[0].evidence).toEqual({decided_by:"user",decided_on:"2026-11-01"});
 });
+test("installed-style default uses the non-repo server directory without any running team", async () => {
+  // ui start sets cwd to the Teamwire home. Our disposable home has neither
+  // a Git checkout nor a teams/ directory. The child reports its actual cwd.
+  const cwd = spyOn(process, "cwd").mockReturnValue(home);
+  try {
+    const res = await get("/api/memory");
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.repo).toBe(home);
+    expect(JSON.parse(body.errors[0]).cwd).toBe(home);
+  } finally { cwd.mockRestore(); }
+});
+
 test("absent optional fields and explicit null evidence parse without inventing a grade", async () => {
   const res = await get("/api/memory?grep=optional");
   expect(res.status).toBe(200);
