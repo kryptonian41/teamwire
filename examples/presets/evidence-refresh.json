@@ -1,0 +1,95 @@
+{
+  "_shape": "Evidence refresh. Three read-only investigators draft, ONE writer applies the drafts to your evidence, then a reviewer opens the pages.",
+  "_why_this_works": "Finding evidence is breadth-first reading, where several investigators beat one. Writing it is not: ranks compare the entries of one source in one class, so two writers that each re-rank a group produce ranks that pass the check and are still wrong. One writer checks every draft against its page, because a draft is another agent's claim, not evidence.",
+  "_rules": [
+    "Prefer `teamwire evidence refresh`. It writes this team as four wave specs and six briefs filled from your copy: today's date, its as_of, its entry count, the ten sources read longest ago, the entries per class and every path. Use this preset to see the shape, or to build the team by hand.",
+    "The shape is fixed. Three investigators read in panes and split the work by area: `srcboards` re-reads the sources already in the file, `srcmodels` finds sources for in-scope models with no entry, and `srcthin` finds sources for the classes with the fewest entries. Then `evdata` applies the drafts, `evrev` reviews them against their pages, and the `closer` checks the result.",
+    "ONE writer. Only `evdata` edits `evidence.json` and writes the note under `notes/`. The investigators and the reviewer edit nothing, so there is nothing to merge but one branch.",
+    "Where the team works: in a git folder, `$TEAMWIRE_HOME/evidence` itself, with `evdata` in a worktree there, so `.worktrees/` must be in its `.gitignore`. In a folder without git, `teamwire evidence refresh` copies it to a git repository under `$TEAMWIRE_HOME/evidence-work/<team>/repo/`; after the merge there, `teamwire evidence apply --from <that repo>` brings the result back after a zip backup.",
+    "Every brief is self-contained: it names AGENTS.md in the evidence folder for the rules, never a file of teamwire's own repository, which the user may not have.",
+    "You pick each member's model. Run `teamwire models --for read_only_survey`, `teamwire models --for contained_feature` and `teamwire models --for judgement` before you pick. The reviewer and the closer judge other members' work, so they get the stronger model and the higher effort.",
+    "Launch the three investigators together. Add `evdata` with `teamwire launch --add` only after all three are done, `evrev` after `evdata` is done, and the closer last.",
+    "The closer's local gate is `teamwire evidence check evidence.json` on the `evdata` head, and no gate is left to CI. The team changes data and a note only and adds no tests, so the closer has no fix revert to run.",
+    "Nobody pushes or merges until the user agrees. In a git folder the user merges `evdata`'s branch into the folder's branch."
+  ],
+  "team": "myteam",
+  "title": "Refresh the evidence",
+  "setup": "echo 'CHANGEME: fill in the worktree setup command' >&2; false",
+  "children": [
+    {
+      "_note": "On Claude Code, give this member the plugins map from the skill's 'Skills and plugins in members', so it reads no other member's findings through memory.",
+      "role": "srcboards",
+      "title": "Re-read the sources",
+      "kind": "investigator",
+      "mode": "pane",
+      "task_class": "read_only_survey",
+      "cwd": "/abs/path/repo",
+      "deadline_s": 7200,
+      "task": "Re-read every source already in evidence.json, the sources read longest ago first, and draft each change a page calls for today: a new score or rank on a row the file holds, a row the page no longer shows (remove), a board that moved to a new version, and each row for an in-scope model that the file lacks. List each source group as changed, unchanged or could not open. Do NOT edit, create or delete any file in the folder. Read AGENTS.md in the folder first: it holds the rules for every entry, the task classes, scope and the draft format. Every draft comes from a page you opened today and quotes it; never cite from memory. A model is in scope when `teamwire models --harness <id>` lists it. If you find a row that belongs to another investigator by the split, send it to that member as a finding instead of drafting it. Put every draft in your report as one fenced json block, in the draft format of AGENTS.md. Start your report file with a summary of at most ten lines: the outcome, then what the lead must decide. Then list every page you read, the claims you could not verify, and the drafts."
+    },
+    {
+      "_note": "On Claude Code, give this member the plugins map from the skill's 'Skills and plugins in members', so it reads no other member's findings through memory.",
+      "role": "srcmodels",
+      "title": "Find unlisted models",
+      "kind": "investigator",
+      "mode": "pane",
+      "task_class": "read_only_survey",
+      "cwd": "/abs/path/repo",
+      "deadline_s": 7200,
+      "task": "Find sources that are not yet in evidence.json for the newest top model of each family a harness reaches and the file has no entry for. Make the list from `teamwire models --harness pi` and `teamwire models --harness claude-code`. List each model as drafted, no evidence found (with the pages you tried), or out of scope (with why). Do NOT edit, create or delete any file in the folder. Read AGENTS.md in the folder first: it holds the rules for every entry, the task classes, scope and the draft format. Every draft comes from a page you opened today and quotes it; never cite from memory. A model is in scope when `teamwire models --harness <id>` lists it. If you find a row that belongs to another investigator by the split, send it to that member as a finding instead of drafting it. Put every draft in your report as one fenced json block, in the draft format of AGENTS.md. Start your report file with a summary of at most ten lines: the outcome, then what the lead must decide. Then list every page you read, the claims you could not verify, and the drafts."
+    },
+    {
+      "_note": "On Claude Code, give this member the plugins map from the skill's 'Skills and plugins in members', so it reads no other member's findings through memory.",
+      "role": "srcthin",
+      "title": "Fill the thin classes",
+      "kind": "investigator",
+      "mode": "pane",
+      "task_class": "read_only_survey",
+      "cwd": "/abs/path/repo",
+      "deadline_s": 7200,
+      "task": "Find sources that are not yet in evidence.json, for in-scope models, in the three task classes with the fewest entries. Prefer measured benchmarks and papers on current models. For each class, list the sources you tried and whether you drafted from each. Do NOT edit, create or delete any file in the folder. Read AGENTS.md in the folder first: it holds the rules for every entry, the task classes, scope and the draft format. Every draft comes from a page you opened today and quotes it; never cite from memory. A model is in scope when `teamwire models --harness <id>` lists it. If you find a row that belongs to another investigator by the split, send it to that member as a finding instead of drafting it. Put every draft in your report as one fenced json block, in the draft format of AGENTS.md. Start your report file with a summary of at most ten lines: the outcome, then what the lead must decide. Then list every page you read, the claims you could not verify, and the drafts."
+    },
+    {
+      "_launch_after": "srcboards, srcmodels and srcthin report done",
+      "role": "evdata",
+      "title": "Apply the refresh",
+      "kind": "implementer",
+      "mode": "worktree",
+      "task_class": "contained_feature",
+      "repo": "/abs/path/repo",
+      "branch": "myteam/evdata",
+      "base": "main",
+      "deadline_s": 7200,
+      "check": "teamwire evidence check evidence.json",
+      "owns": [
+        "evidence.json",
+        "notes/"
+      ],
+      "task": "Apply the drafts in the reports of srcboards, srcmodels and srcthin to evidence.json. Read AGENTS.md in your worktree first. Open every page yourself before an entry goes in, and leave out each draft you cannot confirm. Re-rank each group you touch 1..n with ties shared, and set as_of to the day you read the pages. Write a note under notes/ named for today that lists every draft as applied, changed or left out, the old and new totals, the count per class, every removed entry and every re-ranked group. Commit after each investigator's drafts and after the note. Your check is `teamwire evidence check evidence.json`. Do not push. Start your report file with a summary of at most ten lines: the outcome, then what the lead must decide."
+    },
+    {
+      "_launch_after": "evdata reports done",
+      "_note": "On Claude Code, give this member the plugins map from the skill's 'Skills and plugins in members', so it reads no other member's findings through memory.",
+      "role": "evrev",
+      "title": "Review the refresh",
+      "kind": "reviewer",
+      "mode": "pane",
+      "task_class": "judgement",
+      "cwd": "/abs/path/repo",
+      "deadline_s": 3600,
+      "task": "Review the evidence refresh on branch myteam/evdata against main, with `git diff main...myteam/evdata -- evidence.json notes/`. Open today every page behind each removed, changed or new judgement entry, and a sample of three per new source group with its top-ranked row. Confirm the model, effort, number, date and url, that the model is in scope, that each touched group is ranked 1..n with ties shared, and that every count in the note matches the file. Report each finding with the entry, the page's words and the concrete error. Findings only, no fixes. Do NOT edit any file. Start your report file with a summary of at most ten lines: the outcome, then what the lead must decide."
+    },
+    {
+      "_launch_after": "evrev reports done and its findings are fixed",
+      "_note": "On Claude Code, give this member the plugins map from the skill's 'Skills and plugins in members', so it reads no other member's findings through memory.",
+      "role": "closer",
+      "title": "Close out the refresh",
+      "kind": "closer",
+      "mode": "pane",
+      "task_class": "judgement",
+      "cwd": "/abs/path/repo",
+      "deadline_s": 1800,
+      "task": "Close out the finished team myteam. Run `teamwire verify myteam` once and read every line. Local gate: `teamwire evidence check evidence.json` on the myteam/evdata head, run once in a temporary clone at \"$TEAMWIRE_HOME/cache/closer/$TEAMWIRE_TEAM/clone\" checked out at the sha verify printed. Gates left to CI: none. The team adds no tests, so there is no fix revert to run. Check that every count in evdata's note matches evidence.json, and that each of evrev's findings is fixed. Name every place two members contradict each other, and grade each finding with the member that owns it. Do NOT edit any file (the clone aside), do NOT commit, and do NOT message any member. Start your report file with a summary of at most ten lines: the outcome, then what the lead must decide."
+    }
+  ]
+}

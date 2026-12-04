@@ -6,7 +6,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use teamwire_core::{Evidence, EvidenceEntry, TaskClass};
+use teamwire_core::{Evidence, EvidenceEntry, TaskClass, check_evidence, strict_date};
 use time::{Date, Month};
 
 const EVIDENCE: &str = include_str!("../../../examples/models/evidence.json");
@@ -146,6 +146,20 @@ fn a_covered_class_has_at_least_two_entries() {
     for class in TaskClass::ALL {
         let n = entries.iter().filter(|e| e.task_class == *class).count();
         assert!(n == 0 || n >= 2, "{} has only {n} entry", class.as_str());
+    }
+}
+
+#[test]
+fn the_library_validator_finds_no_problem_in_the_file() {
+    let problems = check_evidence(&evidence().unwrap());
+    let shown: Vec<String> = problems.iter().map(ToString::to_string).collect();
+    assert!(problems.is_empty(), "{shown:#?}");
+}
+
+#[test]
+fn the_library_date_reading_agrees_with_this_file_s() {
+    for text in ["2026-11-03", "2024-02-29", "2025-02-29", "2026-1-03", ""] {
+        assert_eq!(strict_date(text), date(text), "{text}");
     }
 }
 
