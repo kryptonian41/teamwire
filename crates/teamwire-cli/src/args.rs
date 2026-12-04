@@ -12,7 +12,8 @@ mod facts;
 mod install;
 
 pub(crate) use evidence::{
-    EvidenceArgs, EvidenceCheckArgs, EvidenceCommand, EvidencePullArgs, EvidenceRefreshArgs,
+    EvidenceApplyArgs, EvidenceArgs, EvidenceCheckArgs, EvidenceCommand, EvidencePullArgs,
+    EvidenceRefreshArgs,
 };
 pub(crate) use facts::{
     FactsAcceptArgs, FactsAddArgs, FactsArgs, FactsCheckArgs, FactsCommand, FactsListArgs,

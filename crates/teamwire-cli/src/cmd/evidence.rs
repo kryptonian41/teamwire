@@ -6,6 +6,7 @@
 //! Never: fall back without a word to the compiled-in copy when the user's
 //! copy is broken, or replace the user's copy without a zip backup first.
 
+mod apply;
 pub(crate) mod compare;
 pub(crate) mod folder;
 pub(crate) mod git;
@@ -15,9 +16,10 @@ pub(crate) mod refresh;
 pub(crate) mod snapshot;
 pub(crate) mod store;
 
+use std::io::IsTerminal as _;
 use std::process::ExitCode;
 
-use crate::cmd::shared::{REFUSED, fail, home_or_refuse, state_home};
+use crate::cmd::shared::{home_or_refuse, state_home};
 use crate::wiring::{Wiring, evidence_url};
 use crate::{EvidenceArgs, EvidenceCommand, Global};
 
@@ -59,6 +61,17 @@ pub(crate) fn run(args: &EvidenceArgs, global: &Global, wiring: &Wiring) -> Exit
             };
             refresh::run(wiring.platform.as_ref(), &wiring.clock, &home, a)
         }
-        EvidenceCommand::Apply(_) => fail(COMMAND, "apply is not built yet", REFUSED),
+        EvidenceCommand::Apply(a) => {
+            let home = match home_or_refuse(COMMAND, global) {
+                Ok(home) => home,
+                Err(code) => return code,
+            };
+            let mut answer = pull::ask_stdin;
+            let mut ask = apply::Ask {
+                terminal: std::io::stdin().is_terminal() && std::io::stdout().is_terminal(),
+                answer: &mut answer,
+            };
+            apply::run(wiring.platform.as_ref(), &wiring.clock, &home, a, &mut ask)
+        }
     }
 }
