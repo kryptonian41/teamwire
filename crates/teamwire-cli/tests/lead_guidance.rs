@@ -528,9 +528,10 @@ fn every_section_pointer_names_a_heading_that_exists() {
 }
 
 /// The titles of one pointer, last first. `last` is the title just before
-/// `in \`file.md\``, and `head` is the text before its opening quote. A
-/// pointer may name several sections of one file, as in "A", "B" and "C"
-/// in \`file.md\``, so each title joined by a comma or "and" counts too.
+/// the words "in" and the file name, and `head` is the text before its
+/// opening quote. A pointer may name several sections of one file, as in
+/// "A", "B" and "C" in one file, so each title joined by a comma or "and"
+/// counts too.
 fn pointer_titles<'a>(head: &'a str, last: &'a str) -> Vec<&'a str> {
     let mut titles = vec![last];
     let mut head = head;
