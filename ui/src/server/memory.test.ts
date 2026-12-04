@@ -28,6 +28,8 @@ beforeAll(async () => {
   await writeFile(file(1), JSON.stringify(snapshot));
   await writeFile(file(2), JSON.stringify({ entries: [], errors: [] }));
   await writeFile(file(4), "{\"entries\":");
+  await mkdir(join(home, "archive", archive(11)));
+  await writeFile(file(11), "{\"entries\":PRIVATE_SNAPSHOT_MARKER}");
   await writeFile(file(5), " ".repeat(MAX_FILE_BYTES) + JSON.stringify(snapshot));
   await symlink(file(1), file(6));
   await mkdir(join(home, "members"));
@@ -38,7 +40,7 @@ beforeAll(async () => {
   await symlink(join(home, "archive", archive(1)), join(home, "archive", archive(10)));
   const bin = join(home, "reader");
   // Report actual argv and cwd through the CLI's partial-read warning channel.
-  await writeFile(bin, `#!${process.execPath}\nconst entries = ${JSON.stringify(live.entries)};\nconst args = process.argv.slice(2);\nif (args.includes('--grep=malformed')) entries[0].entry.checks = null;\nif (args.includes('--grep=optional')) { delete entries[2].grade; delete entries[2].entry.purge; delete entries[2].entry.revisions[0].author_generation; entries[2].entry.revisions[0].evidence.source = null; }\nconsole.log(JSON.stringify({ entries, errors: [JSON.stringify({args,cwd:process.cwd()})] }));`);
+  await writeFile(bin, `#!${process.execPath}\nconst entries = ${JSON.stringify(live.entries)};\nconst args = process.argv.slice(2);\nif (args.includes('--grep=malformed')) entries[0].entry.checks = null;\nif (args.includes('--grep=optional')) { delete entries[2].grade; delete entries[2].entry.purge; delete entries[2].entry.revisions[0].author_generation; entries[2].entry.revisions[0].evidence.source = null; }\nif (args.includes('--grep=partial')) { console.error('one store unavailable'); process.exitCode = 2; }\nconsole.log(JSON.stringify({ entries, errors: [JSON.stringify({args,cwd:process.cwd()})] }));`);
   await chmod(bin, 0o755);
   const run = createRunner({ bin, home });
   app = createApp({ security: createSecurity({ token, port }), run, home, poller: createPoller({ run, intervalMs: 5000 }) });
@@ -112,6 +114,21 @@ test("a bad binary in a usable checkout is still a CLI error", async () => {
   expect(res).toMatchObject({ok:false, problems:[{code:"cli_failed",detail:expect.stringContaining("could not start")}]});
 });
 
+test("two otherwise valid statuses cannot silently choose the last one", async () => {
+  const res = await get("/api/memory?status=current&status=old");
+  expect(res.status).toBe(400);
+  expect(await res.json()).toMatchObject({code:"bad_request", detail:"duplicate memory filter"});
+});
+
+test("a partial CLI exit preserves entries, JSON warnings and the process warning", async () => {
+  const res = await get("/api/memory?grep=partial");
+  expect(res.status).toBe(200);
+  const body = await res.json();
+  expect(body.entries[0].display_id).toBe("f001");
+  expect(JSON.parse(body.errors[0]).args).toContain("--grep=partial");
+  expect(body.errors).toContainEqual(expect.stringContaining("exited 2: one store unavailable"));
+});
+
 test("malformed nested CLI shape is an error", async () => {
   const res = await get("/api/memory?grep=malformed");
   expect(await res.json()).toMatchObject({code:"shape_changed"});
@@ -134,6 +151,14 @@ for (const [day,code] of [[4,"shape_changed"],[5,"too_large"],[6,"forbidden"],[7
   expect(await res.json()).toMatchObject({code});
   expect(res.ok).toBe(false);
 });
+test("a snapshot parse error never returns the offending file bytes", async () => {
+  const res = await get(path(11));
+  expect(res.status).toBe(422);
+  const body = await res.text();
+  expect(body).toContain("shape_changed");
+  expect(body).not.toContain("PRIVATE_SNAPSHOT_MARKER");
+});
+
 test("a symlinked archive root keeps the selected snapshot and refuses a sibling alias", async () => {
   const linkedHome = join(home, "linked-home");
   await mkdir(linkedHome);
