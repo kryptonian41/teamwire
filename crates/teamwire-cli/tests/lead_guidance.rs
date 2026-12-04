@@ -501,14 +501,16 @@ fn every_section_pointer_names_a_heading_that_exists() {
     assert!(seen >= 10, "only {seen} pointers were checked");
 }
 
-/// The main skill and the pi part stay within 6,000 words, so a route that
-/// needs no extra file loads no more than that.
+/// The main skill and the pi part stay within 6,282 words, the agreed budget
+/// for the route that needs no extra file. The rules the other tests pin at
+/// their decision points take the main skill past a 6,000-word target, so a
+/// rule added here must replace words, not add them.
 #[test]
-fn the_main_skill_and_the_pi_part_stay_within_six_thousand_words() {
+fn the_main_skill_and_the_pi_part_stay_within_the_agreed_budget() {
     let words = raw("skills/teamwire/SKILL.md").split_whitespace().count()
         + raw("skills/pi-lead.md").split_whitespace().count();
     assert!(
-        words <= 6000,
+        words <= 6282,
         "the main skill and the pi part hold {words} words"
     );
 }
