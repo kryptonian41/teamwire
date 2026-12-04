@@ -160,6 +160,31 @@ fn apply_with_replace_backs_up_replaces_copies_notes_and_commits() {
 }
 
 #[test]
+fn apply_never_copies_a_symlinked_note_and_says_so() {
+    let home = home_with_evidence(false);
+    let from = refreshed(home.path());
+    let secret = home.path().join("secret.txt");
+    std::fs::write(&secret, "not a note\n").unwrap();
+    std::os::unix::fs::symlink(&secret, from.join("notes/leak.md")).unwrap();
+    let dir = from.display().to_string();
+    let run = teamwire(
+        home.path(),
+        &[],
+        &["evidence", "apply", "--from", &dir, "--replace"],
+    );
+    assert_eq!(run.code, 0, "{}{}", run.out, run.err);
+    assert!(
+        run.out.contains("skipped symlink notes/leak.md"),
+        "{}",
+        run.out
+    );
+    assert!(run.out.contains("backup: "), "{}", run.out);
+    let leak = home.path().join("evidence/notes/leak.md");
+    assert!(std::fs::symlink_metadata(&leak).is_err(), "{leak:?}");
+    assert_eq!(user_copy(home.path()), evidence_text("2026-12-04", 3));
+}
+
+#[test]
 fn without_a_terminal_apply_keeps_yours_and_names_the_command() {
     let home = home_with_evidence(false);
     let from = refreshed(home.path());
