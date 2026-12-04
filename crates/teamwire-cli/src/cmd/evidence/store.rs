@@ -107,14 +107,24 @@ pub(crate) fn builtin() -> Result<Loaded, EvidenceError> {
 
 /// Which copy precedence picks under `home`: the user's file when it
 /// exists, else the compiled-in copy. Reads nothing but the file's
-/// existence.
+/// existence. A symlink counts even when its target is missing, at the file
+/// or at the folder, such as a link to a drive that is not mounted: it is
+/// the user's copy, one that cannot be read, never a reason to fall back.
 pub(crate) fn locate(home: &Path) -> EvidenceSource {
     let path = user_file(home);
-    if path.exists() {
+    let dir = folder(home);
+    let dangling_folder = present(&dir) && !dir.exists();
+    if present(&path) || dangling_folder {
         EvidenceSource::User(path)
     } else {
         EvidenceSource::Builtin
     }
+}
+
+/// True when anything is at `path`, a symlink whose target is missing
+/// included. `Path::exists` follows the link and says no for that one.
+pub(crate) fn present(path: &Path) -> bool {
+    std::fs::symlink_metadata(path).is_ok()
 }
 
 /// The evidence precedence picks under `home`, parsed and checked. A user

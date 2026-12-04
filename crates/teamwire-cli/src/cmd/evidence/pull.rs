@@ -205,7 +205,7 @@ fn existing_copy(pull: &Pull<'_>, path: &Path, ask: &mut Ask<'_>) -> ExitCode {
         return ExitCode::SUCCESS;
     }
     let message = format!("evidence: pull upstream as of {as_of}");
-    let mut announce = |zip: &Path| say_line(&format!("backup: {}", zip.display()));
+    let mut report = |line: &str| say_line(line);
     match replace(
         platform,
         clock,
@@ -213,7 +213,7 @@ fn existing_copy(pull: &Pull<'_>, path: &Path, ask: &mut Ask<'_>) -> ExitCode {
         &upstream.bytes,
         None,
         &message,
-        &mut announce,
+        &mut report,
     ) {
         Ok(done) => {
             let mut lines = vec![format!(

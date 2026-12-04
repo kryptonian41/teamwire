@@ -330,9 +330,12 @@ fn existing_copy(
         return Ok(());
     }
     let message = format!("evidence: install, as of {as_of}");
-    let mut announce =
-        |zip: &Path| say_line(&format!("did back up your evidence to {}", zip.display()));
-    let done = replace(platform, clock, home, &bytes, None, &message, &mut announce)
+    // Install words its lines as "did ...", so the backup line is reworded.
+    let mut report = |line: &str| match line.strip_prefix("backup: ") {
+        Some(zip) => say_line(&format!("did back up your evidence to {zip}")),
+        None => say_line(line),
+    };
+    let done = replace(platform, clock, home, &bytes, None, &message, &mut report)
         .map_err(|e| e.to_string())?;
     say_line(&format!(
         "did replace {} with teamwire evidence as of {as_of}",

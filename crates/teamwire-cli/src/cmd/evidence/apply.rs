@@ -119,7 +119,7 @@ pub(super) fn run(
     }
     let notes = from.join("notes");
     let message = format!("evidence: apply the refresh as of {}", theirs.as_of);
-    let mut announce = |zip: &Path| say_line(&format!("backup: {}", zip.display()));
+    let mut report = |line: &str| say_line(line);
     match replace(
         platform,
         clock,
@@ -127,7 +127,7 @@ pub(super) fn run(
         &bytes,
         notes.is_dir().then_some(notes.as_path()),
         &message,
-        &mut announce,
+        &mut report,
     ) {
         Ok(done) => {
             say_line(&format!(

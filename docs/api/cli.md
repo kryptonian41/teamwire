@@ -1499,7 +1499,11 @@ never writes the compiled-in copy.
   agent that edits the folder), `CLAUDE.md` (`@AGENTS.md`), and in a git
   folder `.gitignore` (`.worktrees/`), `git init` and a first commit. With a
   terminal it asks `Keep your evidence folder as a git repository? [Y/n]`;
-  without one `--git` decides, and its default is yes.
+  without one `--git` decides, and its default is yes. The folder is made
+  whole or not at all: when `git init` or the first commit fails, the
+  command removes what it made, prints the git error and exits 1, so a
+  rerun starts clean. In a folder that was already there it removes only
+  the pieces it added.
 - **A user copy exists:** prints both copies and which is newer:
 
   ```
@@ -1524,6 +1528,16 @@ never writes the compiled-in copy.
   message `evidence: pull upstream as of <as_of>`. Anything else the user
   staged stays out of the commit.
 - `--dry-run` fetches and prints the comparison, then writes nothing.
+- A symlink at `evidence.json`, or at the folder, counts as the user's copy
+  even when its target is missing, such as a link to a drive that is not
+  mounted. Such a copy cannot be read, so `check`, `status`, `models --for`
+  and `pull` exit 1 naming the path. `pull` never replaces it.
+
+The replace step that install and `apply` share reads every note to be
+copied before it writes anything. A note that cannot be read stops it, with
+nothing written and the backup kept. A symlink among the notes, at any
+depth, is never followed: the step prints `skipped symlink notes/<path>`
+and copies nothing for it.
 
 ### `teamwire evidence refresh [--team NAME] [--out DIR] [--force]`
 

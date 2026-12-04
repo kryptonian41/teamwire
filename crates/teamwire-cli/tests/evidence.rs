@@ -734,3 +734,141 @@ fn a_user_copy_equal_to_upstream_s_needs_nothing() {
     );
     assert!(backups(home.path()).is_empty());
 }
+
+// ---- review round 1 ----
+
+fn is_link(path: &Path) -> bool {
+    std::fs::symlink_metadata(path).is_ok_and(|m| m.is_symlink())
+}
+
+fn link(target: &Path, at: &Path) {
+    if let Some(dir) = at.parent() {
+        assert_eq!(platform().create_dir_all(dir), Ok(()));
+    }
+    let made = std::os::unix::fs::symlink(target, at);
+    assert!(made.is_ok(), "{made:?}");
+}
+
+#[test]
+fn a_dangling_link_at_evidence_json_is_a_copy_that_cannot_be_read() {
+    let home = TestHome::new().unwrap();
+    let file = user_file(home.path());
+    link(&home.path().join("unmounted/evidence.json"), &file);
+    let up = Upstream::new(&clean("2026-12-01", 3));
+    let named = file.display().to_string();
+
+    let o = teamwire(home.path(), &up.env(), &["evidence", "check"]);
+    assert_eq!(o.exit_code, 1, "{}", out(&o));
+    assert!(
+        out(&o).contains(&named) && out(&o).contains("cannot read"),
+        "{}",
+        out(&o)
+    );
+    let o = teamwire(home.path(), &up.env(), &["evidence", "status"]);
+    assert_eq!(o.exit_code, 1, "{}", out(&o));
+    assert!(
+        out(&o).starts_with(&format!("evidence: your copy at {named}\n")),
+        "{}",
+        out(&o)
+    );
+    let o = teamwire(
+        home.path(),
+        &up.env(),
+        &["models", "--harness", "claude-code", "--for", "judgement"],
+    );
+    assert_eq!(o.exit_code, 1, "{}", out(&o));
+    assert!(err(&o).contains(&named), "{}", err(&o));
+
+    for args in [
+        &["evidence", "pull"][..],
+        &["evidence", "pull", "--replace", "--git", "no"],
+    ] {
+        let o = teamwire(home.path(), &up.env(), args);
+        assert_eq!(o.exit_code, 1, "{args:?}: {}", out(&o));
+        assert!(err(&o).contains(&named), "{}", err(&o));
+        assert!(is_link(&file), "{args:?} replaced the link");
+        assert!(backups(home.path()).is_empty());
+    }
+}
+
+#[test]
+fn a_dangling_link_at_the_folder_is_never_replaced() {
+    let home = TestHome::new().unwrap();
+    let folder = home.path().join("evidence");
+    link(&home.path().join("unmounted"), &folder);
+    let up = Upstream::new(&clean("2026-12-01", 3));
+    let o = teamwire(
+        home.path(),
+        &up.env(),
+        &["evidence", "pull", "--replace", "--git", "no"],
+    );
+    assert_eq!(o.exit_code, 1, "{}", out(&o));
+    assert!(is_link(&folder));
+    assert!(!home.path().join("unmounted").exists());
+}
+
+/// A folder holding `git` as `script`, for `PATH` ahead of the system's.
+fn fake_git(script: &str) -> tempfile::TempDir {
+    let bin = tempfile::tempdir().unwrap_or_else(|e| unreachable!("no temp dir: {e}"));
+    let git = bin.path().join("git");
+    write(&git, script);
+    let made = std::fs::set_permissions(&git, std::os::unix::fs::PermissionsExt::from_mode(0o755));
+    assert!(made.is_ok(), "{made:?}");
+    bin
+}
+
+const NO_GIT: &str = "#!/bin/sh\necho 'xcrun: error: invalid active developer path' >&2\nexit 1\n";
+const NO_COMMIT: &str = "#!/bin/sh\nfor a in \"$@\"; do [ \"$a\" = commit ] && { echo 'error: gpg failed to sign the data' >&2; exit 1; }; done\nexec /usr/bin/git \"$@\"\n";
+
+#[test]
+fn a_failed_git_leaves_no_half_made_folder_and_a_rerun_starts_clean() {
+    for (script, said) in [
+        (NO_GIT, "invalid active developer path"),
+        (NO_COMMIT, "gpg failed"),
+    ] {
+        let home = TestHome::new().unwrap();
+        let up = Upstream::new(&clean("2026-12-01", 3));
+        let bin = fake_git(script);
+        let path = format!("{}:/usr/bin:/bin", bin.path().display());
+        let env = [
+            ("TEAMWIRE_EVIDENCE_URL", up.url.as_str()),
+            ("PATH", path.as_str()),
+        ];
+        let o = teamwire(home.path(), &env, &["evidence", "pull"]);
+        assert_eq!(o.exit_code, 1, "{said}: {}", out(&o));
+        assert!(err(&o).contains(said), "{}", err(&o));
+        assert!(
+            !home.path().join("evidence").exists(),
+            "{said}: {:?}",
+            tree(home.path())
+        );
+
+        // The real git: the rerun makes the whole folder.
+        let o = teamwire(home.path(), &up.env(), &["evidence", "pull"]);
+        assert!(o.success(), "{}", err(&o));
+        let folder = home.path().join("evidence");
+        assert_eq!(
+            git(&folder, &["log", "--format=%s"]),
+            "evidence: start the evidence folder"
+        );
+    }
+}
+
+#[test]
+fn a_failed_git_in_an_existing_folder_removes_only_what_it_made() {
+    let home = TestHome::new().unwrap();
+    let folder = home.path().join("evidence");
+    write(&folder.join("AGENTS.md"), "my rules");
+    let up = Upstream::new(&clean("2026-12-01", 3));
+    let bin = fake_git(NO_GIT);
+    let path = format!("{}:/usr/bin:/bin", bin.path().display());
+    let env = [
+        ("TEAMWIRE_EVIDENCE_URL", up.url.as_str()),
+        ("PATH", path.as_str()),
+    ];
+    let o = teamwire(home.path(), &env, &["evidence", "pull"]);
+    assert_eq!(o.exit_code, 1, "{}", out(&o));
+    assert_eq!(read(&folder.join("AGENTS.md")), "my rules");
+    let left: Vec<PathBuf> = tree(&folder).into_iter().collect();
+    assert_eq!(left, [PathBuf::from("AGENTS.md")]);
+}

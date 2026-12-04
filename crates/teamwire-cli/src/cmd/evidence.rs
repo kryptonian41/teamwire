@@ -10,6 +10,7 @@ mod apply;
 pub(crate) mod compare;
 pub(crate) mod folder;
 pub(crate) mod git;
+mod notes;
 pub(crate) mod pull;
 mod read;
 pub(crate) mod refresh;
