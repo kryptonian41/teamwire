@@ -40,6 +40,9 @@ covers the Rust code. Its cargo commands and gates do not cover this folder.
   `events <team> [--after <seq>] --json`, `events <team> --archive <dir> --json`,
   `decisions <team> --json`, `decisions --grep <text> --json`,
   `decisions --ref=<provider>:<id> --json`,
+  `facts list [--<filter>=<value> ...] --all --json` (filters: grep, scope, kind,
+  status, grade, team), `facts show <display-id> --history --json`. Run both fact
+  reads in the same validated absolute checkout directory. Also allowed:
   `version`, and, only while actions are on,
   `send <team> --from user --to <role|lead> --type <reprompt|note> --text=<text>`,
   `close <team> --role <role> [--stop] [--unverified] --dry-run`, the same
@@ -76,7 +79,8 @@ covers the Rust code. Its cargo commands and gates do not cover this folder.
   lead's details. Only `send` gets `TEAMWIRE_USER_KEY` back, set to the key
   the server read at start. The key never appears in a response, a log line
   or an error.
-- Serve files only through `FILE_KINDS` in `src/shared/api.ts`. Never serve
+- Serve file text only through `FILE_KINDS` in `src/shared/api.ts`. Archive
+  Memory reads only the selected archive’s bounded, schema-checked `facts.json`. Never serve
   anything under a team's `members/` directory: it holds member tokens.
 - The server binds `127.0.0.1` only. API routes check the `Host` header and
   the token cookie.

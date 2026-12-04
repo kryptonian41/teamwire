@@ -1,7 +1,8 @@
 // The only place the server starts `teamwire`. The allow-list below is the
 // complete set of argument forms from AGENTS.md; nothing else can be built.
 
-import { isAbsolute } from "node:path";
+import { delimiter, isAbsolute, resolve } from "node:path";
+import { FactId, FactsView, MemoryQuery, ReadContext } from "../shared/memory.ts";
 import type { z } from "zod";
 import { MessageText, type Problem } from "../shared/api.ts";
 import {
@@ -24,6 +25,8 @@ export type CliCall =
   | { cmd: "log"; team: string }
   | { cmd: "events"; team: string; after?: number }
   | { cmd: "eventsArchive"; team: string; archive: string }
+  | { cmd: "factsList"; query: MemoryQuery & { repo: string } }
+  | { cmd: "factsShow"; repo: string; id: string }
   | { cmd: "metrics" }
   | { cmd: "metricsTeam"; team: string }
   | { cmd: "decisionsTeam"; team: string }
@@ -106,6 +109,14 @@ export function buildArgs(call: CliCall, home?: string): string[] {
       if (!archiveNameRe(team).test(call.archive)) throw new Error("bad archive name");
       return [...prefix, "events", team, "--archive", call.archive, "--json"];
     }
+    case "factsList": {
+      if (!call.query.repo || !MemoryQuery.safeParse(call.query).success) throw new Error("invalid memory filter or checkout path");
+      const { repo, ...filters } = call.query;
+      return [...prefix, "facts", "list", ...Object.entries(filters).filter(([, v]) => v !== undefined).map(([k, v]) => `--${k}=${v}`), "--all", "--json"];
+    }
+    case "factsShow":
+      if (!FactId.safeParse(call.id).success || !call.repo || !ReadContext.safeParse({ repo: call.repo }).success) throw new Error("invalid fact ID or checkout path");
+      return [...prefix, "facts", "show", call.id, "--history", "--json"];
     case "metrics":
       return [...prefix, "metrics", "--json"];
     case "metricsTeam":
@@ -185,6 +196,9 @@ function schemaFor(call: CliCall): z.ZodType | null | "action" {
     case "metrics":
     case "metricsTeam":
       return MetricsView;
+    case "factsShow":
+    case "factsList":
+      return FactsView;
     case "decisionsTeam":
     case "decisionsGrep":
     case "decisionsRef":
@@ -201,6 +215,8 @@ function schemaFor(call: CliCall): z.ZodType | null | "action" {
 
 /** Typed result of each call, so callers need no casts. */
 export interface CliOutput {
+  factsShow: z.infer<typeof FactsView>;
+  factsList: z.infer<typeof FactsView>;
   status: z.infer<typeof StatusAll>;
   statusRole: z.infer<typeof StatusView>;
   teams: z.infer<typeof TeamsList>;
@@ -279,20 +295,30 @@ const commandName = (call: CliCall): string =>
 export function createRunner(config: CliConfig, opts: { timeoutMs?: number } = {}): Runner {
   return (async (call: CliCall) => {
     const name = commandName(call);
+    // facts show has no --repo: both reads use the same cwd. Resolve trusted
+    // executable, PATH entries and home against the server, never that checkout.
+    const cwd = call.cmd === "factsList" ? call.query.repo : call.cmd === "factsShow" ? call.repo : undefined;
     let args: string[];
     try {
-      args = buildArgs(call, config.home);
+      args = buildArgs(call, cwd && config.home ? resolve(config.home) : config.home);
     } catch (e) {
       return { ok: false, problems: [{ code: "bad_request", detail: (e as Error).message }] };
     }
     const limit = opts.timeoutMs ?? timeoutFor(call);
     let proc: Bun.Subprocess<"ignore", "pipe", "pipe">;
     try {
-      proc = Bun.spawn([config.bin, ...args], {
+      const env = cleanEnv(call.cmd === "send" ? config.userKey : undefined);
+      let bin = config.bin;
+      if (cwd) {
+        if (env.PATH !== undefined) env.PATH = env.PATH.split(delimiter).map((p) => resolve(p)).join(delimiter);
+        if (bin.includes("/")) bin = resolve(bin);
+      }
+      proc = Bun.spawn([bin, ...args], {
+        cwd,
         stdin: "ignore",
         stdout: "pipe",
         stderr: "pipe",
-        env: cleanEnv(call.cmd === "send" ? config.userKey : undefined),
+        env,
       });
     } catch (e) {
       return { ok: false, problems: [{ code: "cli_failed", detail: `could not start ${config.bin}: ${(e as Error).message}` }] };
