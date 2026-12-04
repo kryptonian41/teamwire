@@ -663,6 +663,29 @@ fn the_afk_skill_names_only_commands_that_exist() {
 }
 
 #[test]
+fn the_evidence_refresh_skill_names_only_commands_that_exist() {
+    let skill = example("skills/evidence-refresh/SKILL.md");
+    assert!(
+        skill.starts_with("---\nname: evidence-refresh\ndescription: "),
+        "the front matter names the skill"
+    );
+    let commands = subcommands();
+    let shown = shown_commands(&skill);
+    assert!(
+        shown
+            .iter()
+            .any(|(word, line)| word == "evidence" && line.contains("evidence refresh")),
+        "the evidence-refresh skill does not show `teamwire evidence refresh`"
+    );
+    for (word, line) in &shown {
+        assert!(
+            commands.contains(word),
+            "`teamwire {word}` is not a command: {line}"
+        );
+    }
+}
+
+#[test]
 fn the_promptwire_skill_names_only_commands_that_exist() {
     let skill = example("skills/promptwire/SKILL.md");
     assert!(
@@ -733,10 +756,18 @@ fn the_skill_names_only_commands_and_tools_that_exist() {
         assert!(setup.contains(needed), "the setup list lacks {needed}");
     }
 
+    // The evidence-refresh shape belongs to the skill that maintains the
+    // evidence, so a lead that only picks models never reads it.
+    let evidence = example("skills/evidence-refresh/SKILL.md");
     for shape in NAMES {
+        let (place, text) = if shape == "evidence-refresh" {
+            ("the evidence-refresh skill", &evidence)
+        } else {
+            ("the skill", &skill)
+        };
         assert!(
-            skill.contains(&format!("`{shape}`")),
-            "the skill does not name the shape {shape}"
+            text.contains(&format!("`{shape}`")),
+            "{place} does not name the shape {shape}"
         );
     }
 

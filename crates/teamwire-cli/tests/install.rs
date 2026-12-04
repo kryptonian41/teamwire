@@ -437,6 +437,55 @@ fn install_writes_every_file_beside_the_skill_for_both_harnesses() {
     }
 }
 
+/// Install writes the evidence-refresh skill as a skill of its own in each
+/// harness: `/teamwire:evidence-refresh` in Claude Code, and in pi under the
+/// name `teamwire-evidence-refresh`, from the same source.
+#[test]
+fn install_writes_the_evidence_refresh_skill_for_both_harnesses() {
+    let bed = Bed::new();
+    let pi = fake_pi();
+    let agent = TestHome::new().unwrap();
+    let args = [
+        "install",
+        "--harness",
+        "claude-code,pi",
+        "--evidence",
+        "skip",
+    ];
+    let run = bed.teamwire_pi(&pi, agent.path(), &args, &[]);
+    assert_eq!(run.code, 0, "{}{}", run.out, run.err);
+    let source = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../examples/skills/evidence-refresh/SKILL.md"),
+    )
+    .unwrap();
+    let body = source
+        .strip_prefix("---\nname: evidence-refresh\n")
+        .unwrap();
+
+    let claude = bed
+        .installed_root()
+        .unwrap()
+        .join("skills/evidence-refresh/SKILL.md");
+    assert!(claude.is_file(), "install wrote no {}", claude.display());
+    let text = std::fs::read_to_string(&claude).unwrap();
+    assert!(text.starts_with("---\nname: evidence-refresh\n"), "{text}");
+    assert!(text.contains("\nmetadata:\n  teamwire-sha256: "), "{text}");
+    assert!(text.ends_with(body.split_once("\n---\n").unwrap().1));
+
+    let package = bed
+        .home
+        .path()
+        .join("pi-package/skills/teamwire-evidence-refresh/SKILL.md");
+    assert!(package.is_file(), "install wrote no {}", package.display());
+    let text = std::fs::read_to_string(&package).unwrap();
+    assert_eq!(
+        text.strip_prefix("---\nname: teamwire-evidence-refresh\n"),
+        Some(body),
+        "{text}"
+    );
+}
+
 #[test]
 fn without_a_terminal_or_a_flag_install_keeps_to_claude_code() {
     let bed = Bed::new();

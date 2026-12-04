@@ -826,6 +826,22 @@ fn a_missing_or_changed_afk_skill_fails_like_the_main_skill() {
     assert!(detail_of(&checks, "teamwire plugin").contains("run `teamwire install`"));
 }
 
+#[test]
+fn a_missing_or_changed_evidence_refresh_skill_fails_like_the_main_skill() {
+    let bed = Bed::healthy();
+    let skill = bed.plugin_root().join("skills/evidence-refresh/SKILL.md");
+    assert!(skill.is_file(), "the plugin has no {}", skill.display());
+    std::fs::write(&skill, "changed").unwrap();
+    let checks = bed.checks();
+    assert_eq!(failing(&checks), ["teamwire plugin"]);
+    assert!(detail_of(&checks, "teamwire plugin").contains("another version"));
+
+    std::fs::remove_file(&skill).unwrap();
+    let checks = bed.checks();
+    assert_eq!(failing(&checks), ["teamwire plugin"]);
+    assert!(detail_of(&checks, "teamwire plugin").contains("run `teamwire install`"));
+}
+
 /// Each file beside the lead's skill is part of the plugin: one changed or
 /// missing fails as the skill itself does.
 #[test]
@@ -1355,6 +1371,22 @@ fn pi_on_path_has_its_lead_package_checked() {
         serde_json::json!({ "packages": [dir.display().to_string()] }).to_string(),
     )
     .unwrap();
+    assert_eq!(detail_of(&bed.checks(), "pi lead package"), "installed");
+
+    // The evidence-refresh skill is part of the package: without it the
+    // package is out of date.
+    let evidence = dir.join("skills/teamwire-evidence-refresh/SKILL.md");
+    assert!(
+        evidence.is_file(),
+        "the package has no {}",
+        evidence.display()
+    );
+    let text = std::fs::read_to_string(&evidence).unwrap();
+    std::fs::remove_file(&evidence).unwrap();
+    let checks = bed.checks();
+    assert_eq!(level_of(&checks, "pi lead package"), Level::Warn);
+    assert!(detail_of(&checks, "pi lead package").contains("teamwire install --harness pi"));
+    std::fs::write(&evidence, text).unwrap();
     assert_eq!(detail_of(&bed.checks(), "pi lead package"), "installed");
 
     // A file another binary wrote is a warning that names the fix.

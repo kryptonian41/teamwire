@@ -1052,77 +1052,61 @@ fn the_verify_lines_fail_when_any_verify_fails() {
     );
 }
 
-/// The lead's guide to the user's evidence (ADR 0068) is its own file,
-/// `evidence.md`, like `sets.md` and `recovery.md`: where the copy lives and
-/// that it wins, the four commands, who picks the models, and the refresh
-/// closer's gate. The guide says when to read it. The main skill names it in
-/// its file table for the evidence commands, in the shape table for the
-/// preset, and at the model step, which keeps only the copy's precedence and
-/// its error. The detail lives once, so neither the main skill nor the
-/// reference holds a copy of it.
+/// Keeping the user's evidence current (ADR 0068) is a skill of its own,
+/// `evidence-refresh`: a user asks for it by name, and a lead that only picks
+/// models never loads it. It says where the copy lives and that it wins, the
+/// commands, the consent before a replace, who picks the models, and the
+/// refresh closer's gate, and it hands the team itself to the teamwire skill.
+/// The main skill keeps what model choice needs: the copy's path, that it
+/// wins, and that a broken copy is an error. Neither the main skill nor the
+/// reference keeps a copy of the refresh steps.
 #[test]
 fn the_skill_says_how_to_refresh_the_evidence() {
-    let guide = raw("skills/teamwire/evidence.md");
-    let first = guide
-        .lines()
-        .find(|l| l.starts_with("Read this file when"))
-        .unwrap_or_default();
+    let guide = raw("skills/evidence-refresh/SKILL.md");
+    let head = guide
+        .strip_prefix("---\nname: evidence-refresh\ndescription: ")
+        .and_then(|rest| rest.split_once("\n---\n"))
+        .map(|(description, _)| description)
+        .unwrap_or_else(|| unreachable!("the evidence-refresh skill has no name or description"));
     assert_has(
-        "evidence.md's trigger",
-        first,
+        "the evidence-refresh description",
+        head,
         &[
-            "you check, pull, refresh or apply the user's model evidence",
-            "`teamwire evidence status`, `pull`, `refresh` or `apply`",
-            "an `evidence-refresh` team",
+            "check, update, pull, refresh or apply the model evidence",
+            "Not for picking a member's model",
         ],
     );
-    let start = guide
-        .find("\n## Refreshing the evidence\n")
-        .unwrap_or_else(|| unreachable!("evidence.md has no section Refreshing the evidence"));
-    let lines = guide
-        .get(start + 1..)
-        .unwrap_or_default()
-        .trim_end()
-        .lines()
-        .count();
-    assert!(lines < 40, "the section is {lines} lines");
-    let text = section(
-        &example("skills/teamwire/evidence.md"),
-        "## Refreshing the evidence",
-    );
+    let text = example("skills/evidence-refresh/SKILL.md");
     for needed in [
         "`$TEAMWIRE_HOME/evidence/evidence.json`",
         "That copy wins over the copy built into teamwire",
         "A copy that breaks a rule is an error, never a quiet fallback",
         "`teamwire evidence status`",
+        "`teamwire evidence check <file>`",
         "`teamwire evidence pull`",
         "`teamwire evidence refresh`",
         "`teamwire evidence apply --from DIR`",
+        "Pass `--replace` only when the user said yes to that replacement",
+        "after a zip backup",
+        "load it first, as `teamwire:teamwire` in Claude Code or with `/skill:teamwire` in pi",
         "You pick each member's model",
         "`teamwire evidence check evidence.json` as its local gate",
         "has no fix revert to run",
         "only after the user agrees",
+        "## Done when",
     ] {
-        assert!(text.contains(needed), "the section lacks: {needed}");
+        assert!(
+            text.contains(needed),
+            "the evidence-refresh skill lacks: {needed}"
+        );
     }
     let skill = example("skills/teamwire/SKILL.md");
     assert_has(
-        "the file table",
-        &section(&skill, "## Files beside this skill"),
-        &["| `evidence.md` | You check, pull, refresh or apply the user's model evidence. |"],
-    );
-    assert_has(
-        "the shape table",
-        &section(&skill, "## Pick the shape first"),
-        &["| `evidence-refresh` | Fresh model evidence (`evidence.md`). |"],
-    );
-    assert_has(
         "\"Choose each member's model\"",
         &section(&skill, "## Choose each member's model"),
-        &[
-            "`--for` uses the user's evidence copy over the built-in one; a copy that breaks a rule \
-           is an error (`evidence.md`)",
-        ],
+        &["`--for` reads the user's copy of the evidence, \
+             `$TEAMWIRE_HOME/evidence/evidence.json`, over the built-in one, and a copy that \
+             breaks a rule is an error."],
     );
     let reference = example("skills/teamwire/reference.md");
     for (place, text) in [("the main skill", &skill), ("reference.md", &reference)] {
@@ -1130,10 +1114,12 @@ fn the_skill_says_how_to_refresh_the_evidence() {
             "## Refreshing the evidence",
             "`teamwire evidence apply --from DIR`",
             "`teamwire evidence check evidence.json`",
+            "`evidence.md`",
+            "evidence-refresh",
         ] {
             assert!(
                 !text.contains(copy),
-                "{place} keeps a copy of the evidence guide: {copy}"
+                "{place} keeps a copy of the refresh steps: {copy}"
             );
         }
     }
