@@ -326,10 +326,10 @@ fn the_afk_skill_keeps_a_set_off_unless_the_task_asks() {
     }
 }
 
-/// Every place that counts the presets says six shapes and five steps, and
+/// Every place that counts the presets says seven shapes and five steps, and
 /// the README's table names every preset.
 #[test]
-fn every_count_of_the_presets_says_six_shapes_and_five_steps() {
+fn every_count_of_the_presets_says_seven_shapes_and_five_steps() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let read = |path: &str| flat(&std::fs::read_to_string(root.join(path)).unwrap());
     for path in [
@@ -340,8 +340,8 @@ fn every_count_of_the_presets_says_six_shapes_and_five_steps() {
     ] {
         let text = read(path);
         assert!(
-            text.contains("six team shapes and the five steps")
-                || text.contains("six team shapes and five steps"),
+            text.contains("seven team shapes and the five steps")
+                || text.contains("seven team shapes and five steps"),
             "{path} does not count five steps"
         );
         assert!(

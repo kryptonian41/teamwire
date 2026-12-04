@@ -1269,7 +1269,7 @@ line into the session, as `teamwire_watch` does. The package refuses
 
 ### `teamwire preset [NAME]`
 
-Without a name, lists the six team shapes and the five steps added to a
+Without a name, lists the seven team shapes and the five steps added to a
 team. The `plan-review` and `plan-review-set` steps go before the
 implementers. The `review-set` step goes after the last implementer it
 reads, and the `integrator` and `closer` steps go after the last wave. With a name, prints

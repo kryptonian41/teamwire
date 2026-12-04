@@ -243,6 +243,7 @@ The specs also live in [examples/presets/](examples/presets/).
 | `implement-then-review` | One implementer builds, then one review round reads the finished diff: one fresh reviewer, or one reviewer set. |
 | `contract-split` | One feature must be split across implementers. Use it only as a last resort. |
 | `speckit` | One feature built with GitHub's spec-kit commands. A spec member writes the spec, the plan and the task list, a plan reviewer runs `analyze`, and one implementer runs `implement`. |
+| `evidence-refresh` | Your model evidence needs fresh numbers. Three read-only investigators draft entries, one writer applies them to your evidence folder, a reviewer opens the pages. `teamwire evidence refresh` writes this team with its briefs filled in. |
 | `plan-review` | A wrong plan would waste more than one implementer's work. One fresh agent reads the plan and every brief before any implementer starts. It is a first step, not a shape. |
 | `plan-review-set` | The same first step, read by two or three plan reviewers on different model families, then one reconciler that joins their reports. A set is opt-in. |
 | `review-set` | The review round, read by two or three reviewers on different model families, then one reconciler that writes one report with a section per owner. A set is opt-in. |
