@@ -62,8 +62,11 @@ Nobody has measured what a third reader adds. The sources are in
    and fix the briefs once. Do not read the readers' reports yourself.
 10. A set reads once. Never run a set, or a single reviewer, a second time
     on the same diff or the same plan.
-11. When a reader cannot reach its model, carry on if two families remain.
-    Otherwise replace that reader once, under a new role name, with another
+11. When a reader cannot reach its model, remove it first with
+    `teamwire close <team> --role <role> --stop`, unless its launch failed:
+    a started reader that never reports keeps the reconciler's
+    `set_reconciler_early` warning alive. Then carry on if two families
+    remain. Otherwise replace that reader once, under a new role name, with another
     model of the same family. When the replacement fails too and one family
     is left, no set runs. Tell the user, treat the one report as a single
     review, and add no reconciler.

@@ -3,7 +3,7 @@
   "_why_this_works": "A plan reviewer on one model family shares that family's blind spots. Readers on different families miss different things: in one controlled study, two reviewers of different families found 56.7% of planted errors, against 42.7% for two of the same family, though the study could not tell the family apart from the reviewers' strength. The readers never see each other's reports, so each one stays fresh. The reconciler then checks every finding in the plan and the code, so agreement between readers counts for nothing and one confirmed finding counts in full. You read one report and fix the briefs once. Nobody has measured what a third reader adds.",
   "_when_to_skip": "A team where a single plan reviewer is enough, or where the user did not choose a set. A set is opt-in. A team with one small, clear task needs no plan review at all.",
   "_rules": [
-    "This step takes the place of the single plan reviewer of `teamwire preset plan-review`. Write the plan, the team spec and every brief to files, and run the planning check from the teamwire skill. Then launch the readers alone. Fix the briefs from the reconciler's report, then add the implementers with `teamwire launch --add`. The skill's section 'Sets: several model families on one judging job' holds the order of work.",
+    "This step takes the place of the single plan reviewer of `teamwire preset plan-review`. Write the plan, the team spec and every brief to files, and run the planning check from the teamwire skill. Then launch the readers alone. Fix the briefs from the reconciler's report, then add the implementers with `teamwire launch --add`. The section 'Sets: several model families on one judging job' in the skill's `sets.md` holds the order of work.",
     "A set is opt-in. With the user present, ask which set to use when you settle the plan's questions. Recommend a set when the team has three or more implementers, or when any member's task class is `cross_cutting` or `concurrency_data_loss`. In a run the user is away from, use a set only when the user's task text asks for one.",
     "Pick one model per family: the newest top-tier model of each family that `teamwire models --harness claude-code` and `teamwire models --harness pi` list. The `family` column says which family a model is. Use at least two families, and three when a third is reachable. A set has at most three readers, so with two families leave out `planc`. When more than three families are reachable, keep the three whose top models have the strongest evidence in `teamwire models --for judgement`, and say in the plan why.",
     "Say in the plan when a pick has no measured result for its seat in `teamwire models --for judgement`. The user confirms or swaps each pick.",
@@ -23,7 +23,7 @@
   "title": "Plan review set for CHANGEME",
   "children": [
     {
-      "_note": "On Claude Code, give this member the plugins map from the skill's 'Skills and plugins in members', so it reads no other member's findings through memory. Fill in its harness, model and effort.",
+      "_note": "On Claude Code, give this member the plugins map from the skill's 'Skills and plugins in members', so it reads no other member's findings through memory. On pi, check its harness for a memory feature that would carry them, as that section says. Fill in its harness, model and effort.",
       "role": "plana",
       "title": "Read the plan, reader a",
       "kind": "plan_reviewer",
@@ -35,7 +35,7 @@
       "task": "Review the plan for team myteam before any implementer starts. Read the plan at /abs/path/briefs/PLAN.md, the team spec at /abs/path/briefs/spec.json and every brief in /abs/path/briefs/, then the code in /abs/path/repo that they point at. For each brief, write what it asks the member to build. Then report each place where a member would have to decide, guess or ask, ranked by harm, each with the brief's file and line. Findings only, no fixes. Do NOT edit any file in the repository. If every brief is ready, say so plainly rather than inventing findings. Start your report file with a summary of at most ten lines: the outcome, then what the lead must decide."
     },
     {
-      "_note": "On Claude Code, give this member the plugins map from the skill's 'Skills and plugins in members', so it reads no other member's findings through memory. Fill in its harness, model and effort.",
+      "_note": "On Claude Code, give this member the plugins map from the skill's 'Skills and plugins in members', so it reads no other member's findings through memory. On pi, check its harness for a memory feature that would carry them, as that section says. Fill in its harness, model and effort.",
       "role": "planb",
       "title": "Read the plan, reader b",
       "kind": "plan_reviewer",
@@ -47,7 +47,7 @@
       "task": "Review the plan for team myteam before any implementer starts. Read the plan at /abs/path/briefs/PLAN.md, the team spec at /abs/path/briefs/spec.json and every brief in /abs/path/briefs/, then the code in /abs/path/repo that they point at. For each brief, write what it asks the member to build. Then report each place where a member would have to decide, guess or ask, ranked by harm, each with the brief's file and line. Findings only, no fixes. Do NOT edit any file in the repository. If every brief is ready, say so plainly rather than inventing findings. Start your report file with a summary of at most ten lines: the outcome, then what the lead must decide."
     },
     {
-      "_note": "On Claude Code, give this member the plugins map from the skill's 'Skills and plugins in members', so it reads no other member's findings through memory. Fill in its harness, model and effort. Leave it out when only two families are reachable.",
+      "_note": "On Claude Code, give this member the plugins map from the skill's 'Skills and plugins in members', so it reads no other member's findings through memory. On pi, check its harness for a memory feature that would carry them, as that section says. Fill in its harness, model and effort. Leave it out when only two families are reachable.",
       "role": "planc",
       "title": "Read the plan, reader c",
       "kind": "plan_reviewer",
@@ -60,7 +60,7 @@
     },
     {
       "_launch_after": "every reader of the set has reported",
-      "_note": "On Claude Code, give this member the plugins map from the skill's 'Skills and plugins in members', so it reads no other member's findings through memory. Its report paths name the readers that ran: drop a reader you left out or lost.",
+      "_note": "On Claude Code, give this member the plugins map from the skill's 'Skills and plugins in members', so it reads no other member's findings through memory. On pi, check its harness for a memory feature that would carry them, as that section says. Its report paths name the readers that ran: drop a reader you left out or lost.",
       "role": "planjoin",
       "title": "Join the plan reviews",
       "kind": "reconciler",

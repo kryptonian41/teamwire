@@ -53,7 +53,11 @@ fn the_skill_states_the_twelve_rules_of_a_set() {
         "Do not read the readers' reports yourself.",
         "10. A set reads once. Never run a set, or a single reviewer, a second time on \
          the same diff or the same plan.",
-        "11. When a reader cannot reach its model, carry on if two families remain.",
+        // A started reader that never reports keeps the reconciler's
+        // warning alive, so rule 11 removes it before it carries on.
+        "11. When a reader cannot reach its model, remove it first with \
+         `teamwire close <team> --role <role> --stop`, unless its launch failed",
+        "Then carry on if two families remain.",
         "add no reconciler.",
         "12. For a reader on Claude Code, give the plugins map",
         "no memory feature that carries one reader's findings to another.",

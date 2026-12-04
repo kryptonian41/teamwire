@@ -1,6 +1,6 @@
 # teamwire with spec-kit
 
-Read this file when the team builds a feature with GitHub's spec-kit: before you plan the team, and again at each spec-kit step the main skill names.
+Read this file when the team builds a feature with GitHub's spec-kit: before you plan the team, and again at each step of "The flow" below.
 
 ## Spec-kit features
 
@@ -138,15 +138,17 @@ spec-kit command, so write the form for the member's harness in its brief.
 
 **Remove spec-kit on the pull request branch (REMOVE SPEC-KIT).** When the
 user wants spec-kit's files out of the pull request, cut the pull request
-branch from the implementer's last verified head, the head of its newest
-`PASS`, and make the removal commit there, never on the implementer's own
+branch from the head that ships: the integrator's joined head when the
+stories were split, else the implementer's last verified head, the head of
+its newest `PASS`. Make the removal commit there, never on the implementer's own
 branch. The implementer's check tests `specs/NNN-name/tasks.md`, so a
 removal on its branch fails every later verify, a `FAIL` takes no waiver,
 and `close --role` then refuses it. When the removal is already on the
 implementer's branch, run
 `teamwire amend <team> --role <role> --check CMD --reason TEXT` with a check
 that does not test `tasks.md`, such as its test command alone, then
-`teamwire verify <team> --role <role>` again.
+`teamwire verify <team> --role <role>` again. Amend's note starts the
+member's next generation.
 
 When the user brings a finished `tasks.md`, committed with its `spec.md` and
 `plan.md`, leave out the spec member, but the plan reviewer still runs
@@ -390,9 +392,12 @@ it. Then cut the implementer's branch from that branch.
   spec branch. Every other member of a split, such as a story member or the
   Polish or fix-round member, has a `base` that is not the spec branch, so
   verify flags each merged spec file as
-  `outside-owns:specs/NNN-name/<file>`. Waive each such flag with the
-  notice as the reason, such as
-  `teamwire verify <team> --role <role> --waive outside-owns:specs/NNN-name/spec.md --reason "SPEC AMENDMENT notice m007"`.
+  `outside-owns:specs/NNN-name/<file>`. The notice proves only that the
+  spec member committed: waive such a flag only on the evidence "Verify
+  flags" in `reference.md` asks for, for the final HEAD. The member names
+  each such merge's sha in its report, and a file it also changed, in a
+  commit or a conflict, is its own edit. Then waive, such as
+  `teamwire verify <team> --role <role> --waive outside-owns:specs/NNN-name/spec.md --reason "brought in by merge <sha> of SPEC AMENDMENT m007"`.
 - **One writer of `tasks.md`.** Once an implementer starts, only
   implementers write `tasks.md`: their ticks and the Convergence sections
   that converge appends. The spec member never edits `tasks.md` again, so

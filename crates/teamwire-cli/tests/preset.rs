@@ -1545,8 +1545,16 @@ fn the_speckit_fix_round_states_what_the_pilot_showed() {
         );
     }
     for (place, text) in [("rules", &rules), ("reference", &section)] {
-        let waive = "`teamwire verify <team> --role <role> --waive outside-owns:specs/NNN-name/spec.md --reason \"SPEC AMENDMENT notice m007\"`";
+        // A notice proves only that the spec member committed, so the
+        // waiver rests on the merge evidence "Verify flags" asks for.
+        let waive = "`teamwire verify <team> --role <role> --waive outside-owns:specs/NNN-name/spec.md --reason \"brought in by merge <sha> of SPEC AMENDMENT m007\"`";
         assert!(text.contains(waive), "{place} lacks the waiver: {text}");
+        assert!(
+            text.contains("The notice proves only that the spec member committed")
+                && text.contains("for the final HEAD")
+                && !text.contains("with the notice as the reason"),
+            "{place} waives on the notice alone: {text}"
+        );
     }
     for (place, text) in [("rules", &rules), ("reference", &section)] {
         for needed in [

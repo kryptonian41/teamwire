@@ -3,7 +3,7 @@
   "_why_this_works": "A reviewer on one model family shares that family's blind spots. Readers on different families miss different things: in one controlled study, two reviewers of different families found 56.7% of planted errors, against 42.7% for two of the same family, though the study could not tell the family apart from the reviewers' strength. The readers never see each other's reports, so each one stays fresh. The reconciler then checks every finding in the code, so agreement between readers counts for nothing and one confirmed finding counts in full. Each owner gets one section of one report. Nobody has measured what a third reader adds.",
   "_when_to_skip": "A team where a single reviewer is enough, or where the user did not choose a set. A set is opt-in.",
   "_rules": [
-    "This step is the team's one review round, in the place of the single reviewer of `teamwire preset implement-then-review`. Add the readers with `teamwire launch --add` once the last implementer they read has reported done, and before the integrator and the closer. The skill's section 'Sets: several model families on one judging job' holds the order of work.",
+    "This step is the team's one review round, in the place of the single reviewer of `teamwire preset implement-then-review`. Add the readers with `teamwire launch --add` once the last implementer they read has reported done, and before the integrator and the closer. The section 'Sets: several model families on one judging job' in the skill's `sets.md` holds the order of work.",
     "Every reader reads every diff in the list in its task, each against its own brief. Write one line per implementer: its branch, the base it was cut from, and its brief. A team with one implementer has a list of one. The reconciler's task names the same list and the roles that own code.",
     "A set is opt-in. With the user present, ask which set to use when you settle the plan's questions. Recommend a set when the team has three or more implementers, or when any member's task class is `cross_cutting` or `concurrency_data_loss`. In a run the user is away from, use a set only when the user's task text asks for one.",
     "Pick one model per family: the newest top-tier model of each family that `teamwire models --harness claude-code` and `teamwire models --harness pi` list. The `family` column says which family a model is. Use at least two families, and three when a third is reachable. A set has at most three readers, so with two families leave out `revc`. When more than three families are reachable, keep the three whose top models have the strongest evidence in `teamwire models --for judgement`, and say in the plan why.",
@@ -24,7 +24,7 @@
   "title": "Review set for CHANGEME",
   "children": [
     {
-      "_note": "On Claude Code, give this member the plugins map from the skill's 'Skills and plugins in members', so it reads no other member's findings through memory. Fill in its harness, model and effort.",
+      "_note": "On Claude Code, give this member the plugins map from the skill's 'Skills and plugins in members', so it reads no other member's findings through memory. On pi, check its harness for a memory feature that would carry them, as that section says. Fill in its harness, model and effort.",
       "role": "reva",
       "title": "Review the diffs, reader a",
       "kind": "reviewer",
@@ -36,7 +36,7 @@
       "task": "Review the diffs of team myteam in this list, one line per implementer. Implementer impla: branch myteam/impla, base main, brief \"$TEAMWIRE_HOME/teams/myteam/briefs/impla.md\". Implementer implb: branch myteam/implb, base myteam/impla, brief \"$TEAMWIRE_HOME/teams/myteam/briefs/implb.md\". Read every diff in the list, each with `git diff <base>...<branch>`, and check it against its own brief. Report correctness, security and data-loss bugs, each with its branch, file:line and a concrete failure scenario, and each requirement of a brief that is missing, partly built or built wrong, quoting the brief line. Look for stubbed, empty or hard-coded code that makes a check pass. Findings only, no fixes. Do NOT edit any file in the repository. If every diff is sound, say so plainly rather than inventing findings. Start your report file with a summary of at most ten lines: the outcome, then what the lead must decide."
     },
     {
-      "_note": "On Claude Code, give this member the plugins map from the skill's 'Skills and plugins in members', so it reads no other member's findings through memory. Fill in its harness, model and effort.",
+      "_note": "On Claude Code, give this member the plugins map from the skill's 'Skills and plugins in members', so it reads no other member's findings through memory. On pi, check its harness for a memory feature that would carry them, as that section says. Fill in its harness, model and effort.",
       "role": "revb",
       "title": "Review the diffs, reader b",
       "kind": "reviewer",
@@ -48,7 +48,7 @@
       "task": "Review the diffs of team myteam in this list, one line per implementer. Implementer impla: branch myteam/impla, base main, brief \"$TEAMWIRE_HOME/teams/myteam/briefs/impla.md\". Implementer implb: branch myteam/implb, base myteam/impla, brief \"$TEAMWIRE_HOME/teams/myteam/briefs/implb.md\". Read every diff in the list, each with `git diff <base>...<branch>`, and check it against its own brief. Report correctness, security and data-loss bugs, each with its branch, file:line and a concrete failure scenario, and each requirement of a brief that is missing, partly built or built wrong, quoting the brief line. Look for stubbed, empty or hard-coded code that makes a check pass. Findings only, no fixes. Do NOT edit any file in the repository. If every diff is sound, say so plainly rather than inventing findings. Start your report file with a summary of at most ten lines: the outcome, then what the lead must decide."
     },
     {
-      "_note": "On Claude Code, give this member the plugins map from the skill's 'Skills and plugins in members', so it reads no other member's findings through memory. Fill in its harness, model and effort. Leave it out when only two families are reachable.",
+      "_note": "On Claude Code, give this member the plugins map from the skill's 'Skills and plugins in members', so it reads no other member's findings through memory. On pi, check its harness for a memory feature that would carry them, as that section says. Fill in its harness, model and effort. Leave it out when only two families are reachable.",
       "role": "revc",
       "title": "Review the diffs, reader c",
       "kind": "reviewer",
@@ -61,7 +61,7 @@
     },
     {
       "_launch_after": "every reader of the set has reported",
-      "_note": "On Claude Code, give this member the plugins map from the skill's 'Skills and plugins in members', so it reads no other member's findings through memory. Its report paths name the readers that ran: drop a reader you left out or lost.",
+      "_note": "On Claude Code, give this member the plugins map from the skill's 'Skills and plugins in members', so it reads no other member's findings through memory. On pi, check its harness for a memory feature that would carry them, as that section says. Its report paths name the readers that ran: drop a reader you left out or lost.",
       "role": "revjoin",
       "title": "Join the reviews",
       "kind": "reconciler",

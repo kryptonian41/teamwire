@@ -8,7 +8,7 @@
     "Work out each ticket's file ownership by reading the codebase, never by paraphrasing the ticket. That footprint goes in the brief under 'Files you own' and is the hard boundary.",
     "Wave 1 is every ticket whose blockers are all done. Cap a wave at five members. More than that and the lead spends its whole context on reports.",
     "Two tickets in one wave that touch the same files go in DIFFERENT waves. Worktrees remove the write race, not the merge conflict.",
-    "Settle open questions before wave 1. Every question you answer yourself later becomes a guess made in several fresh contexts at once.",
+    "Settle each question that blocks wave 1 before it launches; a later-stage choice waits for its stage, filled with no default the user did not give. Every question you answer yourself later becomes a guess made in several fresh contexts at once.",
     "Run one wave at a time. Let a wave finish, then recompute what is unblocked. A member that finished may have changed what its dependents need.",
     "Later waves join the SAME team with `teamwire launch --add` and new role names. One team, one archive, one report path. Never run wave 1 and wave 2 as separate teams.",
     "A dependent member's base is its blocker's branch, not main, so it starts on the code it depends on. Launch it only after the blocker reported and `teamwire verify` passed. The integrator merges blockers first, so each merge lands on the code it was written against.",
