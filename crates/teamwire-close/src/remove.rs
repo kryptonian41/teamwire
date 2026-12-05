@@ -130,6 +130,28 @@ fn verify_gap(ctx: &Ctx<'_>, team: &TeamRow, member: &Member) -> Option<String> 
 /// the member's check or owns at or after that time (ADR 0046), so the pass
 /// may have been made with the old check. Verify flags `scope-changed` on a
 /// run that straddles an amend, so a `PASS` recorded later ran the new scope.
+/// Timestamp of the newest `CHECK AMENDED:` note the lead sent `role`, if any.
+pub(crate) fn latest_amend_at(
+    ctx: &Ctx<'_>,
+    role: &Role,
+) -> Result<Option<Timestamp>, teamwire_store::StoreError> {
+    // No `limit`: it would keep the oldest rows, and the newest marker note
+    // can sit behind newer plain notes.
+    let filter = MessageFilter {
+        sender: Some(Actor::Lead),
+        recipient: Some(Recipient::Member(role.clone())),
+        kind: Some(MessageType::Note),
+        ..MessageFilter::default()
+    };
+    let notes = ctx
+        .store
+        .read(|tx| tx.messages(&filter)?.all_or_corrupt())?;
+    Ok(notes
+        .iter()
+        .rfind(|m| m.body.starts_with(AMEND_MARKER))
+        .map(|m| m.created_at))
+}
+
 fn amended_after(
     ctx: &Ctx<'_>,
     team: &TeamRow,

@@ -648,7 +648,7 @@ fn the_main_skill_keeps_each_lifecycle_safeguard() {
             "teamwire handoff <team> --role <role>",
             "teamwire lead --handoff",
             "Add the closer when needed",
-            "required after Fix Round 1, with no reviewer, across multiple branches or on base drift",
+            "once code exists, required on post-review commits, no reviewer, multiple branches, base drift, AFK runs or no CI gate",
             "teamwire close <team> --dry-run",
             "Open the pull requests once the user agrees",
             "`recovery.md`",
@@ -1191,10 +1191,12 @@ fn the_closer_and_fix_round_rules_stay_conditional_and_focused() {
         "\"After the last wave\"",
         &after,
         &[
-            "skip for one reviewed implementer without Fix Round 1, passing verify and unchanged base",
+            "skip for one non-AFK implementer verified before review with unchanged base and CI covering the gate",
             "skip report-wording nits and live-eval loops before E2E",
-            "Run standalone post-closer Fix Round 2 only for bugs, broken gates, conflicts or test gaps",
-            "fold 1-2 line fixes into push/PR",
+            "The closer pins each check to verify's sha",
+            "Run standalone Fix Round 2 only for bugs, broken gates, conflicts or test gaps",
+            "When the owner (not an integrator) opens the PR, fold trivial non-behavioral 1-2 line tweaks into push/PR (owner runs check first)",
+            "scoped check (new role) on behavioral PR fixes",
             "run a scoped closer check on behavioral ones",
         ],
     );
@@ -1204,8 +1206,8 @@ fn the_closer_and_fix_round_rules_stay_conditional_and_focused() {
         "closer.json",
         &closer_preset,
         &[
-            "single-implementer team whose reviewer found zero code fixes needed",
-            "fold trivial 1-2 line fixes into the push/PR reprompt",
+            "non-AFK single-implementer team whose HEAD passed `teamwire verify` at or before a completed review round",
+            "fold trivial non-behavioral 1-2 line tweaks into the push/PR reprompt and have the owner run its check before pushing",
             "skip long live-eval loops when a dedicated E2E step follows",
         ],
     );
@@ -1224,6 +1226,7 @@ fn the_closer_and_fix_round_rules_stay_conditional_and_focused() {
             "inspect post-review (Fix Round 1) commits for regressions",
             "Do not report report-wording, ADR-phrasing or drafted PR-body prose nitpicks",
             "Do not run long live-eval loops when a dedicated E2E step follows",
+            "When your brief asks for a scoped check of a single post-PR commit on one member",
         ],
     );
 }

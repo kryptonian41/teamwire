@@ -736,7 +736,13 @@ again (CLS-9). `--unverified` overrides it too. A whole-team close, and its
 <team>, and <n> implementer branch(es) have commits; add one from teamwire
 preset closer, or close anyway if the user said so.` when no closer of the
 team has reported (a removed closer's report counts) and `n`, the number of
-implementers whose branch has a commit its base does not, is at least 1. The
+implementers whose branch has a commit its base does not, is at least 1 —
+except on a non-AFK team with exactly 1 committed implementer whose current
+HEAD already passed `teamwire verify` at or before a completed review round
+(a reconciler `done` for a review set, or a non-handoff reviewer `done` in
+its current generation), still has a valid newest `PASS` at HEAD (not
+superseded by `FAIL`/`FLAGGED` or a later `teamwire amend`), and whose
+target base has not drifted from `base_sha`. The
 close still goes on, and the exit code does not change.
 A whole-team close, and its `--dry-run`, also print on stderr `warning: <n>
 fact proposals from this team are undecided: teamwire facts list --team

@@ -84,7 +84,7 @@ fn team_plan(ctx: &Ctx<'_>, team: &TeamRow, members: &[Member], opts: &CloseOpts
     plan.facts_warning = fact_sheet::proposals_warning(ctx, team);
     let team_dir = ctx.home.join("teams").join(team.name.as_str());
     if team.state == TeamState::Open {
-        plan.closer_warning = crate::closer::warning(ctx, &team.name, members);
+        plan.closer_warning = crate::closer::warning(ctx, team, members);
         plan.refusals
             .extend(facts::member_refusals(ctx, &team.name, members));
         plan.refusals.extend(crate::afk::report_refusal(ctx, team));

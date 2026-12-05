@@ -86,7 +86,9 @@ claims into evidence and write one integrated report.
   current target base. Do not report report-wording, ADR-phrasing or
   drafted PR-body prose nitpicks unless a factual claim about shipped
   code is wrong. Do not run long live-eval loops when a dedicated E2E
-  step follows.
+  step follows. When your brief asks for a scoped check of a single
+  post-PR commit on one member, run `teamwire verify <team> --role <role>`,
+  pin, revert-check and run the local gate for that member's head only.
 - Name every place two teammates' work contradicts or breaks each other.
 - You do not edit source (the temporary clone aside), do not commit, and do not message any other
   agent. You report; the parent decides which findings to act on and

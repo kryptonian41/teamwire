@@ -60,16 +60,15 @@ the current members stopped.
 3. Launch, then start the watch.
 4. Waves, each through the planning check, until the last planned member reports. One review round reads each finished diff: one reviewer, or a reviewer set the user chose.
 5. Integrator, when branches join (`teamwire preset integrator`).
-6. Closer (`teamwire preset closer`), with a new watch, when required below.
-7. Triage real closer findings, at most two fix rounds per owner, then `teamwire verify`.
+6. Closer (`teamwire preset closer`), new watch, when required below.
+7. Triage closer findings, at most two fix rounds per owner, then `teamwire verify`.
 8. Pull requests once the user agrees, then one comment round.
 9. `teamwire metrics`, accept or reject each fact proposal, then `teamwire close`.
 
-Leads stop early at steps 5 to 9. When `TEAM-COMPLETE` arrives, come back to
-this list. While the team has an implementer and no closer has reported, the line says
+Leads stop early at steps 5 to 9. When `TEAM-COMPLETE` arrives, check this
+list. With an implementer and no closer:
 `TEAM-COMPLETE 3/3 done. If no wave is due: add the integrator when branches join, then the closer (teamwire preset closer).`
-and close prints `warning: no closer reported` but still runs: close without
-a closer only when the user said so.
+and close prints `warning: no closer reported` when required below.
 
 ## Pick the shape first: most coding work needs one writer
 
@@ -455,21 +454,22 @@ That round is one reviewer, or one reviewer set and its reconciler.
    decides nothing. A clean merge is not evidence. On conflict, reprompt
    the later owner to merge and resolve it. Read `teamwire log`
    beside reports.
-2. **Add the closer when needed** (`closer` preset, new watch): required
-   after Fix Round 1, with no reviewer, across multiple branches or on base
-   drift; skip for one reviewed implementer without Fix Round 1, passing
-   verify and unchanged base. Fill `Local gate:`, `Gates left to CI:`, and
-   list each member's `setup` in the
-   closer's task. Focus on Fix Round 1 diffs, reverts and trial merge; skip
-   report-wording nits and live-eval loops before E2E. Pin each check to
-   verify's sha. A branch name is not a commit. Run
-   `teamwire verify <team> --role <role> --pinned-in <clone path>` and take
+2. **Add the closer when needed** (`closer` preset, new watch): once code
+   exists, required on post-review commits, no reviewer, multiple branches,
+   base drift, AFK runs or no CI gate; skip for one non-AFK implementer
+   verified before review with unchanged base and CI covering the gate. Fill
+   `Local gate:`, `Gates left to CI:`, and list each member's `setup` in the
+   closer's task. Focus on post-review diffs, reverts and trial merge; skip
+   report-wording nits and live-eval loops before E2E. The closer pins each
+   check to verify's sha. A branch name is not a commit. It runs
+   `teamwire verify <team> --role <role> --pinned-in <clone path>` and takes
    evidence only on exit 0; no sha or placeholder exit code is no evidence.
    Compare **Decisions I made** with `teamwire decisions <team>`.
 3. **Triage, then run the fix round.** Never ask a reviewer for fixes. Run
-   standalone post-closer Fix Round 2 only for bugs, broken gates, conflicts
-   or test gaps; drop report-wording nits and fold 1-2 line fixes into
-   push/PR. Send each owner its findings in one reprompt, in one turn:
+   standalone Fix Round 2 only for bugs, broken gates, conflicts or test
+   gaps; drop wording nits. When the owner (not an integrator) opens the PR,
+   fold trivial non-behavioral 1-2 line tweaks into push/PR (owner runs check
+   first). Send each owner its findings in one reprompt, in one turn:
    `teamwire send <team> --to <owner> --type reprompt --file <findings>`.
    A reprompt follows the claim rule of a brief. Verify each fix with
    `teamwire verify <team> --role <owner>`. Allow one review round, by one
@@ -477,8 +477,8 @@ That round is one reviewer, or one reviewer set and its reconciler.
    owner, and never a second review round on the same diff. The round on pull
    request comments comes once more
    on top of these. Reprompt the integrator to merge and rerun the gate.
-   Never rerun the closer except a scoped check on behavioral PR fixes;
-   report its grades.
+   Never rerun the closer except a scoped check (new role) on behavioral PR
+   fixes; report its grades.
 4. **Run the check that judges the branches**: `teamwire verify <team>`, or
    `--role <role>`. Read every flag; let no branch merge past one you have
    not read. Waive one with `--waive FLAG --reason TEXT`. A flag that a base merge raised
