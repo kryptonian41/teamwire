@@ -319,7 +319,8 @@ design.
 </picture>
 
 The dashboard in [`ui/`](ui/) runs `teamwire ... --json` on a timer and
-serves the page on `127.0.0.1`. It is read-only by default.
+serves the page on `127.0.0.1`. Its Memory page reads the fact sheet,
+`facts.db`, directly and read-only (ADR 0069). It is read-only by default.
 
 ```bash
 (cd ui && bun install --frozen-lockfile)  # once per checkout
