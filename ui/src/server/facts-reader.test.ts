@@ -223,6 +223,7 @@ test("with a writer holding the store open, the reader sees its commits and leav
     insertSeed(writer, { i: 60, scope: "machine", updated_at: T(40), text: "written by an open writer" });
     const held = sides(store);
     expect(held.length).toBe(2);
+    const before = { store: fingerprint(store), wal: fingerprint(`${store}-wal`) };
     expect(ids({ repo: "machine" })[0]).toBe("f060");
     const tried = ok(readStore(store, FACTS_SCHEMA, (q) => {
       try {
@@ -234,6 +235,8 @@ test("with a writer holding the store open, the reader sees its commits and leav
     }));
     expect(tried).toContain("readonly");
     expect(sides(store)).toEqual(held);
+    // The reader neither wrote nor checkpointed: the writer's pages are still only in -wal.
+    expect({ store: fingerprint(store), wal: fingerprint(`${store}-wal`) }).toEqual(before);
     // The writer still writes after the reader has come and gone.
     writer.run("DELETE FROM revisions WHERE entry_ulid = ?", [ulidOf(60)]);
     writer.run("DELETE FROM entries WHERE ulid = ?", [ulidOf(60)]);
