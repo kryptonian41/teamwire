@@ -145,7 +145,7 @@ it, and a read-only open of a missing file creates nothing (WAT-11). No
 command holds `team.db` and `facts.db` open for writing at once (ADR 0016):
 it reads the team row first, closes that transaction, then writes
 `facts.db`. Besides teamwire, the dashboard's server in `ui/` reads
-`facts.db` directly, read-only, for the Memory page's lists (ADR 0069), and
+`facts.db` directly, with writes refused, for the Memory page's lists (ADR 0069), and
 asks the CLI for status; a schema change must update its reader too. Its
 tables (exact DDL in `crates/teamwire-store/src/facts/schema_v1.sql`):
 

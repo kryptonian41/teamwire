@@ -30,19 +30,32 @@ The user made these decisions on 2026-12-07 (fact sheet f107 and f108).
    `teamwire` command is added. The reader is
    `ui/src/server/facts-reader.ts`, over a generic read-only opener in
    `ui/src/server/store-reader.ts` that a later `team.db` reader could use.
-2. **Read-only, and nothing left behind.** The reader refuses a store
+2. **The reader writes nothing of its own.** The reader refuses a store
    whose `application_id` is not `0x54574654` or whose `user_version` is
    above 1, naming the version, as teamwire's own `found` check does. It
-   sets `query_only` and teamwire's busy timeout of 5 seconds, runs each
-   request in one read transaction, and closes the store before the request
-   answers, so it never holds up teamwire's checkpoints. When a writer has
-   the store open, the reader opens it read-only and uses the writer's
-   `-wal` and `-shm` files. When no side file exists, Bun's macOS SQLite
-   cannot open a WAL store read-only, because it cannot create the
-   shared-memory file. The reader then opens it read-write with
-   `query_only` on and persistent WAL off, so its close removes the side
-   files its read made. teamwire's Rust reader reaches the same end with a
-   second short read-write open (WAT-11).
+   sets `query_only`, which refuses every write statement, and teamwire's
+   busy timeout of 5 seconds. It runs each request in one read transaction
+   and closes the store before the request answers, so it never holds up
+   teamwire's checkpoints. When both side files exist, a writer holds the
+   store, and the reader opens it read-only and uses the writer's `-wal` and
+   `-shm` files. Otherwise Bun's macOS SQLite cannot open a WAL store
+   read-only, because it cannot create the shared-memory file, so the reader
+   opens it read-write with `query_only` on and persistent WAL off. Its
+   close then removes the side files its read made. teamwire's Rust reader
+   reaches the same end with a second short read-write open (WAT-11).
+   Two effects follow, and both match teamwire's own reader:
+   - When the read-write connection closes last, SQLite checkpoints: it
+     copies pages another process already committed from `-wal` into
+     facts.db. So a read can change the file's bytes and modified time, with
+     no data of the dashboard's own. The data stays correct.
+   - When the read-only connection closes last, after the writer, nobody
+     removes the writer's side files. They stay until teamwire's next
+     read-write open removes them.
+   A writer can close between the reader's side-file check and its first
+   read. Its close deletes the side files, and the read-only open fails with
+   SQLITE_CANTOPEN. The reader then checks the side files again and opens
+   once more by the right path. It retries once, never in a loop, and a
+   second failure is a refusal.
 3. **A repository is a `repo_key`.** The page offers one repository per
    `repo_key`, the repository's shared `.git` folder, whatever checkout
    wrote its entries. Its name is the main checkout's folder name. The
@@ -83,7 +96,7 @@ The user made these decisions on 2026-12-07 (fact sheet f107 and f108).
   TypeScript and passes the matching entries to SQL as one bound JSON array.
   Each search reads every entry's newest text, which is cheap at the size
   a fact sheet reaches.
-- The dashboard still writes nothing to facts.db. Accepting, rejecting,
+- The dashboard still writes no fact. Accepting, rejecting,
   retiring and purging stay in the CLI.
 - The history panel still comes from `teamwire facts show`, run in the
   entry's checkout, because only teamwire works out its status.

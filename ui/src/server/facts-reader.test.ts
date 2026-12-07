@@ -191,7 +191,7 @@ test("the status step reads only the entries it names", () => {
 const fingerprint = (path: string) => ({ sha: createHash("sha256").update(readFileSync(path)).digest("hex"), mtime: statSync(path).mtimeMs });
 const sides = (path: string) => [`${path}-wal`, `${path}-shm`].filter((p) => existsSync(p));
 
-test("a read changes no byte of the store, keeps its modified time, and leaves no side file", () => {
+test("a read writes nothing of its own: alone on the store, its bytes, modified time and side files stay as they were", () => {
   const before = fingerprint(store);
   expect(sides(store)).toEqual([]);
   ok(listRepos(store));

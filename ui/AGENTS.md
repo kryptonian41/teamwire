@@ -86,17 +86,24 @@ covers the Rust code. Its cargo commands and gates do not cover this folder.
 - The one database the server opens is `$TEAMWIRE_HOME/facts/facts.db`,
   through `src/server/facts-reader.ts` over `src/server/store-reader.ts`
   (ADR 0069). Its rules:
-  - Read only. `query_only` is on for every connection, and no route writes
-    a fact: accept, reject, retire and purge stay in the CLI.
+  - The reader writes nothing of its own. `query_only` is on for every
+    connection, and no route writes a fact: accept, reject, retire and purge
+    stay in the CLI. When its connection closes last, SQLite may copy another
+    process's committed pages from `-wal` into facts.db (a checkpoint), as
+    teamwire's own reader does. Never claim that a read leaves the file's
+    bytes or modified time unchanged.
   - Refuse a store whose `application_id` is not `0x54574654` or whose
     `user_version` is above 1, with a message that names the version. The page
     shows the refusal, never an empty list. A missing file is "No fact store
     yet", not an error.
-  - Leave no `-wal` or `-shm` file that was not there before, and change no
-    byte or modified time of the store. With side files present, open
-    read-only. Without them, open read-write with `query_only` on and
-    `SQLITE_FCNTL_PERSIST_WAL` off, because Bun's macOS SQLite cannot open a
-    WAL store read-only then.
+  - Leave no `-wal` or `-shm` file of its own. With both side files present
+    (a writer holds the store), open read-only. Otherwise open read-write with
+    `query_only` on and `SQLITE_FCNTL_PERSIST_WAL` off, because Bun's macOS
+    SQLite cannot open a WAL store read-only then. If the writer closes between
+    the check and the first read, its side files vanish and the read-only open
+    fails with SQLITE_CANTOPEN: check again and open once more, never in a
+    loop. When the read-only connection closes last, the writer's side files
+    stay until teamwire's next read-write open removes them.
   - Open per request and close before answering: one read transaction, never
     held between requests, so teamwire's checkpoints are not held up. Busy
     timeout 5 s, as teamwire's.
