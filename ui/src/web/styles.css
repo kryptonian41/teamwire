@@ -543,6 +543,7 @@ th.num, td.num { text-align: right; white-space: nowrap; font-variant-numeric: t
 .memory-states { grid-column: span 4; display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); margin: 0; padding: var(--s2) var(--s3); border: 1px solid var(--line); border-radius: var(--r-lg); }
 .memory-states legend { padding: 0 var(--s1); font-weight: 500; font-size: var(--t-small); }
 .memory-states label { display: flex; gap: var(--s1); align-items: center; font-weight: 400; }
+.memory-states input { width: auto; padding: 0; }
 .memory-pager { display: flex; gap: var(--s3); align-items: center; margin: var(--s3) 0; }
 .memory-pager .btn:disabled { opacity: 0.5; cursor: default; }
 .memory-context { display: flex; flex-wrap: wrap; gap: var(--s3); align-items: center; justify-content: space-between; margin: var(--s4) 0; }

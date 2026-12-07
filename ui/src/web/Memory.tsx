@@ -76,7 +76,7 @@ export function Memory({ team }: { team?: string }) {
       <p className="lede">{team ? <>Entries written by <strong>{team}</strong>, across all scopes.</> : "Browse graded facts and stored decisions across every repository."}</p>
       {team && <p className="quiet">The Decisions tab shows excerpts from member reports, not these stored decisions.</p>}
     </div>
-    <form key={JSON.stringify(query)} className="memory-filters" role="search" onSubmit={apply}>
+    <form key={`filters:${JSON.stringify(query)}`} className="memory-filters" role="search" onSubmit={apply}>
       <Pickers query={query} team={team} repos={repos} teams={teams}/>
       <label className="memory-wide">Search entry text<input name="grep" type="search" maxLength={200} defaultValue={query.grep} placeholder="Words in the latest revision, or an ID such as f042"/></label>
       <Choices name="scope" label="Scope" any="Any scope" options={FactScope.options} initial={query.scope}/>
@@ -89,7 +89,7 @@ export function Memory({ team }: { team?: string }) {
     </form>
     {validation && <ErrorNote>{validation}</ErrorNote>}
     {fromHash.dropped && <ErrorNote>This link's filters could not be read, so the page shows the default view.</ErrorNote>}
-    <LivePage key={JSON.stringify(query)} query={query} setQuery={setQuery} refresh={`${tick}:${serial}`} onRefresh={()=>reload(n=>n+1)}/>
+    <LivePage key={`page:${JSON.stringify(query)}`} query={query} setQuery={setQuery} refresh={`${tick}:${serial}`} onRefresh={()=>reload(n=>n+1)}/>
   </section>;
 }
 
