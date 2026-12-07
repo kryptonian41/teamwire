@@ -5,6 +5,7 @@ import { join } from "node:path";
 import live from "../../fixtures/memory.json";
 import snapshot from "../../fixtures/archive-memory.json";
 import { MAX_FILE_BYTES } from "../shared/api.ts";
+import type { FactsListArgs } from "../shared/memory.ts";
 import { createApp } from "./app.ts";
 import { createRunner } from "./cli.ts";
 import { readArchiveMemory } from "./files.ts";
@@ -47,28 +48,45 @@ beforeAll(async () => {
 });
 afterAll(async () => { await rm(home, { recursive: true, force: true }); });
 
-for (const detail of [false, true]) test(`live ${detail ? "detail" : "list"}: validated CLI shapes, all warnings, one explicit checkout`, async () => {
-  const query = new URLSearchParams({ repo, ...(detail ? {} : { grep: "--stop & <text>", scope: "repository", status: "suspect", team: "payments", grade: "read", kind: "fact" }) });
-  const res = await get(`/api/memory${detail ? "/f002" : ""}?${query}`);
+const listArgs = (): FactsListArgs => ({ repo, grep: "--stop & <text>", scope: "repository", status: ["suspect", "current"], team: "payments", grade: "read", kind: "fact" });
+const visibleEntries = () => live.entries.map(({entry, ...row}) => {
+  const {client_key, ...visible} = entry;
+  return {...row, entry: visible};
+});
+test("live detail: validated CLI shape, all warnings, one explicit checkout", async () => {
+  const res = await get(`/api/memory/f002?${new URLSearchParams({ repo })}`);
   expect(res.status).toBe(200);
   const body = await res.json();
   expect(body.repo).toBe(repo);
-  expect(body.entries).toEqual(live.entries.map(({entry, ...row}) => {
-    const {client_key, ...visible} = entry;
-    return {...row, entry: visible};
-  }));
+  expect(body.entries).toEqual(visibleEntries());
   const {args, cwd} = JSON.parse(body.errors[0]);
   expect(cwd).toBe(repo);
-  expect(args.slice(0,4)).toEqual(["--home", home, "facts", detail ? "show" : "list"]);
-  expect(args.slice(4).sort()).toEqual((detail ? ["f002", "--history", "--json"] : ["--all", "--grep=--stop & <text>", "--scope=repository", "--status=suspect", "--team=payments", "--grade=read", "--kind=fact", "--json"]).sort());
+  expect(args.slice(0,4)).toEqual(["--home", home, "facts", "show"]);
+  expect(args.slice(4).sort()).toEqual(["f002", "--history", "--json"].sort());
 });
+test("facts list: every filter one item, --status repeated, run in the given checkout", async () => {
+  const res = await createRunner({ bin: join(home, "reader"), home })({ cmd: "factsList", query: listArgs() });
+  if (!res.ok) throw new Error(res.problems[0]?.detail);
+  const entries: unknown = res.data.entries;
+  expect(entries).toEqual(visibleEntries());
+  const {args, cwd} = JSON.parse(res.data.errors[0]!);
+  expect(cwd).toBe(repo);
+  expect(args.slice(0,4)).toEqual(["--home", home, "facts", "list"]);
+  expect(args.slice(4).sort()).toEqual(["--all", "--grep=--stop & <text>", "--scope=repository", "--status=suspect", "--status=current", "--team=payments", "--grade=read", "--kind=fact", "--json"].sort());
+});
+for (const [name, bad] of Object.entries({ relative: { repo: "relative" }, "no status": { status: [] }, "a stored state": { status: ["active"] }, "a dash team": { team: "-x" }, "an unknown filter": { at: "HEAD" } })) {
+  test(`facts list refuses ${name}`, async () => {
+    const res = await createRunner({ bin: join(home, "reader"), home })({ cmd: "factsList", query: { ...listArgs(), ...bad } as never });
+    expect(res).toMatchObject({ ok: false, problems: [{ code: "bad_request" }] });
+  });
+}
 
 test("default read context is explicit; omitted optional metadata stays readable", async () => {
-  const res = await get("/api/memory");
+  const res = await get("/api/memory/f002");
   expect(res.status).toBe(200);
   const body = await res.json();
   expect(body.repo).toBe(process.cwd());
-  expect(JSON.parse(body.errors[0]).args).toContain("--all");
+  expect(JSON.parse(body.errors[0]).args).toContain("--history");
   expect(body.entries[2].entry.revisions[0].grade).toBeNull();
   expect(body.entries[2].entry.revisions[0].evidence).toEqual({decided_by:"user",decided_on:"2026-11-01"});
 });
@@ -77,7 +95,7 @@ test("installed-style default uses the non-repo server directory without any run
   // a Git checkout nor a teams/ directory. The child reports its actual cwd.
   const cwd = spyOn(process, "cwd").mockReturnValue(home);
   try {
-    const res = await get("/api/memory");
+    const res = await get("/api/memory/f002");
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.repo).toBe(home);
@@ -86,18 +104,20 @@ test("installed-style default uses the non-repo server directory without any run
 });
 
 test("absent optional fields and explicit null evidence parse without inventing a grade", async () => {
-  const res = await get("/api/memory?grep=optional");
-  expect(res.status).toBe(200);
-  const decision = (await res.json()).entries[2];
+  const res = await createRunner({ bin: join(home, "reader"), home })({ cmd: "factsList", query: { repo, grep: "optional" } });
+  if (!res.ok) throw new Error(res.problems[0]?.detail);
+  const decision = res.data.entries[2]!;
   expect(decision.grade).toBeUndefined();
   expect(decision.entry.purge).toBeUndefined();
-  expect(decision.entry.revisions[0].evidence.source).toBeNull();
+  expect(decision.entry.revisions[0]!.evidence.source).toBeNull();
 });
-for (const suffix of ["?repo=relative", "?repo=/%00", "?kind=check", "?grade=lead", "?status=active", "?scope=all", "?team=-x", "?grep=x%0Ay", "?grep=", "?at=HEAD", "?repo=/a&repo=/b", "/--help", "/f002?team=payments"]) test(`refuses memory query ${suffix}`, async () => {
+for (const suffix of ["?repo=relative", "?repo=/%00", "?kind=check", "?grade=lead", "?status=active", "?scope=all", "?team=-x", "?grep=x%0Ay", "?grep=", "?at=HEAD", "?repo=/a&repo=/b", "/--help", "/f002?team=payments",
+  "?state=current", "?state=active,active", "?state=", "?after=2026-12-01", "?after=x~01KZ0000000000000000000001", "?repo=machines", "/repos?repo=/a", "/teams?team=x",
+  "/status", "/status?ids=", "/status?ids=f001", "/status?ids=01KZ0000000000000000000001&repo=/a", `/status?ids=${Array(31).fill("01KZ0000000000000000000001").join(",")}`]) test(`refuses memory query ${suffix}`, async () => {
   expect((await get(`/api/memory${suffix}`)).status).toBe(400);
 });
 
-for (const suffix of ["", "/f002"]) for (const [name, why] of [["wrong-checkout", "does not exist"], ["reader", "not a directory"]] as const) {
+for (const suffix of ["/f002"]) for (const [name, why] of [["wrong-checkout", "does not exist"], ["reader", "not a directory"]] as const) {
   test(`bad read directory on /api/memory${suffix}: ${why}`, async () => {
     const dir = join(home, name);
     const res = await get(`/api/memory${suffix}?${new URLSearchParams({ repo: dir })}`);
@@ -121,19 +141,18 @@ test("two otherwise valid statuses cannot silently choose the last one", async (
 });
 
 test("a partial CLI exit preserves entries, JSON warnings and the process warning", async () => {
-  const res = await get("/api/memory?grep=partial");
-  expect(res.status).toBe(200);
-  const body = await res.json();
-  expect(body.entries[0].display_id).toBe("f001");
-  expect(JSON.parse(body.errors[0]).args).toContain("--grep=partial");
-  expect(body.errors).toContainEqual(expect.stringContaining("exited 2: one store unavailable"));
+  const res = await createRunner({ bin: join(home, "reader"), home })({ cmd: "factsList", query: { repo, grep: "partial" } });
+  if (!res.ok) throw new Error(res.problems[0]?.detail);
+  expect(res.data.entries[0]!.display_id).toBe("f001");
+  expect(JSON.parse(res.data.errors[0]!).args).toContain("--grep=partial");
+  expect(res.problems).toContainEqual(expect.objectContaining({ detail: expect.stringContaining("exited 2: one store unavailable") }));
 });
 
 test("malformed nested CLI shape is an error", async () => {
-  const res = await get("/api/memory?grep=malformed");
-  expect(await res.json()).toMatchObject({code:"shape_changed"});
+  const res = await createRunner({ bin: join(home, "reader"), home })({ cmd: "factsList", query: { repo, grep: "malformed" } });
+  expect(res).toMatchObject({ ok: false, problems: [{ code: "shape_changed" }] });
 });
-for (const p of ["/api/memory", "/api/memory/f002", path(1)]) test(`read-only authenticated ${p}`, async () => {
+for (const p of ["/api/memory", "/api/memory/f002", "/api/memory/repos", "/api/memory/teams", "/api/memory/status?ids=01KZ0000000000000000000001", path(1)]) test(`read-only authenticated ${p}`, async () => {
   expect((await get(p,false)).status).toBe(403);
   expect((await get(p,true,"POST")).status).toBe(405);
 });
