@@ -286,3 +286,31 @@ test("search lowers every letter, not only ASCII, as teamwire facts list --grep 
   expect(found("ÄRGER ÜBER")).toEqual(["f001"]);
   expect(found("ARGER")).toEqual(["f002"]);
 });
+
+test("side files that vanish between the check and the first read cost one retry, not a refusal", () => {
+  const path = join(root, "race-home", "facts.db");
+  writeFactsStore(path, [{ i: 1, scope: "machine", updated_at: T(1), text: "x" }]);
+  // The check sees a writer's side files; the writer closes before the read, and SQLite removes them.
+  let checks = 0;
+  const vanished = () => ++checks === 1;
+  const read = readStore(path, FACTS_SCHEMA, (q) => q.get<{ n: number }>("SELECT count(*) AS n FROM entries")?.n, { sideFilesPresent: vanished });
+  expect(read).toEqual({ state: "ok", data: 1 });
+  expect(checks).toBe(2);
+  expect(sides(path)).toEqual([]);
+});
+
+test("a second failure after the retry is still refused", () => {
+  const path = join(root, "race-twice-home", "facts.db");
+  writeFactsStore(path, [{ i: 1, scope: "machine", updated_at: T(1), text: "x" }]);
+  let checks = 0;
+  const read = readStore(path, FACTS_SCHEMA, () => 1, { sideFilesPresent: () => (++checks, true) });
+  expect(read.state).toBe("refused");
+  expect(checks).toBe(2);
+});
+
+for (const keep of ["-shm", "-wal"]) test(`a lone empty ${keep} file left by a crash does not refuse the store`, () => {
+  const path = join(root, `lone${keep}-home`, "facts.db");
+  writeFactsStore(path, [{ i: 1, scope: "machine", updated_at: T(1), text: "x" }]);
+  writeFileSync(`${path}${keep}`, "");
+  expect(readStore(path, FACTS_SCHEMA, (q) => q.get<{ n: number }>("SELECT count(*) AS n FROM entries")?.n)).toEqual({ state: "ok", data: 1 });
+});
