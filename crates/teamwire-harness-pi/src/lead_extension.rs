@@ -1,8 +1,9 @@
 //! The extension of teamwire's lead package for pi (ADR 0030). pi loads it in
 //! every session, members included, so it acts only in a session that is
 //! not a member's. There it registers the lead's MCP server, keeps the
-//! session's state file, runs the lead Stop hook at the end of each run and
-//! the lead's tool hook on each tool call (ADR 0035), and runs
+//! session's state file, records the context reading at each turn's end
+//! (ADR 0051), runs the lead Stop hook at the end of each run and the lead's
+//! tool hook on each tool call (ADR 0035), and runs
 //! `teamwire watch` and `teamwire pr-watch` itself (ADR 0039): each line
 //! either prints reaches the model as a steered message after the current
 //! turn's tool calls, and starts a turn when pi is idle. pi has no tool like
@@ -14,7 +15,7 @@
 
 use serde_json::json;
 
-use crate::extension::{CONFIG_SLOT, IMPORTS, SHARED, STATE_SUFFIX, home_args};
+use crate::extension::{CONFIG_SLOT, FILL_ENTRY, IMPORTS, SHARED, STATE_SUFFIX, home_args};
 
 /// The tool that starts a watch.
 pub(crate) const WATCH_TOOL: &str = "teamwire_watch";
@@ -52,6 +53,7 @@ pub(crate) fn render(v: &LeadValues<'_>) -> String {
         "watchMessage": WATCH_MESSAGE,
         "watchStartMs": WATCH_START_MS,
         "leadSessionVar": LEAD_SESSION_VAR,
+        "fillEntry": FILL_ENTRY,
     });
     [HEAD, IMPORTS, LEAD_IMPORTS, SHARED, LEAD_MAIN]
         .concat()
@@ -286,6 +288,9 @@ export default function (pi: ExtensionAPI) {
     if (lead) registerLead(ctx.sessionManager.getSessionId());
   });
   holdOnSettle(pi, () => lead, [...TW.homeArgs, "hook", "lead-stop", "--harness", "pi"]);
+  // The lead's tool hook reads this to tell the lead its context passed its
+  // handoff point (ADR 0051).
+  recordFill(pi, () => lead);
 
   // A quit, a reload or a switch to another session ends this session's
   // watches; the lead starts them again from the session it then runs.
@@ -416,5 +421,17 @@ mod tests {
         assert!(!text.contains("TEAMWIRE_TOKEN_FILE:"));
         // The shared state code is there once.
         assert_eq!(text.matches("function writeState").count(), 1);
+    }
+
+    /// The lead's tool hook reads the lead's context from the newest
+    /// `teamwire.fill` entry in its session file (ADR 0051), and only this
+    /// extension writes one in a lead's session.
+    #[test]
+    fn the_lead_records_its_context_reading_at_each_turn_end() {
+        let text = render(&values());
+        assert_eq!(config_of(&text)["fillEntry"], FILL_ENTRY);
+        assert_eq!(text.matches("function recordFill").count(), 1);
+        assert!(text.contains("recordFill(pi, () => lead);"), "{text}");
+        assert!(text.contains("customType: TW.fillEntry"));
     }
 }
