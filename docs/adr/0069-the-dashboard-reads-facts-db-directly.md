@@ -58,11 +58,15 @@ The user made these decisions on 2026-12-07 (fact sheet f107 and f108).
    directory for machine entries. It joins the answers by ULID. An entry
    whose status teamwire cannot give shows its stored state and why. The
    CLI's `--status=` may repeat for this.
-5. **Paging by cursor.** Entries sort by `updated_at`, newest first, then
-   by `ulid`. A page starts after the last entry of the page before, never
-   at an offset, so a write between two page loads cannot repeat or skip
-   an entry on the user's screen. The page shows the total for the current
-   filters.
+5. **Paging by cursor, in creation order.** Entries are listed
+   newest-created first, by `ulid`, which never changes. A page starts after
+   the last entry of the page before, never at an offset. teamwire moves
+   `updated_at` on every revise and state change, so a cursor on it would let
+   a revised entry jump above the cursor and never come up (the lead decided
+   this on 2026-12-07 after review). With `ulid`, an add or a revise between
+   two page loads cannot repeat or skip an entry on the user's screen. Each
+   row shows when its entry last changed. The page shows the total for the
+   current filters.
 6. **What the page shows.** The dashboard is the user's, and the user may
    see every entry (ADR 0063 decision 6), so the reader applies no
    visibility rule. A purged entry shows no text, even if a revision row

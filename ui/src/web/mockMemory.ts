@@ -17,14 +17,10 @@ export const memoryArchives: ArchiveEntry[] = ["2026-12-01", "2026-11-01"].map(d
   dir: `payments-${date}`, team: "payments", date, closedAt: `${date}T18:00:00.000Z`, files: [],
 }));
 
-const newestFirst = (a: MemoryRow, b: MemoryRow) =>
-  b.entry.updated_at.localeCompare(a.entry.updated_at) || b.entry.ulid.localeCompare(a.entry.ulid);
-const key = (r: MemoryRow) => `${r.entry.updated_at}~${r.entry.ulid}`;
-/** Cursor order compares `updated_at`, then `ulid`, as the server's SQL does. */
-const older = (r: MemoryRow, cursor: string) => {
-  const [at = "", ulid = ""] = cursor.split("~");
-  return r.entry.updated_at < at || (r.entry.updated_at === at && r.entry.ulid < ulid);
-};
+/** Newest-created first, by ULID, as the server's SQL orders. */
+const newestFirst = (a: MemoryRow, b: MemoryRow) => b.entry.ulid.localeCompare(a.entry.ulid);
+const key = (r: MemoryRow) => r.entry.ulid;
+const older = (r: MemoryRow, cursor: string) => r.entry.ulid < cursor;
 
 /** The same filters and cursor paging as the server's reader, over the fixture. */
 export function mockPage(query: MemoryQuery, limit = PAGE_SIZE): MemoryPage {

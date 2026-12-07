@@ -77,7 +77,7 @@ test("each row names the checkout its status and history are read in", () => {
   expect(checkout(8)).toBeNull();
 });
 
-test("paging returns every row once, with no gap or repeat, when rows share an updated_at", () => {
+test("paging returns every row once, newest-created first, with no gap or repeat", () => {
   const all = ids({ state: "active,proposed,retired,rejected,purged" });
   expect(all).toEqual(["f011", "f010", "f009", "f008", "f007", "f006", "f005", "f004", "f003", "f002", "f001"]);
   const seen: string[] = [];
@@ -102,21 +102,29 @@ test("paging returns every row once, with no gap or repeat, when rows share an u
   }
 });
 
-test("a write between two page loads neither repeats nor skips a row", () => {
+test("an add or a revise between two page loads neither repeats nor skips a row", () => {
   const first = page({}, 3);
+  expect(first.entries.map((r) => r.entry.display_id)).toEqual(["f011", "f008", "f007"]);
   const db = new Database(store, { readwrite: true });
   db.fileControl(constants.SQLITE_FCNTL_PERSIST_WAL, 0);
   insertSeed(db, { i: 50, scope: "machine", updated_at: T(30), text: "written between loads" });
+  // teamwire sets updated_at on every revise and state change (facts/write.rs), so f002 is now the most recently changed.
+  db.run("UPDATE entries SET updated_at = ? WHERE ulid = ?", [T(31), ulidOf(2)]);
   db.close(true);
   try {
     const rest = page({ after: first.next! }, 100);
     const shown = [...first.entries, ...rest.entries].map((r) => r.entry.display_id);
     expect(new Set(shown).size).toBe(shown.length);
     expect(shown).toEqual(["f011", "f008", "f007", "f006", "f005", "f004", "f003", "f002", "f001"]);
+    // The added entry is newer than the cursor, so it counts before this page.
+    expect(rest.offset).toBe(4);
+    // The row still shows when the entry last changed.
+    expect(rest.entries.find((r) => r.entry.ulid === ulidOf(2))?.entry.updated_at).toBe(T(31));
   } finally {
     const w = new Database(store, { readwrite: true });
     w.fileControl(constants.SQLITE_FCNTL_PERSIST_WAL, 0);
     for (const t of ["revisions", "entries"]) w.run(`DELETE FROM ${t} WHERE ${t === "entries" ? "ulid" : "entry_ulid"} = ?`, [ulidOf(50)]);
+    w.run("UPDATE entries SET updated_at = ? WHERE ulid = ?", [T(2), ulidOf(2)]);
     w.close(true);
   }
 });

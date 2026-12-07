@@ -72,11 +72,6 @@ function filters(store: StoreQuery, q: MemoryQuery): { where: string; params: SQ
   return { where: parts.join(" AND "), params };
 }
 
-const cursorOf = (r: { updated_at: string; ulid: string }) => `${r.updated_at}~${r.ulid}`;
-function splitCursor(c: string): [string, string] {
-  const at = c.lastIndexOf("~");
-  return [c.slice(0, at), c.slice(at + 1)];
-}
 
 const isDir = (p: string) => {
   try {
@@ -120,10 +115,13 @@ export function listTeams(path: string): StoreRead<{ name: string; count: number
 }
 
 /**
- * One page of entries, newest first by `updated_at`, then `ulid`. The page
- * starts after the `after` cursor, never at an offset, so a write between two
- * page loads cannot repeat or skip a row. `fallback` is the directory for
- * entries that belong to no repository (the server's own).
+ * One page of entries, newest-created first: by `ulid`, which is creation
+ * order and never changes. teamwire moves `updated_at` on every revise and
+ * state change, so a cursor on it would let a revised entry jump above the
+ * cursor and never come up. The page starts after the `after` ULID, never
+ * at an offset, so an add or a revise between two page loads cannot repeat
+ * or skip an entry. `fallback` is the directory for entries that belong to
+ * no repository (the server's own).
  */
 export function queryPage(path: string, query: MemoryQuery, fallback: string, limit = PAGE_SIZE): StoreRead<Omit<MemoryPage, "store">> {
   return readStore(path, FACTS_SCHEMA, (q) => {
@@ -134,26 +132,22 @@ export function queryPage(path: string, query: MemoryQuery, fallback: string, li
     let offset = 0;
     let prev: MemoryPage["prev"] = null;
     if (query.after) {
-      const [at, ulid] = splitCursor(query.after);
-      page += " AND (s.updated_at < ? OR (s.updated_at = ? AND s.ulid < ?))";
-      pageParams.push(at, at, ulid);
-      const newer = `${where} AND (s.updated_at > ? OR (s.updated_at = ? AND s.ulid >= ?))`;
-      const newerParams = [...params, at, at, ulid];
+      page += " AND s.ulid < ?";
+      pageParams.push(query.after);
+      const newer = `${where} AND s.ulid >= ?`;
+      const newerParams = [...params, query.after];
       offset = q.get<{ n: number }>(`${SHOWN} SELECT count(*) AS n FROM shown s WHERE ${newer}`, newerParams)?.n ?? 0;
       // The previous page holds the `limit` entries just before this one; it starts after the entry before them.
-      const back = q.all<{ updated_at: string; ulid: string }>(
-        `${SHOWN} SELECT s.updated_at, s.ulid FROM shown s WHERE ${newer} ORDER BY s.updated_at ASC, s.ulid ASC LIMIT ?`,
-        [...newerParams, limit + 1],
-      );
-      if (back.length > 0) prev = { after: back.length > limit ? cursorOf(back[limit]!) : null };
+      const back = q.all<{ ulid: string }>(`${SHOWN} SELECT s.ulid FROM shown s WHERE ${newer} ORDER BY s.ulid ASC LIMIT ?`, [...newerParams, limit + 1]);
+      if (back.length > 0) prev = { after: back.length > limit ? back[limit]!.ulid : null };
     }
-    page += " ORDER BY s.updated_at DESC, s.ulid DESC LIMIT ?";
+    page += " ORDER BY s.ulid DESC LIMIT ?";
     const rows = q.all<EntryRow>(page, [...pageParams, limit + 1]);
     const more = rows.length > limit;
     const shown = rows.slice(0, limit);
     const errors: string[] = [];
     const entries = buildRows(q, shown, fallback, errors);
-    return { entries, total, offset, next: more ? cursorOf(shown.at(-1)!) : null, prev, errors };
+    return { entries, total, offset, next: more ? shown.at(-1)!.ulid : null, prev, errors };
   });
 }
 
@@ -161,7 +155,7 @@ export function queryPage(path: string, query: MemoryQuery, fallback: string, li
 export function readByUlid(path: string, ulids: string[], fallback: string): StoreRead<{ rows: MemoryRow[]; errors: string[] }> {
   return readStore(path, FACTS_SCHEMA, (q) => {
     if (!ulids.length) return { rows: [], errors: [] };
-    const rows = q.all<EntryRow>(`${SHOWN} SELECT s.* FROM shown s WHERE s.ulid IN (${ulids.map(() => "?").join(", ")}) ORDER BY s.updated_at DESC, s.ulid DESC`, ulids);
+    const rows = q.all<EntryRow>(`${SHOWN} SELECT s.* FROM shown s WHERE s.ulid IN (${ulids.map(() => "?").join(", ")}) ORDER BY s.ulid DESC`, ulids);
     const errors: string[] = [];
     return { rows: buildRows(q, rows, fallback, errors), errors };
   });

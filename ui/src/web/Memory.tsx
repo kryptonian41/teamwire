@@ -97,7 +97,7 @@ function LivePage({query, setQuery, refresh, onRefresh}: {query: MemoryQuery; se
   const client = useClient();
   const load = useLoad(() => client.memory(query), JSON.stringify(query), refresh);
   return <>
-    <div className="memory-context"><span className="sub">Stored entries from facts.db. Status appears for active entries once teamwire has checked them.</span>
+    <div className="memory-context"><span className="sub">Stored entries from facts.db, newest-created first. Status appears for active entries once teamwire has checked them.</span>
       <button className="btn" onClick={onRefresh}>Refresh</button></div>
     <MemoryResults load={load} refresh={refresh} query={query} setQuery={setQuery}/>
   </>;
@@ -155,7 +155,8 @@ export function MemoryEntries({page, refresh, query, setQuery, open}: {page: Mem
         <button className="memory-summary" aria-expanded={picked === row.entry.display_id} onClick={()=>pick(picked === row.entry.display_id ? null : row.entry.display_id)}>
           <span className="memory-title"><code>{row.entry.display_id}</code> {row.text || "(No stored text)"}</span>
           <span className="meta"><StateChip row={row} status={statuses.data?.get(row.entry.ulid)} checking={statuses.loading}/>
-            <span>{row.entry.kind} · {row.entry.scope}{row.grade && ` · ${row.grade}`}{row.entry.team_name && ` · ${row.entry.team_name}`}</span></span>
+            <span>{row.entry.kind} · {row.entry.scope}{row.grade && ` · ${row.grade}`}{row.entry.team_name && ` · ${row.entry.team_name}`}</span>
+            <span className="quiet">changed <time dateTime={row.entry.updated_at}>{row.entry.updated_at.slice(0, 10)}</time></span></span>
         </button>
         {picked === row.entry.display_id && <LiveDetail key={row.entry.ulid} row={row} status={statuses.data?.get(row.entry.ulid)} refresh={refresh}/>}
       </li>)}

@@ -76,7 +76,7 @@ test("GET /api/memory pages with the cursor and filters by stored state", async 
   const all = MemoryPage.parse((await get(home, "/api/memory?state=retired,active")).body);
   expect(all.entries.map((r) => r.entry.display_id)).toEqual(["f007", "f005", "f004", "f003", "f002", "f001"]);
   const after = all.entries[1]!;
-  const rest = MemoryPage.parse((await get(home, `/api/memory?state=retired,active&after=${encodeURIComponent(`${after.entry.updated_at}~${after.entry.ulid}`)}`)).body);
+  const rest = MemoryPage.parse((await get(home, `/api/memory?state=retired,active&after=${after.entry.ulid}`)).body);
   expect(rest.entries.map((r) => r.entry.display_id)).toEqual(["f004", "f003", "f002", "f001"]);
   expect(rest).toMatchObject({ offset: 2, total: 6, prev: { after: null } });
 });

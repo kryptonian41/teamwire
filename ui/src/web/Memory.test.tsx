@@ -38,7 +38,7 @@ const pageOf = (q: MemoryQueryInput, limit?: number) => mockPage(q as MemoryQuer
 
 test("top-level Memory opens before the first team poll", () => {
   const html = atHash("#/memory", () => render(<App client={mockClient} />));
-  for (const text of ['href="#/memory"', "<h1>Memory</h1>", "Repository", "Originating team", "Stored state", "Grade", "Kind", "Scope", "All repositories", "Machine only", "retired", "purged"]) expect(html).toContain(text);
+  for (const text of ['href="#/memory"', "<h1>Memory</h1>", "Repository", "Originating team", "Stored state", "Grade", "Kind", "Scope", "All repositories", "Machine only", "retired", "purged", "newest-created first"]) expect(html).toContain(text);
   expect(html).not.toContain("Absolute path");
   expect(html).not.toMatch(/<input[^>]*name="(repo|team)"/);
 });
@@ -68,7 +68,7 @@ test("the repository and team pickers list what the reader returned, with All re
 });
 
 test("filters and the page live in the URL hash, so a reload shows the same view", () => {
-  const query: MemoryQuery = { repo: "/work/payments/.git", team: "payments", grep: "ledger & 100%", state: ["active", "retired"], grade: "read", after: "2026-11-02T11:10:00.000Z~01KBG7EF2KMNT1H8QXBFC92D84" };
+  const query: MemoryQuery = { repo: "/work/payments/.git", team: "payments", grep: "ledger & 100%", state: ["active", "retired"], grade: "read", after: "01KBG7EF2KMNT1H8QXBFC92D84" };
   const hash = href.memory(query);
   expect(memoryQueryOf(hash)).toEqual({ query, dropped: false });
   const client = { ...mockClient, memory: mock(mockClient.memory) };
@@ -127,6 +127,8 @@ test("an active entry shows the evaluated status once it arrives, in place of it
   try { html = render(<ClientContext.Provider value={mockClient}><MemoryEntries {...props}/></ClientContext.Provider>); }
   finally { after.mockRestore(); }
   expect(html).toContain('<span class="chip">suspect</span>');
+  // Each row shows when the entry last changed, since the list is in creation order.
+  expect(html).toContain('changed <time dateTime="2026-11-02T11:10:00.000Z">2026-11-02</time>');
   expect(html).toContain("status unknown: checkout not found");
   expect(html).not.toContain("checking status");
   // The proposed entry keeps its stored state: no status is asked for it.
@@ -294,7 +296,7 @@ test("HTTP client reads the same page, lists, status, detail and archive contrac
       const path = new URL(String(url), "http://localhost").pathname;
       return Response.json(path.includes("/archives/") ? archived : answers[path]);
     }, previous);
-    const query: MemoryQuery = { grep: "? &", repo: "/work/payments/.git", state: ["active", "retired"], after: "2026-11-02T11:10:00.000Z~01KBG7EF2KMNT1H8QXBFC92D84" };
+    const query: MemoryQuery = { grep: "? &", repo: "/work/payments/.git", state: ["active", "retired"], after: "01KBG7EF2KMNT1H8QXBFC92D84" };
     expect(await httpClient.memory(query)).toEqual(page);
     expect((await httpClient.memoryRepos()).repos[0]!.name).toBe("payments");
     expect((await httpClient.memoryTeams()).teams).toEqual([{ name: "payments", count: 9 }]);

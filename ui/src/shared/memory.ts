@@ -57,8 +57,8 @@ export const DEFAULT_STATES: readonly StoredState[] = ["active", "proposed"];
 /** The statuses only teamwire can work out, with Git, for an active entry. */
 export const EVALUATED_STATUSES = ["current", "suspect", "contradicted", "old"] as const;
 export const Ulid = z.string().regex(/^[0-9A-HJKMNP-TV-Z]{26}$/);
-/** Where a page starts: strictly after this entry, `<updated_at>~<ulid>`. */
-export const Cursor = z.string().regex(/^[0-9T:.+\-Z]{10,40}~[0-9A-HJKMNP-TV-Z]{26}$/);
+/** Where a page starts: strictly after (older than) the entry with this ULID. */
+export const Cursor = Ulid;
 /** Entries on one page of the Memory list. */
 export const PAGE_SIZE = 30;
 

@@ -112,7 +112,7 @@ test("absent optional fields and explicit null evidence parse without inventing 
   expect(decision.entry.revisions[0]!.evidence.source).toBeNull();
 });
 for (const suffix of ["?repo=relative", "?repo=/%00", "?kind=check", "?grade=lead", "?status=active", "?scope=all", "?team=-x", "?grep=x%0Ay", "?grep=", "?at=HEAD", "?repo=/a&repo=/b", "/--help", "/f002?team=payments",
-  "?state=current", "?state=active,active", "?state=", "?after=2026-12-01", "?after=x~01KZ0000000000000000000001", "?repo=machines", "/repos?repo=/a", "/teams?team=x",
+  "?state=current", "?state=active,active", "?state=", "?after=2026-12-01", "?after=x~01KZ0000000000000000000001", "?after=2026-12-01T10:00:00.000Z~01KZ0000000000000000000001", "?after=01kz0000000000000000000001", "?repo=machines", "/repos?repo=/a", "/teams?team=x",
   "/status", "/status?ids=", "/status?ids=f001", "/status?ids=01KZ0000000000000000000001&repo=/a", `/status?ids=${Array(31).fill("01KZ0000000000000000000001").join(",")}`]) test(`refuses memory query ${suffix}`, async () => {
   expect((await get(`/api/memory${suffix}`)).status).toBe(400);
 });
