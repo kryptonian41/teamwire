@@ -38,11 +38,22 @@ interface EntryRow {
   purged_at: string | null; purged_reason: string | null; text: string | null; shown_grade: string | null;
 }
 
-/** `\`, `%` and `_` stand for themselves in a search. */
-const likeText = (s: string) => `%${s.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+/**
+ * The entries a search matches: the newest revision's text, ignoring case
+ * for every letter as `facts list --grep` does (Rust's `to_lowercase`), or an
+ * exact display id. SQLite's LIKE folds ASCII letters only, so the text is
+ * matched here and the hits go back to SQL as one bound JSON array. `%` and
+ * `_` are plain characters this way. A purged entry's text was removed on
+ * purpose, so it never matches.
+ */
+function searchHits(q: StoreQuery, grep: string): string {
+  const needle = grep.toLowerCase();
+  const rows = q.all<{ ulid: string; display_id: string; state: string; text: string | null }>(`${SHOWN} SELECT s.ulid, s.display_id, s.state, s.text FROM shown s`);
+  return JSON.stringify(rows.filter((r) => r.display_id === needle || (r.state !== "purged" && (r.text ?? "").toLowerCase().includes(needle))).map((r) => r.ulid));
+}
 
 /** The WHERE clause for the page's filters, with its parameters in order. */
-function filters(q: MemoryQuery): { where: string; params: SQLQueryBindings[] } {
+function filters(store: StoreQuery, q: MemoryQuery): { where: string; params: SQLQueryBindings[] } {
   const parts: string[] = [];
   const params: SQLQueryBindings[] = [];
   const add = (sql: string, ...values: SQLQueryBindings[]) => {
@@ -57,8 +68,7 @@ function filters(q: MemoryQuery): { where: string; params: SQLQueryBindings[] } 
   if (q.grade) add("s.shown_grade = ?", q.grade);
   const states = q.state ?? DEFAULT_STATES;
   add(`s.state IN (${states.map(() => "?").join(", ")})`, ...states);
-  // A purged entry's text was removed on purpose, so it never matches.
-  if (q.grep) add("((s.state != 'purged' AND s.text LIKE ? ESCAPE '\\') OR s.display_id = ?)", likeText(q.grep), q.grep.toLowerCase());
+  if (q.grep) add("s.ulid IN (SELECT value FROM json_each(?))", searchHits(store, q.grep));
   return { where: parts.join(" AND "), params };
 }
 
@@ -117,7 +127,7 @@ export function listTeams(path: string): StoreRead<{ name: string; count: number
  */
 export function queryPage(path: string, query: MemoryQuery, fallback: string, limit = PAGE_SIZE): StoreRead<Omit<MemoryPage, "store">> {
   return readStore(path, FACTS_SCHEMA, (q) => {
-    const { where, params } = filters(query);
+    const { where, params } = filters(q, query);
     const total = q.get<{ n: number }>(`${SHOWN} SELECT count(*) AS n FROM shown s WHERE ${where}`, params)?.n ?? 0;
     let page = `${SHOWN} SELECT s.* FROM shown s WHERE ${where}`;
     const pageParams = [...params];

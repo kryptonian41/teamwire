@@ -274,3 +274,15 @@ test("a repository's main checkout is the parent of its .git folder, even when o
   writeFactsStore(path, [{ i: 1, scope: "repository", repo_key: join(delta, ".git"), repo_root: worktree, updated_at: T(1), text: "x" }]);
   expect(ok(listRepos(path)).repos).toEqual([{ key: join(delta, ".git"), name: "delta", checkout: delta, count: 1 }]);
 });
+
+test("search lowers every letter, not only ASCII, as teamwire facts list --grep does", () => {
+  const path = join(root, "unicode-home", "facts.db");
+  writeFactsStore(path, [
+    { i: 1, scope: "machine", updated_at: T(1), text: "Ärger über Straße" },
+    { i: 2, scope: "machine", updated_at: T(2), text: "arger uber" },
+  ]);
+  const found = (grep: string) => ok(queryPage(path, MemoryQuery.parse({ grep }), fallback)).entries.map((r) => r.entry.display_id);
+  expect(found("ärger")).toEqual(["f001"]);
+  expect(found("ÄRGER ÜBER")).toEqual(["f001"]);
+  expect(found("ARGER")).toEqual(["f002"]);
+});
