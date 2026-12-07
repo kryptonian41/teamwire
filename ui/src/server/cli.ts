@@ -4,7 +4,7 @@
 import { constants } from "node:fs";
 import { access, stat } from "node:fs/promises";
 import { delimiter, isAbsolute, resolve } from "node:path";
-import { FactId, FactsView, MemoryQuery, ReadContext } from "../shared/memory.ts";
+import { FactId, FactsListArgs, FactsView, ReadContext } from "../shared/memory.ts";
 import type { z } from "zod";
 import { MessageText, type Problem } from "../shared/api.ts";
 import {
@@ -27,7 +27,8 @@ export type CliCall =
   | { cmd: "log"; team: string }
   | { cmd: "events"; team: string; after?: number }
   | { cmd: "eventsArchive"; team: string; archive: string }
-  | { cmd: "factsList"; query: MemoryQuery & { repo: string } }
+  /** Run in `query.repo`. `status` repeats as one `--status=` item per value. */
+  | { cmd: "factsList"; query: FactsListArgs }
   | { cmd: "factsShow"; repo: string; id: string }
   | { cmd: "metrics" }
   | { cmd: "metricsTeam"; team: string }
@@ -112,9 +113,11 @@ export function buildArgs(call: CliCall, home?: string): string[] {
       return [...prefix, "events", team, "--archive", call.archive, "--json"];
     }
     case "factsList": {
-      if (!call.query.repo || !MemoryQuery.safeParse(call.query).success) throw new Error("invalid memory filter or checkout path");
-      const { repo, ...filters } = call.query;
-      return [...prefix, "facts", "list", ...Object.entries(filters).filter(([, v]) => v !== undefined).map(([k, v]) => `--${k}=${v}`), "--all", "--json"];
+      if (!FactsListArgs.safeParse(call.query).success) throw new Error("invalid memory filter or checkout path");
+      const { repo, status, ...filters } = call.query;
+      // `--k=v` keeps a value that starts with `-` from reading as a flag.
+      const flags = Object.entries(filters).filter(([, v]) => v !== undefined).map(([k, v]) => `--${k}=${v}`);
+      return [...prefix, "facts", "list", ...flags, ...(status ?? []).map((v) => `--status=${v}`), "--all", "--json"];
     }
     case "factsShow":
       if (!FactId.safeParse(call.id).success || !call.repo || !ReadContext.safeParse({ repo: call.repo }).success) throw new Error("invalid fact ID or checkout path");

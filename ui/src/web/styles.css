@@ -540,6 +540,12 @@ th.num, td.num { text-align: right; white-space: nowrap; font-variant-numeric: t
   min-width: 0; width: 100%; padding: var(--s2); font: inherit; font-size: var(--t-body); color: var(--ink);
   border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface);
 }
+.memory-states { grid-column: span 4; display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); margin: 0; padding: var(--s2) var(--s3); border: 1px solid var(--line); border-radius: var(--r-lg); }
+.memory-states legend { padding: 0 var(--s1); font-weight: 500; font-size: var(--t-small); }
+.memory-states label { display: flex; gap: var(--s1); align-items: center; font-weight: 400; }
+.memory-states input { width: auto; padding: 0; }
+.memory-pager { display: flex; gap: var(--s3); align-items: center; margin: var(--s3) 0; }
+.memory-pager .btn:disabled { opacity: 0.5; cursor: default; }
 .memory-context { display: flex; flex-wrap: wrap; gap: var(--s3); align-items: center; justify-content: space-between; margin: var(--s4) 0; }
 .memory-context code { overflow-wrap: anywhere; }
 .memory-entries { list-style: none; padding: 0; display: grid; gap: var(--s2); }
@@ -558,6 +564,6 @@ th.num, td.num { text-align: right; white-space: nowrap; font-variant-numeric: t
 .memory-revision + .memory-revision { margin-top: var(--s4); }
 @media (max-width: 720px) {
   .memory-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s2); }
-  .memory-wide { grid-column: 1 / -1; }
+  .memory-wide, .memory-states { grid-column: 1 / -1; }
   .memory-fields { grid-template-columns: minmax(5em, 35%) minmax(0, 1fr); }
 }

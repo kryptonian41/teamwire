@@ -1,6 +1,7 @@
 // Hash routes. Names from the URL are checked against the same patterns the
 // server uses, so a crafted hash cannot reach another API path.
 
+import { MemoryQuery, memoryParams } from "../../shared/memory.ts";
 import { NAME_RE } from "../../shared/teamwire.ts";
 
 /** The team page's tabs, in the order they are shown. A hash that names none means Overview. */
@@ -19,7 +20,10 @@ export type Route =
 const ARCHIVE_RE = /^[a-z][a-z0-9_]*-\d{4}-\d{2}-\d{2}(-\d{6}(-\d+)?)?$/;
 
 export function parseRoute(hash: string): Route {
-  const path = hash.replace(/^#/, "");
+  const [bare = "", search] = hash.replace(/^#/, "").split("?", 2);
+  // Only the Memory page reads a query: its filters and page (`#/memory?repo=…`).
+  if (search !== undefined && bare.replace(/^\//, "") !== "memory") return { page: "notfound", hash };
+  const path = bare;
   if (path === "" || path === "/") return { page: "overview" };
   const parts = path.split("/").filter((p, i) => i > 0 || p !== "");
   const [head, a, ...rest] = parts;
@@ -47,11 +51,28 @@ export const href = {
   overview: () => "#/",
   team: (team: string, tab: Tab = "overview") => (tab === "overview" ? `#/team/${team}` : `#/team/${team}/${tab}`),
   member: (team: string, role: string, tab: Tab = "overview") => `${href.team(team, tab)}/member/${role}`,
-  memory: () => "#/memory",
+  memory: (q: MemoryQuery = {}) => {
+    const params = memoryParams(q).toString();
+    return params ? `#/memory?${params}` : "#/memory";
+  },
   history: () => "#/history",
   archive: (dir: string) => `#/history/${dir}`,
   archiveMember: (dir: string, role: string) => `#/history/${dir}/member/${role}`,
 };
+
+/**
+ * The Memory page's filters and page from the hash. A value that does not
+ * parse (an edited or old link) drops the whole query, so the page falls
+ * back to its default view rather than showing a filter it cannot apply.
+ */
+export function memoryQueryOf(hash: string): { query: MemoryQuery; dropped: boolean } {
+  const search = hash.split("?", 2)[1];
+  if (!search) return { query: {}, dropped: false };
+  const params = new URLSearchParams(search);
+  const raw = Object.fromEntries(params);
+  const parsed = MemoryQuery.safeParse(raw);
+  return parsed.success && Object.keys(raw).length === params.size ? { query: parsed.data, dropped: false } : { query: {}, dropped: true };
+}
 
 /** The page a role link opens a drawer on, and the roles that page knows besides `lead`. */
 export type RolePlace =

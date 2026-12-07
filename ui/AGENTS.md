@@ -3,8 +3,9 @@
 A web dashboard for teamwire teams. It only reads, unless the server starts
 with `TW_UI_ACTIONS=1`: then it can also message members and the lead as the
 human user (teamwire ADR 0040), and close one member or a whole team. A Bun server runs the
-`teamwire` CLI with `--json`, and a React page shows every team, its
-members, their messages and closed teams' archives. This folder sits inside
+`teamwire` CLI with `--json`, reads `facts.db` directly for the Memory page
+(ADR 0069), and a React page shows every team, its members, their messages,
+closed teams' archives and the fact sheet. This folder sits inside
 the teamwire repository, and teamwire's Rust code is in the parent folder.
 The CLI reference is `../docs/api/cli.md`. When a teamwire change alters the
 `--json` output, change `src/shared/teamwire.ts` in the same commit.
@@ -17,7 +18,7 @@ covers the Rust code. Its cargo commands and gates do not cover this folder.
 | Path | What it holds |
 | --- | --- |
 | `src/shared/` | The agreed shapes: zod schemas for teamwire's JSON (`teamwire.ts`), the HTTP API (`api.ts`), state colours (`state.ts`). Changed only by the lead |
-| `src/server/` | The Bun server: runs the CLI, polls, serves the API and the page |
+| `src/server/` | The Bun server: runs the CLI, reads `facts.db` (read-only), polls, serves the API and the page |
 | `src/web/` | The React page, served by the server through Bun's HTML import |
 | `fixtures/` | Invented data in teamwire's real shapes, for tests and the page's mock mode |
 
@@ -41,8 +42,11 @@ covers the Rust code. Its cargo commands and gates do not cover this folder.
   `decisions <team> --json`, `decisions --grep <text> --json`,
   `decisions --ref=<provider>:<id> --json`,
   `facts list [--<filter>=<value> ...] --all --json` (filters: grep, scope, kind,
-  status, grade, team), `facts show <display-id> --history --json`. Run both fact
-  reads in the same validated absolute checkout directory. Also allowed:
+  status, grade, team; `--status=` may repeat, as the Memory page's status step
+  sends `--status=current --status=suspect --status=contradicted --status=old`),
+  `facts show <display-id> --history --json`. Run each fact read in a
+  validated absolute checkout directory: for `facts list`, one the store names
+  for the entries asked about; for `facts show`, the checkout the page's row named. Also allowed:
   `version`, and, only while actions are on,
   `send <team> --from user --to <role|lead> --type <reprompt|note> --text=<text>`,
   `close <team> --role <role> [--stop] [--unverified] --dry-run`, the same
@@ -79,6 +83,40 @@ covers the Rust code. Its cargo commands and gates do not cover this folder.
   lead's details. Only `send` gets `TEAMWIRE_USER_KEY` back, set to the key
   the server read at start. The key never appears in a response, a log line
   or an error.
+- The one database the server opens is `$TEAMWIRE_HOME/facts/facts.db`,
+  through `src/server/facts-reader.ts` over `src/server/store-reader.ts`
+  (ADR 0069). Its rules:
+  - The reader writes nothing of its own. `query_only` is on for every
+    connection, and no route writes a fact: accept, reject, retire and purge
+    stay in the CLI. When its connection closes last, SQLite may copy another
+    process's committed pages from `-wal` into facts.db (a checkpoint), as
+    teamwire's own reader does. Never claim that a read leaves the file's
+    bytes or modified time unchanged.
+  - Refuse a store whose `application_id` is not `0x54574654` or whose
+    `user_version` is above 1, with a message that names the version. The page
+    shows the refusal, never an empty list. A missing file is "No fact store
+    yet", not an error.
+  - Leave no `-wal` or `-shm` file of its own. With both side files present
+    (a writer holds the store), open read-only. Otherwise open read-write with
+    `query_only` on and `SQLITE_FCNTL_PERSIST_WAL` off, because Bun's macOS
+    SQLite cannot open a WAL store read-only then. If the writer closes between
+    the check and the first read, its side files vanish and the read-only open
+    fails with SQLITE_CANTOPEN: check again and open once more, never in a
+    loop. When the read-only connection closes last, the writer's side files
+    stay until teamwire's next read-write open removes them.
+  - Open per request and close before answering: one read transaction, never
+    held between requests, so teamwire's checkpoints are not held up. Busy
+    timeout 5 s, as teamwire's.
+  - Every value from a request reaches SQL as a bound parameter. SQL text is
+    built only from the reader's own fragments.
+  - Status is never computed here: it needs Git (ADR 0063 decision 4). The
+    status route asks `facts list` once per checkout and scope, joins by ULID,
+    and takes the directories from the store's rows, never from the request.
+  - A purged entry's text is never shown or searched, even if a revision row
+    still holds some.
+  - A change to `crates/teamwire-store/src/facts/schema_v1.sql` updates
+    `facts-reader.ts` in the same change. The tests build their store from
+    that file (`src/server/facts-fixture.ts`).
 - Serve file text only through `FILE_KINDS` in `src/shared/api.ts`. Archive
   Memory reads only the selected archive’s bounded, schema-checked `facts.json`. Never serve
   anything under a team's `members/` directory: it holds member tokens.
