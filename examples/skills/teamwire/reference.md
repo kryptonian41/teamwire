@@ -505,7 +505,8 @@ Close runs in the only safe order and stops at the first step that fails:
    `--keep-state` keeps it, marked closed.
 
 The team then stays closed until `teamwire reopen <team> --restore` brings
-it back ("Reopen" in `recovery.md`).
+it back from its archive ("Reopen" in `recovery.md`). So read each member's
+report before you close.
 
 A fact store that cannot be read or written never stops a close: the fact
 step shows `skipped:` and the reason, and close goes on. Close and
@@ -514,7 +515,8 @@ step shows `skipped:` and the reason, and close goes on. Close and
 while the team has proposals no lead accepted or rejected. Those proposals
 stay proposed after close.
 
-Close prints the branches kept and any unpushed commits. A close that crashed
+Close prints the branches kept and any unpushed commits. Its last line names
+the archive: `closed team <team>. Archive: <path>`. A close that crashed
 leaves a lock, and `teamwire doctor` reports it.
 `teamwire close <team> --clear-stale-lock` clears a lock whose owner process
 is gone, and nothing else. Run close again, and it continues from step 1.

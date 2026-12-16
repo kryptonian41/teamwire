@@ -31,7 +31,7 @@ fires, and then only the section the pointer names.
 | File | Read it when |
 | --- | --- |
 | `reference.md` | A watch line, set warning, send refusal, verify flag, pull request line or close refusal arrives that you do not know; you set up a machine; you read or write the fact sheet. |
-| `recovery.md` | A member is `BLOCKED`, stuck, dead or going the wrong way; a member or your own context passes its handoff point; a team or member must come back after its session closed, or a team that `teamwire close` closed must come back. |
+| `recovery.md` | A member is `BLOCKED`, stuck, dead or going the wrong way; a member or your own context passes its handoff point; a team or member must come back after its session closed. |
 | `sets.md` | The user asks for a plan-reviewer set or a reviewer set, you recommend one, or a member of the team has a `set` (`teamwire teams --json`). |
 | `speckit.md` | The team builds a feature with GitHub's spec-kit. |
 
@@ -259,8 +259,7 @@ A script the snippet calls gets no argument on its own, so pass it:
 
 State the end state, not the steps. Put anything longer than a paragraph in a `task_file`. Put the whole brief, the shared parts too, in each `task_file`.
 Members write reports only to the report file launch names, and temporary
-files to `$TEAMWIRE_SCRATCH`, never in the repository or in `/tmp`. A member
-that a restore brings back gets an empty scratch folder.
+files to `$TEAMWIRE_SCRATCH`, never in the repository or in `/tmp`.
 Give every brief these sections:
 
 1. **Who you are**: kind, and the roster with each member's `owns`.
@@ -396,10 +395,6 @@ decide anything about a member. `--role R` adds the command that resumes that
 member's session; a session resumed without it has no Stop hook, no identity
 and no MCP tools.
 
-A team or member whose sessions ended comes back with `teamwire reopen`.
-A team that `teamwire close` closed comes back only with
-`teamwire reopen <team> --restore` ("Reopen" in `recovery.md`).
-
 ### Changing the team while it runs
 
 `teamwire launch --add --spec more.json` adds members, each through the
@@ -528,8 +523,6 @@ fork of yourself.
 
 Close when the plan is finished and integration is done, or tell the user
 why not. Your final summary lists each `--unverified` exception entry of the run.
-A closed team stays closed until `teamwire reopen <team> --restore` brings
-it back from its archive. So read each member's report before you close.
 Read each member's token use with `teamwire metrics <team>` before you close
 ("Other commands" in `reference.md` lists its labels). A pi member's money line reads
 `teamwire.member.cost{team=myteam,role=revb,kind=reviewer,model=<vendor>/<model>,effort=high,task_class=judgement} 1.5878 usd`.
@@ -557,5 +550,4 @@ and a later note or an `--expect` of the member's older result does not answer t
 Send a new reprompt, check that `team_send` says `started generation N` or
 `teamwire status` shows it, wait for the result, then close. Close keeps the branches, the deliverable for
 parallel tickets.
-"Close" in `reference.md` lists each step. Its last line names
-the archive: `closed team <team>. Archive: <path>`.
+"Close" in `reference.md` lists each step.
