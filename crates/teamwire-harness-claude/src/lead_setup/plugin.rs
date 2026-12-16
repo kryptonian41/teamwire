@@ -11,7 +11,7 @@ use teamwire_core::{Command, LaunchSpec};
 
 use super::mcp::{McpEntry, claude};
 use super::skill;
-use super::skill::{AFK_TEXT, PROMPTWIRE_TEXT, REFERENCE_TEXT};
+use super::skill::{AFK_TEXT, EVIDENCE_REFRESH_TEXT, PROMPTWIRE_TEXT, RESOURCE_FILES};
 use super::{LeadSetupError, SKILL_TEXT};
 use crate::ClaudeConfig;
 
@@ -48,18 +48,25 @@ impl PluginFiles {
     /// The files for the marketplace at `dir`, running `want`'s binary with
     /// its `--home`. Fails when the compiled-in skill has no frontmatter.
     pub(crate) fn render(dir: &Path, want: &McpEntry) -> Result<Self, String> {
-        Self::render_with(dir, want, REFERENCE_TEXT)
+        Self::render_with(dir, want, &RESOURCE_FILES)
     }
 
-    /// `render` with the text of `reference.md` given, so a test can change it
-    /// alone.
-    fn render_with(dir: &Path, want: &McpEntry, reference: &str) -> Result<Self, String> {
+    /// `render` with the files beside `SKILL.md` given, so a test can change
+    /// one alone.
+    fn render_with(
+        dir: &Path,
+        want: &McpEntry,
+        resources: &[(&str, &str)],
+    ) -> Result<Self, String> {
         let skill = skill::stamp(SKILL_TEXT)
             .ok_or_else(|| "the compiled-in skill has no frontmatter".to_owned())?;
         let afk = skill::stamp(AFK_TEXT)
             .ok_or_else(|| "the compiled-in afk skill has no frontmatter".to_owned())?;
         let promptwire = skill::stamp(PROMPTWIRE_TEXT)
             .ok_or_else(|| "the compiled-in promptwire skill has no frontmatter".to_owned())?;
+        let evidence = skill::stamp(EVIDENCE_REFRESH_TEXT).ok_or_else(|| {
+            "the compiled-in evidence-refresh skill has no frontmatter".to_owned()
+        })?;
         let mut binary = vec![LaunchSpec::shell_word(&want.command)];
         binary.extend(want.home_args().iter().map(|a| LaunchSpec::shell_word(a)));
         let hook = |words: &[&str]| {
@@ -67,7 +74,7 @@ impl PluginFiles {
             line.extend(words.iter().map(|w| (*w).to_owned()));
             line.join(" ")
         };
-        let body = [
+        let mut body = vec![
             (
                 format!("{PLUGIN_DIR}/.mcp.json"),
                 pretty(&json!({"mcpServers": {"teamwire": {
@@ -98,16 +105,24 @@ impl PluginFiles {
                 }})),
             ),
             (format!("{PLUGIN_DIR}/skills/teamwire/SKILL.md"), skill),
+        ];
+        body.extend(resources.iter().map(|(name, text)| {
             (
-                format!("{PLUGIN_DIR}/skills/teamwire/reference.md"),
-                reference.to_owned(),
-            ),
+                format!("{PLUGIN_DIR}/skills/teamwire/{name}"),
+                (*text).to_owned(),
+            )
+        }));
+        body.extend([
             (format!("{PLUGIN_DIR}/skills/afk/SKILL.md"), afk),
             (
                 format!("{PLUGIN_DIR}/skills/promptwire/SKILL.md"),
                 promptwire,
             ),
-        ];
+            (
+                format!("{PLUGIN_DIR}/skills/evidence-refresh/SKILL.md"),
+                evidence,
+            ),
+        ]);
         // The version changes with the content, so `claude plugin update`
         // sees a new binary or skill as a new version and refreshes its copy.
         let mut content = String::new();
@@ -301,7 +316,7 @@ mod tests {
     }
 
     #[test]
-    fn the_eight_files_name_the_binary_and_the_hook() {
+    fn the_twelve_files_name_the_binary_and_the_hook() {
         let files = PluginFiles::render(Path::new("/h/claude-plugin"), &want(None)).unwrap();
         let paths: Vec<_> = files
             .files
@@ -317,8 +332,12 @@ mod tests {
                 "teamwire/hooks/hooks.json",
                 "teamwire/skills/teamwire/SKILL.md",
                 "teamwire/skills/teamwire/reference.md",
+                "teamwire/skills/teamwire/recovery.md",
+                "teamwire/skills/teamwire/sets.md",
+                "teamwire/skills/teamwire/speckit.md",
                 "teamwire/skills/afk/SKILL.md",
                 "teamwire/skills/promptwire/SKILL.md",
+                "teamwire/skills/evidence-refresh/SKILL.md",
             ]
         );
         let market = json_of(&files, ".claude-plugin/marketplace.json");
@@ -350,21 +369,72 @@ mod tests {
         assert!(
             promptwire.contains("\nname: promptwire\n") && promptwire.contains("teamwire-sha256: ")
         );
+        // Its own skill, so Claude Code lists it as `/teamwire:evidence-refresh`
+        // and a lead picking models never loads it.
+        let evidence = file(&files, "teamwire/skills/evidence-refresh/SKILL.md");
+        assert!(
+            evidence.starts_with("---\nname: evidence-refresh\n")
+                && evidence.contains("teamwire-sha256: ")
+        );
     }
 
     #[test]
-    fn the_reference_file_is_the_compiled_in_text_and_changes_the_version() {
-        let version = |reference: &str| {
-            let files = PluginFiles::render_with(Path::new("/x"), &want(None), reference).unwrap();
+    fn each_file_beside_the_skill_is_the_compiled_in_text_and_changes_the_version() {
+        let version = |resources: &[(&str, &str)], name: &str| {
+            let files = PluginFiles::render_with(Path::new("/x"), &want(None), resources).unwrap();
             let manifest = json_of(&files, "teamwire/.claude-plugin/plugin.json");
-            let text = file(&files, "teamwire/skills/teamwire/reference.md").to_owned();
+            let text = file(&files, &format!("teamwire/skills/teamwire/{name}")).to_owned();
             (manifest["version"].as_str().unwrap().to_owned(), text)
         };
-        let (a, text) = version(REFERENCE_TEXT);
-        assert_eq!(text, REFERENCE_TEXT);
-        assert!(text.contains("## Watch lines"));
-        let (b, _) = version(&format!("{REFERENCE_TEXT}x"));
-        assert_ne!(a, b);
+        let reference = file_text("reference.md");
+        assert!(reference.contains("## Watch lines"));
+        for (i, (name, text)) in RESOURCE_FILES.iter().enumerate() {
+            let (a, packaged) = version(&RESOURCE_FILES, name);
+            assert_eq!(packaged, *text, "{name}");
+            let changed = format!("{text}x");
+            let mut edited = RESOURCE_FILES;
+            edited[i].1 = &changed;
+            let (b, _) = version(&edited, name);
+            assert_ne!(a, b, "{name} does not change the version");
+        }
+    }
+
+    fn file_text(name: &str) -> &'static str {
+        RESOURCE_FILES
+            .iter()
+            .find(|(n, _)| *n == name)
+            .map(|(_, t)| *t)
+            .unwrap_or_else(|| unreachable!("no resource {name}"))
+    }
+
+    /// Every file beside the lead's `SKILL.md` in `examples/skills/teamwire/`
+    /// reaches the plugin with its text unchanged, so a pointer in the skill
+    /// never names a file the lead cannot open.
+    #[test]
+    fn every_file_beside_the_skill_is_in_the_plugin() {
+        let files = PluginFiles::render(Path::new("/h/claude-plugin"), &want(None)).unwrap();
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/skills/teamwire");
+        let mut seen = 0;
+        for entry in std::fs::read_dir(&dir).unwrap() {
+            let name = entry.unwrap().file_name().into_string().unwrap();
+            if !std::path::Path::new(&name)
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("md"))
+                || name == "SKILL.md"
+            {
+                continue;
+            }
+            let text = std::fs::read_to_string(dir.join(&name)).unwrap();
+            let path = format!("teamwire/skills/teamwire/{name}");
+            let packaged = files
+                .files
+                .iter()
+                .find(|(p, _)| p == Path::new(&path))
+                .map(|(_, t)| t.as_str());
+            assert_eq!(packaged, Some(text.as_str()), "{path}");
+            seen += 1;
+        }
+        assert!(seen >= 4, "only {seen} files beside the skill");
     }
 
     #[test]

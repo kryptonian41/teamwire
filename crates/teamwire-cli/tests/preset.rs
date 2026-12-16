@@ -663,6 +663,29 @@ fn the_afk_skill_names_only_commands_that_exist() {
 }
 
 #[test]
+fn the_evidence_refresh_skill_names_only_commands_that_exist() {
+    let skill = example("skills/evidence-refresh/SKILL.md");
+    assert!(
+        skill.starts_with("---\nname: evidence-refresh\ndescription: "),
+        "the front matter names the skill"
+    );
+    let commands = subcommands();
+    let shown = shown_commands(&skill);
+    assert!(
+        shown
+            .iter()
+            .any(|(word, line)| word == "evidence" && line.contains("evidence refresh")),
+        "the evidence-refresh skill does not show `teamwire evidence refresh`"
+    );
+    for (word, line) in &shown {
+        assert!(
+            commands.contains(word),
+            "`teamwire {word}` is not a command: {line}"
+        );
+    }
+}
+
+#[test]
 fn the_promptwire_skill_names_only_commands_that_exist() {
     let skill = example("skills/promptwire/SKILL.md");
     assert!(
@@ -682,14 +705,15 @@ fn the_promptwire_skill_names_only_commands_that_exist() {
 
 #[test]
 fn the_skill_names_only_commands_and_tools_that_exist() {
-    // A command named only in the reference file is checked too.
+    // A command named only in a file beside the skill is checked too.
     let skill = example("skills/teamwire/SKILL.md");
-    let reference = example("skills/teamwire/reference.md");
     assert!(
         skill.starts_with("---\nname: teamwire\ndescription: "),
         "the front matter names the skill"
     );
-    let skill = format!("{skill}\n{reference}");
+    let beside = ["reference.md", "recovery.md", "sets.md", "speckit.md"]
+        .map(|name| example(&format!("skills/teamwire/{name}")));
+    let skill = format!("{skill}\n{}", beside.join("\n"));
 
     let commands = subcommands();
     assert!(commands.iter().any(|c| c == "launch"), "{commands:?}");
@@ -732,10 +756,18 @@ fn the_skill_names_only_commands_and_tools_that_exist() {
         assert!(setup.contains(needed), "the setup list lacks {needed}");
     }
 
+    // The evidence-refresh shape belongs to the skill that maintains the
+    // evidence, so a lead that only picks models never reads it.
+    let evidence = example("skills/evidence-refresh/SKILL.md");
     for shape in NAMES {
+        let (place, text) = if shape == "evidence-refresh" {
+            ("the evidence-refresh skill", &evidence)
+        } else {
+            ("the skill", &skill)
+        };
         assert!(
-            skill.contains(&format!("`{shape}`")),
-            "the skill does not name the shape {shape}"
+            text.contains(&format!("`{shape}`")),
+            "{place} does not name the shape {shape}"
         );
     }
 
@@ -1167,15 +1199,27 @@ fn the_speckit_preset_runs_spec_then_analyze_then_impl() {
 /// spec-kit's `specs/` folder is a product file a member commits.
 #[test]
 fn the_reference_says_how_each_harness_runs_spec_kit() {
-    let reference = example("skills/teamwire/reference.md");
-    let (head, _) = reference.split_once("\n## ").unwrap();
+    // The section moved from `reference.md` to `speckit.md`. The main skill's
+    // file table and the reference's own list route a lead there.
+    let skill = example("skills/teamwire/SKILL.md");
+    let (_, files) = skill.split_once("## Files beside this skill").unwrap();
+    let (files, _) = files.split_once("\n## ").unwrap();
     assert!(
-        head.contains("\"Spec-kit features\""),
+        files.contains("| `speckit.md` | The team builds a feature with GitHub's spec-kit. |"),
+        "the skill's file table does not route spec-kit to speckit.md"
+    );
+    let (head, _) = example("skills/teamwire/reference.md")
+        .split_once("\n## ")
+        .map(|(h, r)| (h.to_owned(), r.to_owned()))
+        .unwrap();
+    assert!(
+        head.contains("spec-kit is in `speckit.md`"),
         "the 'Read this when' list does not name the section"
     );
+    let reference = example("skills/teamwire/speckit.md");
     let (_, section) = reference
         .split_once("\n## Spec-kit features\n")
-        .unwrap_or_else(|| unreachable!("reference.md has no Spec-kit features section"));
+        .unwrap_or_else(|| unreachable!("speckit.md has no Spec-kit features section"));
     let section = section.split("\n## ").next().unwrap();
     for needed in [
         "`/speckit-implement <scope>`",
@@ -1312,7 +1356,7 @@ fn the_reference_says_how_each_harness_runs_spec_kit() {
     }
     let skill = example("skills/teamwire/SKILL.md");
     assert!(
-        skill.contains("\"Spec-kit features\" in `reference.md`"),
+        skill.contains("\"Spec-kit features\" in `speckit.md`"),
         "the skill does not point at the section"
     );
     let flat_skill = skill.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -1364,12 +1408,14 @@ fn flat(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// The reference's "Spec-kit features" section, flat.
+/// The "Spec-kit features" section of the skill's `speckit.md`, flat. The
+/// section moved there from `reference.md` so a lead loads it only for a
+/// spec-kit feature; every phrase the tests below pin moved with it.
 fn speckit_section() -> String {
-    let reference = example("skills/teamwire/reference.md");
+    let reference = example("skills/teamwire/speckit.md");
     let (_, section) = reference
         .split_once("\n## Spec-kit features\n")
-        .unwrap_or_else(|| unreachable!("reference.md has no Spec-kit features section"));
+        .unwrap_or_else(|| unreachable!("speckit.md has no Spec-kit features section"));
     flat(section.split("\n## ").next().unwrap())
 }
 
@@ -1531,8 +1577,16 @@ fn the_speckit_fix_round_states_what_the_pilot_showed() {
         );
     }
     for (place, text) in [("rules", &rules), ("reference", &section)] {
-        let waive = "`teamwire verify <team> --role <role> --waive outside-owns:specs/NNN-name/spec.md --reason \"SPEC AMENDMENT notice m007\"`";
+        // A notice proves only that the spec member committed, so the
+        // waiver rests on the merge evidence "Verify flags" asks for.
+        let waive = "`teamwire verify <team> --role <role> --waive outside-owns:specs/NNN-name/spec.md --reason \"brought in by merge <sha> of SPEC AMENDMENT m007\"`";
         assert!(text.contains(waive), "{place} lacks the waiver: {text}");
+        assert!(
+            text.contains("The notice proves only that the spec member committed")
+                && text.contains("for the final HEAD")
+                && !text.contains("with the notice as the reason"),
+            "{place} waives on the notice alone: {text}"
+        );
     }
     for (place, text) in [("rules", &rules), ("reference", &section)] {
         for needed in [
@@ -1569,8 +1623,10 @@ fn the_speckit_fix_round_states_what_the_pilot_showed() {
 #[test]
 fn every_amendment_notice_merges_with_no_ff() {
     for (place, text) in [
-        ("skill", flat(&example("skills/teamwire/SKILL.md"))),
+        // The contract split's amendment sits in reference.md, which the
+        // main skill's shape table names for a contract split.
         ("reference", flat(&example("skills/teamwire/reference.md"))),
+        ("speckit.md", flat(&example("skills/teamwire/speckit.md"))),
         ("contract-split", flat(&preset_text("contract-split"))),
         ("speckit", flat(&preset_text("speckit"))),
     ] {
@@ -1587,6 +1643,23 @@ fn every_amendment_notice_merges_with_no_ff() {
             "{place} does not say why"
         );
     }
+    // The main skill routes a contract split to the section, and the lead
+    // sends the amendment as a note, which starts no new generation.
+    let skill = example("skills/teamwire/SKILL.md");
+    assert!(
+        skill.contains(
+            "| `contract-split` | Last resort: one feature split across implementers \
+             (\"Contract splits\" in `reference.md`). |"
+        ),
+        "the shape table does not route a contract split"
+    );
+    let reference = flat(&example("skills/teamwire/reference.md"));
+    let (_, contract) = reference.split_once("## Contract splits").unwrap();
+    let (contract, _) = contract.split_once(" ## ").unwrap();
+    assert!(
+        contract.contains("with `--type note`, `CONTRACT AMENDMENT:"),
+        "the amendment is not sent as a note: {contract}"
+    );
 }
 
 /// Doctor now checks the BEFORE rule, so the lead reads its `spec-kit`
@@ -1648,7 +1721,8 @@ fn the_speckit_before_rule_and_the_close_sentence_state_what_the_pilot_showed() 
 /// means, so a row that says the opposite fails here, not at a launch.
 #[test]
 fn the_reference_doctor_table_says_what_each_warn_means() {
-    let reference = example("skills/teamwire/reference.md");
+    // The doctor table moved with "Spec-kit features" into `speckit.md`.
+    let reference = example("skills/teamwire/speckit.md");
     let row = |check: &str| {
         let start = format!("| `spec-kit {check}` |");
         reference
@@ -1884,7 +1958,13 @@ fn the_pi_lead_file_quotes_its_own_watch_lines() {
 #[test]
 fn the_skill_teaches_the_lead_to_answer_a_permission_dialog() {
     let skill = example("skills/teamwire/SKILL.md");
-    let reference = example("skills/teamwire/reference.md");
+    // The dialog section moved from `reference.md` to `recovery.md`, which
+    // the main skill names at the `BLOCKED <role> permission` line.
+    let reference = example("skills/teamwire/recovery.md");
+    assert!(
+        skill.contains("(\"A member at a permission dialog\" in `recovery.md`)"),
+        "the skill does not route a permission dialog to recovery.md"
+    );
     let afk = example("skills/afk/SKILL.md");
     assert!(skill.contains("`teamwire dialog answer`"), "{skill}");
     assert!(afk.contains("`teamwire dialog answer`"), "{afk}");
@@ -1909,39 +1989,90 @@ fn the_skill_teaches_the_lead_to_answer_a_permission_dialog() {
 
 #[test]
 fn the_skill_states_the_rules_the_audit_found_missing() {
-    let skill = example("skills/teamwire/SKILL.md");
+    // Each rule must sit in the file the lead reads at that step: a rule of
+    // the main flow in SKILL.md, which every route loads, and a rule of one
+    // branch in that branch's file. Words found in some other file do not
+    // count, since a route that skips that file never reads them.
+    let flat = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let file = |name: &str| flat(&example(&format!("skills/teamwire/{name}")));
     let reference = example("skills/teamwire/reference.md");
-    let both = format!("{skill}\n{reference}");
-    for phrase in [
-        "## The run in order",
-        "`TEAM-COMPLETE 3/3 done. If no wave is due: add the integrator when branches join, then the closer (teamwire preset closer).`",
-        "warning: no closer",
-        "a report that starts with\n    a summary of at most ten lines",
-        "`Questions for the parent`, right after its\n  summary",
-        "grep the whole repository for the name and for its old value",
-        "has\n   one owner. Name that owner in both briefs.",
-        "apps that comment on the pull request",
-        "list each member's `setup` in the\n   closer's task",
-        "`teamwire_pr_watch`",
-        "brought in by merge <sha> of <branch>",
-        "A brief never offers it a worktree. It runs tests in its own clone.",
-        "gets a waiver per flag",
-        "teamwire turns\non auto-compact for every Claude Code member",
-        "teamwire sets no compaction for pi",
-        "Put the whole brief, the shared parts too, in each `task_file`.",
-        "Each `--add` spec stands alone",
-        "A login, update or trust dialog needs the user",
-        "comes once more\n   on top of these",
-        "command still hands off",
-        "Launch counts every implementer not\n  yet removed",
-        "This section describes Claude Code.",
-        "For a pi member, write the tdd",
-        "**A turn that died.**",
-        "Verify runs `check` with `sh -c`",
-        "AFK runs are the one exception",
-        "`[teamwire:<team> msg <id> <type> from <sender>]`",
+    let both = flat(
+        &[
+            "SKILL.md",
+            "reference.md",
+            "recovery.md",
+            "sets.md",
+            "speckit.md",
+        ]
+        .map(|name| example(&format!("skills/teamwire/{name}")))
+        .join("\n"),
+    );
+    for (name, phrase) in [
+        ("SKILL.md", "## The run in order"),
+        (
+            "SKILL.md",
+            "`TEAM-COMPLETE 3/3 done. If no wave is due: add the integrator when branches join, then the closer (teamwire preset closer).`",
+        ),
+        ("SKILL.md", "warning: no closer"),
+        (
+            "SKILL.md",
+            "a report that starts with\n    a summary of at most ten lines",
+        ),
+        (
+            "SKILL.md",
+            "`Questions for the parent`, right after its\n  summary",
+        ),
+        (
+            "SKILL.md",
+            "grep the whole repository for the name and for its old value",
+        ),
+        (
+            "SKILL.md",
+            "has\n   one owner. Name that owner in both briefs.",
+        ),
+        ("SKILL.md", "apps that comment on the pull request"),
+        (
+            "SKILL.md",
+            "list each member's `setup` in the\n   closer's task",
+        ),
+        ("SKILL.md", "`teamwire_pr_watch`"),
+        ("reference.md", "brought in by merge <sha> of <branch>"),
+        (
+            "SKILL.md",
+            "A brief never offers it a worktree. It runs tests in its own clone.",
+        ),
+        ("SKILL.md", "gets a waiver per flag"),
+        (
+            "recovery.md",
+            "teamwire turns\non auto-compact for every Claude Code member",
+        ),
+        ("recovery.md", "teamwire sets no compaction for pi"),
+        (
+            "SKILL.md",
+            "Put the whole brief, the shared parts too, in each `task_file`.",
+        ),
+        ("SKILL.md", "Each `--add` spec stands alone"),
+        (
+            "recovery.md",
+            "A login, update or trust dialog needs the user",
+        ),
+        ("SKILL.md", "comes once more\n   on top of these"),
+        ("recovery.md", "command still hands off"),
+        (
+            "SKILL.md",
+            "Launch counts every implementer not\n  yet removed",
+        ),
+        ("reference.md", "This section describes Claude Code."),
+        ("SKILL.md", "For a pi member, write the tdd"),
+        ("recovery.md", "**A turn that died.**"),
+        ("SKILL.md", "Verify runs `check` with `sh -c`"),
+        ("SKILL.md", "AFK runs are the one exception"),
+        (
+            "SKILL.md",
+            "`[teamwire:<team> msg <id> <type> from <sender>]`",
+        ),
     ] {
-        assert!(both.contains(phrase), "the skill lacks: {phrase}");
+        assert!(file(name).contains(&flat(phrase)), "{name} lacks: {phrase}");
     }
     for gone in [
         "With auto-compact\noff",
@@ -1949,7 +2080,7 @@ fn the_skill_states_the_rules_the_audit_found_missing() {
         "No table in teamwire names",
         "and nothing else. Other failures",
     ] {
-        assert!(!both.contains(gone), "the skill still says: {gone}");
+        assert!(!both.contains(&flat(gone)), "the skill still says: {gone}");
     }
     assert_eq!(
         reference
@@ -1999,6 +2130,61 @@ fn the_closer_preset_matches_the_closer_seat() {
     assert!(!skill.contains("graded wrong conclusion"));
 }
 
+/// The closer replays each member's `setup` as launch ran it: from the
+/// clone, with the clone as `$1` and as `$TEAMWIRE_CHILD_CWD`, and the
+/// member's role. The seat rules give the command. The preset's task gives
+/// the same command, and its rule names each part, so a closer that reads
+/// only the preset never runs a `$1`-only recipe that leaves a
+/// `"$TEAMWIRE_CHILD_CWD"` snippet an empty directory.
+#[test]
+fn the_closer_preset_replays_a_setup_as_the_seat_rules_do() {
+    let flat = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let seat = flat(
+        &std::fs::read_to_string(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../teamwire-launch/contracts/kind_closer.md"),
+        )
+        .unwrap(),
+    );
+    let replay = seat
+        .split('`')
+        .skip(1)
+        .step_by(2)
+        .find(|span| span.contains("<setup file>"))
+        .unwrap_or_else(|| unreachable!("the seat rules give no replay command: {seat}"));
+    let doc = preset_doc("closer");
+    let task = flat(task_of(&doc, "closer"));
+    let rule = doc["_rules"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(Value::as_str)
+        .find(|r| r.starts_with("It proves tests can fail."))
+        .map(flat)
+        .unwrap();
+    assert!(
+        task.contains(&format!("`{replay}`")),
+        "the closer's task does not give the seat rules' replay `{replay}`: {task}"
+    );
+    for (place, text) in [("task", &task), ("rule", &rule)] {
+        for part in [
+            "`$1`",
+            "`$TEAMWIRE_CHILD_CWD`",
+            "`TEAMWIRE_ROLE`",
+            "as a script",
+        ] {
+            assert!(
+                text.contains(part),
+                "the closer preset's {place} does not name {part}: {text}"
+            );
+        }
+        assert!(
+            !text.contains("where the command reads `$1`") && !text.contains("sh -c"),
+            "the closer preset's {place} keeps a replay that differs from the seat rules: {text}"
+        );
+    }
+}
+
 /// Fix round 1. The lead knows each summary prefix a member may write
 /// (plan D26, D27), and the run list, the handoff note and the pull-request
 /// step agree with the rest of the skill.
@@ -2007,7 +2193,8 @@ fn the_skill_reads_every_summary_prefix_and_agrees_with_itself() {
     // Line breaks fall anywhere in prose, so compare the words only.
     let flat = |text: String| text.split_whitespace().collect::<Vec<_>>().join(" ");
     let skill = flat(example("skills/teamwire/SKILL.md"));
-    let reference = flat(example("skills/teamwire/reference.md"));
+    // The member handoff steps moved from `reference.md` to `recovery.md`.
+    let reference = flat(example("skills/teamwire/recovery.md"));
     for phrase in [
         "starts with `nothing to do:`",
         "waive it with the member's report as the reason",

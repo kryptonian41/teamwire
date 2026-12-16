@@ -147,7 +147,7 @@ cargo install --locked --path crates/teamwire-cli
 Or install a tagged release straight from git:
 
 ```bash
-cargo install --locked --git https://github.com/kryptonian41/teamwire.git --tag v0.35.0 teamwire-cli
+cargo install --locked --git https://github.com/kryptonian41/teamwire.git --tag v0.39.0 teamwire-cli
 ```
 
 Then check the machine and install the Claude Code plugin:
@@ -319,7 +319,8 @@ design.
 </picture>
 
 The dashboard in [`ui/`](ui/) runs `teamwire ... --json` on a timer and
-serves the page on `127.0.0.1`. It is read-only by default.
+serves the page on `127.0.0.1`. Its Memory page reads the fact sheet,
+`facts.db`, directly and read-only (ADR 0069). It is read-only by default.
 
 ```bash
 (cd ui && bun install --frozen-lockfile)  # once per checkout

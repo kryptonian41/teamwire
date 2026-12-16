@@ -11,10 +11,27 @@ use super::LeadSetupError;
 /// matches its own commands.
 pub const SKILL_TEXT: &str = include_str!("../../../../examples/skills/teamwire/SKILL.md");
 
-/// The sections `SKILL.md` leaves to a second file, written beside it in the
-/// plugin.
-pub(super) const REFERENCE_TEXT: &str =
-    include_str!("../../../../examples/skills/teamwire/reference.md");
+/// The files `SKILL.md` leaves its lookups and its rarer branches to, each
+/// written beside it in the plugin under the same name. The skill names each
+/// one at the step that needs it, so a lead loads a file only on that branch.
+pub(super) const RESOURCE_FILES: [(&str, &str); 4] = [
+    (
+        "reference.md",
+        include_str!("../../../../examples/skills/teamwire/reference.md"),
+    ),
+    (
+        "recovery.md",
+        include_str!("../../../../examples/skills/teamwire/recovery.md"),
+    ),
+    (
+        "sets.md",
+        include_str!("../../../../examples/skills/teamwire/sets.md"),
+    ),
+    (
+        "speckit.md",
+        include_str!("../../../../examples/skills/teamwire/speckit.md"),
+    ),
+];
 
 /// The skill for a run the user is away from, rendered as `/teamwire:afk`.
 pub(super) const AFK_TEXT: &str = include_str!("../../../../examples/skills/afk/SKILL.md");
@@ -23,6 +40,12 @@ pub(super) const AFK_TEXT: &str = include_str!("../../../../examples/skills/afk/
 /// `teamwire:promptwire`.
 pub(super) const PROMPTWIRE_TEXT: &str =
     include_str!("../../../../examples/skills/promptwire/SKILL.md");
+
+/// The skill that maintains the user's model evidence, rendered as
+/// `/teamwire:evidence-refresh`. It is its own skill, so a lead that only
+/// picks models never loads it.
+pub(super) const EVIDENCE_REFRESH_TEXT: &str =
+    include_str!("../../../../examples/skills/evidence-refresh/SKILL.md");
 
 /// The frontmatter key of the stamp. It sits under `metadata`, the map the
 /// skill format leaves for a tool's own keys.
@@ -164,7 +187,7 @@ mod tests {
     fn the_shipped_skills_can_be_stamped_and_have_no_metadata_of_their_own() {
         // A `metadata` key in a shipped file would make the stamp a
         // duplicate YAML key.
-        for text in [SKILL_TEXT, AFK_TEXT, PROMPTWIRE_TEXT] {
+        for text in [SKILL_TEXT, AFK_TEXT, PROMPTWIRE_TEXT, EVIDENCE_REFRESH_TEXT] {
             let head = text.get(..frontmatter_end(text).unwrap()).unwrap();
             assert!(!head.contains("\nmetadata:"));
             let stamped = stamp(text).unwrap();

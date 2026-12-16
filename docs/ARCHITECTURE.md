@@ -47,7 +47,7 @@ teamwire is a separate project. It keeps all state under `$TEAMWIRE_HOME`
 install deletes an older install's skill folder), and registers
 nothing in the user's global configuration. The one exception is
 `teamwire install`, which writes the teamwire plugin (the lead's skill in
-`skills/teamwire/SKILL.md` and `skills/teamwire/reference.md`, MCP
+`skills/teamwire/SKILL.md` and the four files beside it, MCP
 server, Stop hook and tool hook) to `$TEAMWIRE_HOME/claude-plugin/` and
 registers it through `claude plugin` (ADR 0018, ADR 0035).
 
@@ -150,7 +150,10 @@ Its pragmas and busy timeout are those of `team.db`. The first write creates
 it, and a read-only open of a missing file creates nothing (WAT-11). No
 command holds `team.db` and `facts.db` open for writing at once (ADR 0016):
 it reads the team row first, closes that transaction, then writes
-`facts.db`. Its tables (exact DDL in `crates/teamwire-store/src/facts/schema_v1.sql`):
+`facts.db`. Besides teamwire, the dashboard's server in `ui/` reads
+`facts.db` directly, with writes refused, for the Memory page's lists (ADR 0069), and
+asks the CLI for status; a schema change must update its reader too. Its
+tables (exact DDL in `crates/teamwire-store/src/facts/schema_v1.sql`):
 
 | Table | One row per | Key columns |
 | --- | --- | --- |

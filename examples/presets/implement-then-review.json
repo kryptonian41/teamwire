@@ -10,7 +10,7 @@
     "The reviewer's task class is `judgement` and the implementer's is `contained_feature`. Judgement is worth more than speed on the review side, so the reviewer gets the stronger model and the higher effort of the two. Run `teamwire models --for judgement` and `teamwire models --for contained_feature` before you pick each member's model.",
     "Give every implementer a \"check\" (the targeted command that proves its work, which the member runs once before its first change) and an \"owns\" list. `teamwire verify <team>` runs every check itself and flags edits outside owns, deleted or skipped tests and changed check configuration. It is the step before any merge; a member's done report is a claim.",
     "Act only on findings that carry a concrete failure. A reviewer asked to find gaps will usually report some even when the work is sound, and chasing every one leads to over-engineering.",
-    "Add the closer last, as for every team that writes code: it runs the local gate its task names on the implementer's branch, and none of the gates the task leaves to CI. The implementer opens the pull request once the user agrees."
+    "Add the closer last whenever unreviewed post-review commits exist, no reviewer ran, the target base drifted, no CI gate exists, or the run is AFK: it runs the local gate its task names on the implementer's branch, and none of the gates the task leaves to CI. Skip the closer on a non-AFK run only when the implementer's HEAD passed `teamwire verify` at or before the completed review round with no post-review commits, the base has not drifted, and CI covers the repo-wide gate (or `check` is the local gate). The implementer opens the pull request once the user agrees."
   ],
   "team": "myteam",
   "title": "Build and review CHANGEME",
@@ -35,7 +35,7 @@
     },
     {
       "_launch_after": "impl reports done",
-      "_note": "On Claude Code, give this member the plugins map from the skill's 'Skills and plugins in members', so it reads no other member's findings through memory.",
+      "_note": "On Claude Code, give this member the plugins map from the skill's 'Skills and plugins in members', so it reads no other member's findings through memory. On pi, check its harness for a memory feature that would carry them, as that section says.",
       "role": "review",
       "title": "Review: CHANGEME",
       "kind": "reviewer",

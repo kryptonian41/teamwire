@@ -83,8 +83,8 @@ const MEMBER_ENV: &str = "
 Object.assign(process.env, TW.env);
 ";
 
-/// What both extensions do the same way: the state file, a hook run, and a
-/// hold at the end of a run. Each hook's failure lets the turn go on, as a
+/// What both extensions do the same way: the state file, a hook run, a
+/// hold at the end of a run, and the context reading at each turn's end. Each hook's failure lets the turn go on, as a
 /// failed hook command does for Claude Code: teamwire's hook prints nothing
 /// on error.
 pub(crate) const SHARED: &str = r#"
@@ -261,6 +261,29 @@ function holdOnSettle(pi: ExtensionAPI, on: () => boolean, argv: string[]) {
     held = false;
   });
 }
+
+// At each turn's end, adds pi's own context reading to the session file as a
+// `teamwire.fill` entry. pi keeps the reading out of its file, and teamwire
+// reads the newest entry to tell how full the context is: a member's for its
+// handoff, the lead's for the lead's own. `tokens` is null right after a
+// compaction, until the next reply; no entry is written then.
+function recordFill(pi: ExtensionAPI, on: () => boolean) {
+  pi.on("turn_end", (event, ctx) => {
+    if (!on()) return;
+    const usage = ctx.getContextUsage();
+    if (!usage || usage.tokens == null) return;
+    return {
+      entries: [
+        ...event.entries,
+        {
+          type: "custom",
+          customType: TW.fillEntry,
+          data: { tokens: usage.tokens, window: usage.contextWindow },
+        },
+      ],
+    };
+  });
+}
 "#;
 
 const MEMBER_MAIN: &str = r#"
@@ -284,20 +307,7 @@ export default function (pi: ExtensionAPI) {
   trackState(pi, always, () => {});
   holdOnSettle(pi, always, args("hook", "turn-end"));
 
-  pi.on("turn_end", (event, ctx) => {
-    const usage = ctx.getContextUsage();
-    if (!usage || usage.tokens == null) return;
-    return {
-      entries: [
-        ...event.entries,
-        {
-          type: "custom",
-          customType: TW.fillEntry,
-          data: { tokens: usage.tokens, window: usage.contextWindow },
-        },
-      ],
-    };
-  });
+  recordFill(pi, always);
 
   // The call that runs now. pi names a call by `toolCallId`, and a call
   // another tool made carries `parentToolCallId`, on both `tool_call` and
@@ -403,6 +413,16 @@ mod tests {
         let block = &block[..end];
         assert!(block.contains("exposure: \"direct\""), "{block}");
         assert!(block.contains("description:"), "{block}");
+    }
+
+    /// teamwire reads a member's context from the newest `teamwire.fill`
+    /// entry (ADR 0029 point 4). The writer is shared with the lead.
+    #[test]
+    fn the_member_records_its_context_reading_at_each_turn_end() {
+        let text = render(&values());
+        assert_eq!(config_of(&text)["fillEntry"], FILL_ENTRY);
+        assert_eq!(text.matches("function recordFill").count(), 1);
+        assert!(text.contains("recordFill(pi, always);"), "{text}");
     }
 
     #[test]

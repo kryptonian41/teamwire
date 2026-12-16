@@ -577,3 +577,82 @@ fn the_setting_off_in_the_environment_or_config_file_silences_the_note() {
     let run = run_hook(fx.home.path(), &args, &set, read);
     assert!(context_of(&run).contains("Your handoff point is 850k."));
 }
+
+/// A pi lead as `teamwire install --harness pi` sets it up, under
+/// `agent_dir`: the session file in pi's own folder for the cwd, and the
+/// lead extension's state file in `sessions/teamwire/` naming it. The
+/// session file holds pi's own usage line and, when `fill` is given, the
+/// `teamwire.fill` entry the extension adds at each turn's end.
+fn pi_lead(agent_dir: &std::path::Path, session: &str, fill: Option<u64>) {
+    let cwd_dir = agent_dir.join("sessions").join("--work--");
+    let state_dir = agent_dir.join("sessions").join("teamwire");
+    std::fs::create_dir_all(&cwd_dir).unwrap();
+    std::fs::create_dir_all(&state_dir).unwrap();
+    let file = cwd_dir.join(format!("2026-12-02T12-37-45-702Z_{session}.jsonl"));
+    let mut lines = vec![
+        serde_json::json!({"type": "session", "version": 3, "id": session, "timestamp": "2026-12-02T12:37:45.702Z", "cwd": "/work"}),
+        serde_json::json!({"type": "message", "id": "m1", "parentId": null, "timestamp": "2026-12-02T12:40:00.000Z",
+            "message": {"role": "assistant", "content": [{"type": "text", "text": "ok"}], "model": "anthropic/claude-opus-5.5",
+                "usage": {"input": 2, "output": 533, "cacheRead": 517_520, "cacheWrite": 338, "totalTokens": 518_393}}}),
+    ];
+    if let Some(tokens) = fill {
+        lines.push(serde_json::json!({"type": "custom", "customType": "teamwire.fill",
+            "data": {"tokens": tokens, "window": 1_000_000}, "id": "f1", "parentId": "m1", "timestamp": "2026-12-02T12:40:01.000Z"}));
+    }
+    let text = lines.iter().map(ToString::to_string).collect::<Vec<_>>();
+    std::fs::write(&file, text.join("\n") + "\n").unwrap();
+    let state = serde_json::json!({"pid": 4242, "started_at_ms": 1_796_390_437_851_i64, "state": "idle",
+        "lead": true, "mode": "tui", "session_file": file});
+    std::fs::write(
+        state_dir.join(format!("{session}.teamwire.json")),
+        state.to_string(),
+    )
+    .unwrap();
+}
+
+/// ADR 0051 on pi: the lead's fill comes from the `teamwire.fill` entry its
+/// extension writes, found through the state file, and not from pi's own
+/// usage lines. Past the point the lead is noted once and held once, as a
+/// Claude Code lead is.
+#[test]
+fn a_pi_lead_past_its_point_is_noted_once_then_held_once() {
+    let fx = team();
+    let pi = tempfile::tempdir().unwrap();
+    let agent = pi.path().display().to_string();
+    let env = [("PI_CODING_AGENT_DIR", agent.as_str())];
+    let tool = ["hook", "lead-tool", "--harness", "pi"];
+    let read =
+        r#"{"session_id":"lead-1","tool_name":"read","tool_input":{"path":"/x"},"cwd":"/work"}"#;
+
+    // pi's usage alone is no reading: no note, and no marker.
+    pi_lead(pi.path(), "lead-1", None);
+    let run = run_hook(fx.home.path(), &tool, &env, read);
+    assert_eq!((run.code, run.out.as_str()), (0, ""));
+    assert!(!fx.home.path().join("handoffs/lead-1/noted").exists());
+
+    pi_lead(pi.path(), "lead-1", Some(518_393));
+    let run = run_hook(fx.home.path(), &tool, &env, read);
+    assert_eq!(run.code, 0);
+    assert!(
+        context_of(&run).starts_with(
+            "[teamwire] Your context holds 518k tokens, 51% of a 1000k window. Your handoff point is 400k. Finish the step you are on."
+        ),
+        "{}",
+        run.out
+    );
+    let again = run_hook(fx.home.path(), &tool, &env, read);
+    assert_eq!((again.code, again.out.as_str()), (0, ""), "noted once");
+
+    let stop = ["hook", "lead-stop", "--harness", "pi"];
+    let end = r#"{"session_id":"lead-1","hold_active":false,"final_message":"waiting","session_file":null}"#;
+    let held = run_hook(fx.home.path(), &stop, &env, end);
+    let reply: serde_json::Value = serde_json::from_str(&held.out).unwrap();
+    assert_eq!(reply["decision"], "block");
+    let reason = reply["reason"].as_str().unwrap();
+    assert!(
+        reason.ends_with("[teamwire] Your context passed its handoff point. If you are not waiting for the user's answer, run `teamwire lead --handoff-guide` now and follow it. If you are waiting for the user, stop again and hand off after the answer."),
+        "{reason}"
+    );
+    let second = run_hook(fx.home.path(), &stop, &env, end);
+    assert!(!second.out.contains("handoff point"), "held once");
+}

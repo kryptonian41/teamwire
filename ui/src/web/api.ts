@@ -38,8 +38,8 @@ import logFixture from "../../fixtures/log.json";
 import metricsFixture from "../../fixtures/metrics.json";
 import archivesFixture from "../../fixtures/archives.json";
 import decisionsFixture from "../../fixtures/decisions.json";
-import { memoryArchives, mockArchiveMemory, mockDetail, mockMemory } from "./mockMemory.ts";
-import { FactSnapshot, type MemoryQuery, MemoryView } from "../shared/memory.ts";
+import { memoryArchives, mockArchiveMemory, mockDetail, mockMemory, mockMemoryRepos, mockMemoryStatus, mockMemoryTeams } from "./mockMemory.ts";
+import { FactSnapshot, type MemoryQuery, MemoryPage, MemoryRepos, MemoryStatuses, MemoryTeams, MemoryView } from "../shared/memory.ts";
 import { mockMarkdown } from "./mockMarkdown.ts";
 
 export type Connection = "connecting" | "connected" | "reconnecting" | "forbidden";
@@ -60,7 +60,13 @@ export interface ApiClient {
    * `onConnection` whenever the link changes. Returns a function that stops both.
    */
   subscribe(onSnapshot: (s: Snapshot) => void, onConnection: (c: Connection) => void): () => void;
-  memory(query: MemoryQuery): Promise<MemoryView>;
+  /** One page of facts.db entries with their stored state. */
+  memory(query: MemoryQuery): Promise<MemoryPage>;
+  memoryRepos(): Promise<MemoryRepos>;
+  memoryTeams(): Promise<MemoryTeams>;
+  /** Evaluated status of the named active entries, worked out by teamwire. */
+  memoryStatus(ulids: string[]): Promise<MemoryStatuses>;
+  /** One entry's full history, from `teamwire facts show` run in `repo`. */
   memoryDetail(id: string, repo: string): Promise<MemoryView>;
   archiveMemory(dir: string): Promise<FactSnapshot | null>;
   teamLog(team: string): Promise<LogView>;
@@ -135,7 +141,10 @@ export const httpClient: ApiClient = {
       es?.close();
     };
   },
-  memory: async (q) => MemoryView.parse(await getJson(api.memory(q))),
+  memory: async (q) => MemoryPage.parse(await getJson(api.memory(q))),
+  memoryRepos: async () => MemoryRepos.parse(await getJson(api.memoryRepos())),
+  memoryTeams: async () => MemoryTeams.parse(await getJson(api.memoryTeams())),
+  memoryStatus: async (ulids) => MemoryStatuses.parse(await getJson(api.memoryStatus(ulids))),
   memoryDetail: async (id, repo) => MemoryView.parse(await getJson(api.memoryDetail(id, repo))),
   archiveMemory: async (dir) => FactSnapshot.nullable().parse(await getJson(api.archiveMemory(dir))),
   teamLog: async (team) => LogViewSchema.parse(await getJson(api.teamLog(team))),
@@ -210,6 +219,9 @@ export const mockClient: ApiClient = {
     return () => clearInterval(timer);
   },
   memory: mockMemory,
+  memoryRepos: mockMemoryRepos,
+  memoryTeams: mockMemoryTeams,
+  memoryStatus: mockMemoryStatus,
   memoryDetail: mockDetail,
   archiveMemory: mockArchiveMemory,
   teamLog: async (team) => (team === "payments" ? baseLog : { messages: [] }),

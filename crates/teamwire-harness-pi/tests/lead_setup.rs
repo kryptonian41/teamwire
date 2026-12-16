@@ -121,7 +121,11 @@ fn the_package_holds_the_extension_the_skills_and_a_manifest() {
             "extensions/teamwire-lead.ts",
             "skills/teamwire/SKILL.md",
             "skills/teamwire/reference.md",
+            "skills/teamwire/recovery.md",
+            "skills/teamwire/sets.md",
+            "skills/teamwire/speckit.md",
             "skills/promptwire/SKILL.md",
+            "skills/teamwire-evidence-refresh/SKILL.md",
         ]
     );
     let manifest: Value = serde_json::from_str(file(&files, "package.json")).unwrap();
@@ -352,4 +356,108 @@ fn the_pi_skill_names_dialog_answer() {
     let files = bed.pi().package_files(&want(), shared).unwrap();
     let skill = file(&files, "skills/teamwire/SKILL.md");
     assert!(skill.contains("teamwire dialog answer"), "{skill}");
+}
+
+/// Every file beside the shared `SKILL.md` in `examples/skills/teamwire/`
+/// reaches the pi package with its text unchanged, and a package that lacks
+/// one of them is stale.
+#[test]
+fn every_file_beside_the_skill_is_in_the_package_and_a_missing_one_is_stale() {
+    let bed = Bed::new();
+    let files = bed.pi().package_files(&want(), SHARED).unwrap();
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/skills/teamwire");
+    let mut names = Vec::new();
+    for entry in std::fs::read_dir(&dir).unwrap() {
+        let name = entry.unwrap().file_name().into_string().unwrap();
+        if !std::path::Path::new(&name)
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("md"))
+            || name == "SKILL.md"
+        {
+            continue;
+        }
+        let text = std::fs::read_to_string(dir.join(&name)).unwrap();
+        let path = format!("skills/teamwire/{name}");
+        let packaged = files
+            .iter()
+            .find(|(p, _)| p == Path::new(&path))
+            .map(|(_, t)| t.as_str());
+        assert_eq!(packaged, Some(text.as_str()), "{path}");
+        names.push(name);
+    }
+    assert!(names.len() >= 4, "only {names:?} beside the skill");
+
+    let pkg = package_dir(&bed.home());
+    for (path, text) in &files {
+        std::fs::create_dir_all(pkg.join(path).parent().unwrap()).unwrap();
+        std::fs::write(pkg.join(path), text).unwrap();
+    }
+    bed.packages(&[json!(pkg.display().to_string())]);
+    let status = |bed: &Bed| {
+        bed.pi()
+            .package_status(&want(), SHARED, &bed.home(), true)
+            .unwrap()
+    };
+    assert_eq!(status(&bed), LeadStatus::Current);
+    for name in &names {
+        let path = pkg.join("skills/teamwire").join(name);
+        let text = std::fs::read_to_string(&path).unwrap();
+        std::fs::remove_file(&path).unwrap();
+        assert!(
+            matches!(status(&bed), LeadStatus::Stale(_)),
+            "a package without {name} is not stale"
+        );
+        std::fs::write(&path, text).unwrap();
+    }
+}
+
+/// The evidence-refresh skill ships from the one shared source. pi lists the
+/// skills of every package together, so the pi copy's name says it is
+/// teamwire's: `/skill:teamwire-evidence-refresh`. Only the name line
+/// differs, and a missing or edited copy makes the package stale.
+#[test]
+fn the_evidence_refresh_skill_ships_under_a_teamwire_name_and_is_checked() {
+    let bed = Bed::new();
+    let files = bed.pi().package_files(&want(), SHARED).unwrap();
+    let source = include_str!("../../../examples/skills/evidence-refresh/SKILL.md");
+    let packaged = file(&files, "skills/teamwire-evidence-refresh/SKILL.md");
+    assert_eq!(
+        packaged.strip_prefix("---\nname: teamwire-evidence-refresh\n"),
+        source.strip_prefix("---\nname: evidence-refresh\n"),
+        "{packaged}"
+    );
+    assert!(
+        packaged
+            .strip_prefix("---\nname: teamwire-evidence-refresh\n")
+            .is_some()
+    );
+    assert!(
+        !files
+            .iter()
+            .any(|(p, _)| p.starts_with("skills/evidence-refresh"))
+    );
+
+    let pkg = package_dir(&bed.home());
+    for (path, text) in &files {
+        std::fs::create_dir_all(pkg.join(path).parent().unwrap()).unwrap();
+        std::fs::write(pkg.join(path), text).unwrap();
+    }
+    bed.packages(&[json!(pkg.display().to_string())]);
+    let status = |bed: &Bed| {
+        bed.pi()
+            .package_status(&want(), SHARED, &bed.home(), true)
+            .unwrap()
+    };
+    assert_eq!(status(&bed), LeadStatus::Current);
+    let installed = pkg.join("skills/teamwire-evidence-refresh/SKILL.md");
+    std::fs::write(&installed, source).unwrap();
+    assert!(
+        matches!(status(&bed), LeadStatus::Stale(_)),
+        "a copy under the shared name is not stale"
+    );
+    std::fs::remove_file(&installed).unwrap();
+    assert!(
+        matches!(status(&bed), LeadStatus::Stale(_)),
+        "a package without the evidence-refresh skill is not stale"
+    );
 }
