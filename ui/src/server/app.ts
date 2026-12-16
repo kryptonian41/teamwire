@@ -1,13 +1,16 @@
 // The HTTP API as a function from Request to Response. It takes its
 // dependencies as arguments, so tests call it without a socket or a CLI.
 
-import { FactId, MemoryQuery, ReadContext } from "../shared/memory.ts";
+import { FactId, MAX_STATUS_IDS, MemoryQuery, ReadContext, Ulid, type MemoryStatuses } from "../shared/memory.ts";
 import { NAME_RE, type MetricsView } from "../shared/teamwire.ts";
 import { CloseMemberBody, CloseTeamBody, SendBody, type ActionResult, type LeadNote, type Problem } from "../shared/api.ts";
 import type { z } from "zod";
 import type { ActionOutput, CliCall, Runner } from "./cli.ts";
 import { archiveDir, listArchives, listFiles, parseArchiveName, readArchiveMemory, readKindFile, teamDir } from "./files.ts";
+import { factsPath, listRepos, listTeams, queryPage, readByUlid } from "./facts-reader.ts";
+import { evaluateStatus } from "./memory-status.ts";
 import type { Poller } from "./poller.ts";
+import type { StoreRead } from "./store-reader.ts";
 import { json, problem, type Security } from "./security.ts";
 
 export interface AppDeps {
@@ -170,15 +173,44 @@ export function createApp(deps: AppDeps): App {
     return notFound("no such route");
   }
 
-  async function memory(id: string | undefined, query: URLSearchParams): Promise<Response> {
+  /** `/api/memory[/repos|/teams|/status|/:id]`. Lists come from facts.db; status and history from the CLI. */
+  async function memory(rest: string[], query: URLSearchParams): Promise<Response> {
     const raw = Object.fromEntries(query);
     if (Object.keys(raw).length !== query.size) return badRequest("duplicate memory filter");
-    const parsed = (id === undefined ? MemoryQuery : ReadContext).safeParse(raw);
-    if (!parsed.success || (id !== undefined && !FactId.safeParse(id).success)) return badRequest("invalid memory filter, fact ID or checkout path (use an absolute path)");
+    const store = factsPath(deps.home);
+    const [what] = rest;
+    if (what === undefined) {
+      const parsed = MemoryQuery.safeParse(raw);
+      if (!parsed.success) return badRequest(`invalid memory filter: ${parsed.error.issues[0]?.path.join(".") || "(root)"}`);
+      return storeResponse(queryPage(store, parsed.data, process.cwd()), (page) => ({ store: "ok", ...page }), () => ({
+        store: "missing", entries: [], total: 0, offset: 0, next: null, prev: null, errors: [],
+      }));
+    }
+    if (what === "repos" && query.size === 0) {
+      return storeResponse(listRepos(store), (r) => ({ store: "ok", ...r }), () => ({ store: "missing", repos: [], machine: 0, total: 0 }));
+    }
+    if (what === "teams" && query.size === 0) {
+      return storeResponse(listTeams(store), (teams) => ({ store: "ok", teams }), () => ({ store: "missing", teams: [] }));
+    }
+    if (what === "status") return await memoryStatus(store, query);
+    const parsed = ReadContext.safeParse(raw);
+    if (!parsed.success || !FactId.safeParse(what).success) return badRequest("invalid memory filter, fact ID or checkout path (use an absolute path)");
     const repo = parsed.data.repo ?? process.cwd();
-    const res = await deps.run(id === undefined ? { cmd: "factsList", query: { ...parsed.data, repo } } : { cmd: "factsShow", repo, id });
+    const res = await deps.run({ cmd: "factsShow", repo, id: what });
     if (!res.ok) return cliResponse(res);
     return json({ ...res.data, repo, errors: [...res.data.errors, ...res.problems.map((p) => p.detail)] });
+  }
+
+  /** `?ids=ULID,ULID`: at most one page. The stored rows, not the request, say where teamwire runs. */
+  async function memoryStatus(store: string, query: URLSearchParams): Promise<Response> {
+    const ids = query.get("ids")?.split(",") ?? [];
+    if (query.size !== 1 || !ids.length || ids.length > MAX_STATUS_IDS || !ids.every((id) => Ulid.safeParse(id).success)) {
+      return badRequest(`ids must be 1 to ${MAX_STATUS_IDS} entry ULIDs, comma separated`);
+    }
+    const read = readByUlid(store, ids, process.cwd());
+    if (read.state === "missing") return json({ entries: [] } satisfies MemoryStatuses);
+    if (read.state === "refused") return problem(422, { code: "store_refused", detail: read.detail });
+    return json({ entries: await evaluateStatus(deps.run, read.data.rows) } satisfies MemoryStatuses);
   }
 
   async function metrics(): Promise<Response> {
@@ -303,7 +335,7 @@ export function createApp(deps: AppDeps): App {
         if (head === "events" && rest.length === 0) return events(req);
         if (head === "metrics" && rest.length === 0) return await metrics();
         if (head === "decisions" && rest.length === 0) return await decisionsSearch(url.searchParams);
-        if (head === "memory" && rest.length <= 1) return await memory(rest[0], url.searchParams);
+        if (head === "memory" && rest.length <= 1) return await memory(rest, url.searchParams);
         if (head === "archives") return await archiveRoute(rest);
         if (head === "teams" && rest[0]) return await teamRoute(rest[0], rest.slice(1), url.searchParams);
       } catch (e) {
@@ -325,6 +357,13 @@ function reason(out: ActionOutput): string {
 
 function result(out: ActionOutput | null, leadNotes: LeadNote[]): ActionResult {
   return { exit: out?.exit ?? null, stdout: out?.stdout ?? "", stderr: out?.stderr ?? "", leadNotes };
+}
+
+/** A missing store is an empty answer; a refused one is a clear error, never an empty list. */
+function storeResponse<T>(read: StoreRead<T>, ok: (data: T) => unknown, missing: () => unknown): Response {
+  if (read.state === "ok") return json(ok(read.data));
+  if (read.state === "missing") return json(missing());
+  return problem(422, { code: "store_refused", detail: read.detail });
 }
 
 function methodNotAllowed(): Response {

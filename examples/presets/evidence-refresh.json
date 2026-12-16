@@ -17,7 +17,7 @@
   "setup": "echo 'CHANGEME: fill in the worktree setup command' >&2; false",
   "children": [
     {
-      "_note": "On Claude Code, give this member the plugins map from the skill's 'Skills and plugins in members', so it reads no other member's findings through memory.",
+      "_note": "On Claude Code, give this member the plugins map from the skill's 'Skills and plugins in members', so it reads no other member's findings through memory. On pi, check its harness for a memory feature that would carry them, as that section says.",
       "role": "srcboards",
       "title": "Re-read the sources",
       "kind": "investigator",
@@ -28,7 +28,7 @@
       "task": "Re-read every source already in evidence.json, the sources read longest ago first, and draft each change a page calls for today: a new score or rank on a row the file holds, a row the page no longer shows (remove), a board that moved to a new version, and each row for an in-scope model that the file lacks. List each source group as changed, unchanged or could not open. Do NOT edit, create or delete any file in the folder. Read AGENTS.md in the folder first: it holds the rules for every entry, the task classes, scope and the draft format. Every draft comes from a page you opened today and quotes it; never cite from memory. A model is in scope when `teamwire models --harness <id>` lists it. If you find a row that belongs to another investigator by the split, send it to that member as a finding instead of drafting it. Put every draft in your report as one fenced json block, in the draft format of AGENTS.md. Start your report file with a summary of at most ten lines: the outcome, then what the lead must decide. Then list every page you read, the claims you could not verify, and the drafts."
     },
     {
-      "_note": "On Claude Code, give this member the plugins map from the skill's 'Skills and plugins in members', so it reads no other member's findings through memory.",
+      "_note": "On Claude Code, give this member the plugins map from the skill's 'Skills and plugins in members', so it reads no other member's findings through memory. On pi, check its harness for a memory feature that would carry them, as that section says.",
       "role": "srcmodels",
       "title": "Find unlisted models",
       "kind": "investigator",
@@ -39,7 +39,7 @@
       "task": "Find sources that are not yet in evidence.json for the newest top model of each family a harness reaches and the file has no entry for. Make the list from `teamwire models --harness pi` and `teamwire models --harness claude-code`. List each model as drafted, no evidence found (with the pages you tried), or out of scope (with why). Do NOT edit, create or delete any file in the folder. Read AGENTS.md in the folder first: it holds the rules for every entry, the task classes, scope and the draft format. Every draft comes from a page you opened today and quotes it; never cite from memory. A model is in scope when `teamwire models --harness <id>` lists it. If you find a row that belongs to another investigator by the split, send it to that member as a finding instead of drafting it. Put every draft in your report as one fenced json block, in the draft format of AGENTS.md. Start your report file with a summary of at most ten lines: the outcome, then what the lead must decide. Then list every page you read, the claims you could not verify, and the drafts."
     },
     {
-      "_note": "On Claude Code, give this member the plugins map from the skill's 'Skills and plugins in members', so it reads no other member's findings through memory.",
+      "_note": "On Claude Code, give this member the plugins map from the skill's 'Skills and plugins in members', so it reads no other member's findings through memory. On pi, check its harness for a memory feature that would carry them, as that section says.",
       "role": "srcthin",
       "title": "Fill the thin classes",
       "kind": "investigator",
@@ -69,7 +69,7 @@
     },
     {
       "_launch_after": "evdata reports done",
-      "_note": "On Claude Code, give this member the plugins map from the skill's 'Skills and plugins in members', so it reads no other member's findings through memory.",
+      "_note": "On Claude Code, give this member the plugins map from the skill's 'Skills and plugins in members', so it reads no other member's findings through memory. On pi, check its harness for a memory feature that would carry them, as that section says.",
       "role": "evrev",
       "title": "Review the refresh",
       "kind": "reviewer",
@@ -81,7 +81,7 @@
     },
     {
       "_launch_after": "evrev reports done and its findings are fixed",
-      "_note": "On Claude Code, give this member the plugins map from the skill's 'Skills and plugins in members', so it reads no other member's findings through memory.",
+      "_note": "On Claude Code, give this member the plugins map from the skill's 'Skills and plugins in members', so it reads no other member's findings through memory. On pi, check its harness for a memory feature that would carry them, as that section says.",
       "role": "closer",
       "title": "Close out the refresh",
       "kind": "closer",

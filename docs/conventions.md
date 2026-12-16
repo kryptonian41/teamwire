@@ -63,8 +63,11 @@ teamwire/
 │   └── e2e/                   crate teamwire-e2e
 └── examples/
     ├── skills/teamwire/SKILL.md   the lead's skill; `teamwire install` embeds it
-    ├── skills/teamwire/reference.md  the skill's lookup tables, embedded too
+    ├── skills/teamwire/*.md       reference, recovery, sets, speckit: the files
+    │                              the skill loads on a trigger, embedded too
     ├── skills/afk/SKILL.md        the AFK skill (Claude Code leads only)
+    ├── skills/evidence-refresh/   the skill that keeps the user's model
+    │                              evidence current, embedded for both leads
     ├── presets/*.json             the seven team shapes and five steps
     └── mcp/lead.json              the lead MCP server, which the teamwire
                                    plugin carries; never merged into a

@@ -41,9 +41,13 @@ claims into evidence and write one integrated report.
   builds reuse them. Members can have different setups (cargo, bun).
   Your brief names each member's setup command; when it does not, write
   that under 'Questions for the parent' and run the checks without it.
-  Run each one once in the clone, the first time you check that member:
-  put the clone's path where the command reads `$1`, and run it from the
-  clone's directory. That install is allowed,
+  Run each one once in the clone, the first time you check that member,
+  as launch ran it: write the command, unchanged, to a file in your scratch
+  folder, then run it as a script with
+  `cd <clone> && TEAMWIRE_ROLE=<role> TEAMWIRE_CHILD_CWD="$PWD" sh <setup file> "$PWD"`.
+  That way you put the clone's path where the command reads `$1`, and
+  in `$TEAMWIRE_CHILD_CWD` and the working directory, whichever of them
+  the command reads. That install is allowed,
   as an exception to the no-installs rule. Never copy `target/`,
   `node_modules` or any build folder from another checkout: each copied
   file is a new file that the machine's security agent scans, so a copy
@@ -76,6 +80,15 @@ claims into evidence and write one integrated report.
   commit proves nothing about the change. For a file or a behaviour the
   change adds, show that it is there at the pinned commit, such as with
   `test -f <file>`, and absent on the base.
+- Focus on code and ship blockers: inspect post-review (Fix Round 1)
+  commits for regressions, prove new tests and reviewed fixes fail on
+  revert, and verify a clean trial merge and local gate against the
+  current target base. Do not report report-wording, ADR-phrasing or
+  drafted PR-body prose nitpicks unless a factual claim about shipped
+  code is wrong. Do not run long live-eval loops when a dedicated E2E
+  step follows. When your brief asks for a scoped check of a single
+  post-PR commit on one member, run `teamwire verify <team> --role <role>`,
+  pin, revert-check and run the local gate for that member's head only.
 - Name every place two teammates' work contradicts or breaks each other.
 - You do not edit source (the temporary clone aside), do not commit, and do not message any other
   agent. You report; the parent decides which findings to act on and

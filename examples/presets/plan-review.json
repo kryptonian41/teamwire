@@ -15,7 +15,7 @@
   "title": "Plan review for CHANGEME",
   "children": [
     {
-      "_note": "On Claude Code, give this member the plugins map from the skill's 'Skills and plugins in members', so it reads no other member's findings through memory.",
+      "_note": "On Claude Code, give this member the plugins map from the skill's 'Skills and plugins in members', so it reads no other member's findings through memory. On pi, check its harness for a memory feature that would carry them, as that section says.",
       "role": "planreview",
       "title": "Review the CHANGEME plan",
       "kind": "plan_reviewer",

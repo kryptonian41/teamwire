@@ -26,11 +26,34 @@ use crate::lead_extension::{self, LeadValues};
 /// How a pi lead differs from the Claude Code lead the shared skill
 /// describes. It goes between the frontmatter and the shared text.
 const PI_PART: &str = include_str!("../../../examples/skills/pi-lead.md");
-/// The second file of the skill. It names no Claude tool.
-const REFERENCE_TEXT: &str = include_str!("../../../examples/skills/teamwire/reference.md");
+/// The files beside the skill's `SKILL.md`, which the skill names at the step
+/// that needs each one. They name no Claude tool.
+const RESOURCE_FILES: [(&str, &str); 4] = [
+    (
+        "reference.md",
+        include_str!("../../../examples/skills/teamwire/reference.md"),
+    ),
+    (
+        "recovery.md",
+        include_str!("../../../examples/skills/teamwire/recovery.md"),
+    ),
+    (
+        "sets.md",
+        include_str!("../../../examples/skills/teamwire/sets.md"),
+    ),
+    (
+        "speckit.md",
+        include_str!("../../../examples/skills/teamwire/speckit.md"),
+    ),
+];
 /// The skill a lead loads when promptwire is installed. It names no Claude
 /// tool.
 const PROMPTWIRE_TEXT: &str = include_str!("../../../examples/skills/promptwire/SKILL.md");
+/// The skill that maintains the user's model evidence. pi lists the skills
+/// of every package together, so the pi copy is named
+/// `teamwire-evidence-refresh` to say whose it is.
+const EVIDENCE_REFRESH_TEXT: &str =
+    include_str!("../../../examples/skills/evidence-refresh/SKILL.md");
 
 /// `<home>/pi-package`: the package's directory.
 #[must_use]
@@ -133,16 +156,35 @@ impl Pi {
         });
         let manifest = serde_json::to_string_pretty(&manifest)
             .map_or_else(|_| manifest.to_string(), |t| t + "\n");
-        Ok([
-            ("package.json", manifest),
-            ("extensions/teamwire-lead.ts", extension),
-            ("skills/teamwire/SKILL.md", skill),
-            ("skills/teamwire/reference.md", REFERENCE_TEXT.to_owned()),
-            ("skills/promptwire/SKILL.md", PROMPTWIRE_TEXT.to_owned()),
-        ]
-        .into_iter()
-        .map(|(path, text)| (PathBuf::from(path), text))
-        .collect())
+        let mut files = vec![
+            (PathBuf::from("package.json"), manifest),
+            (PathBuf::from("extensions/teamwire-lead.ts"), extension),
+            (PathBuf::from("skills/teamwire/SKILL.md"), skill),
+        ];
+        files.extend(RESOURCE_FILES.iter().map(|(name, text)| {
+            (
+                PathBuf::from("skills/teamwire").join(name),
+                (*text).to_owned(),
+            )
+        }));
+        files.push((
+            PathBuf::from("skills/promptwire/SKILL.md"),
+            PROMPTWIRE_TEXT.to_owned(),
+        ));
+        let evidence = EVIDENCE_REFRESH_TEXT
+            .strip_prefix("---\nname: evidence-refresh\n")
+            .map(|rest| format!("---\nname: teamwire-evidence-refresh\n{rest}"))
+            .ok_or_else(|| {
+                LeadSetupError::Refused(
+                    "the compiled-in evidence-refresh skill does not start with its name"
+                        .to_owned(),
+                )
+            })?;
+        files.push((
+            PathBuf::from("skills/teamwire-evidence-refresh/SKILL.md"),
+            evidence,
+        ));
+        Ok(files)
     }
 
     /// Whether pi's `settings.json` lists the package at `dir`. pi keeps a
