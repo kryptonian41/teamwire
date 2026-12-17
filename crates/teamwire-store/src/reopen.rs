@@ -30,7 +30,11 @@ fn text(data: &serde_json::Value, key: &str) -> Option<String> {
 impl ReadTx<'_> {
     /// The `seq` of every event of one of `kinds`, oldest first, read from
     /// the `type` and `role` columns only. A role of `None` matches any role.
-    fn seqs_of(&self, role: Option<&Role>, kinds: &[EventType]) -> Result<Vec<u64>, StoreError> {
+    pub(crate) fn seqs_of(
+        &self,
+        role: Option<&Role>,
+        kinds: &[EventType],
+    ) -> Result<Vec<u64>, StoreError> {
         let marks = vec!["?"; kinds.len()].join(", ");
         let mut stmt = self.connection().prepare(&format!(
             "SELECT seq FROM events WHERE (?1 IS NULL OR role = ?1) AND type IN ({marks}) ORDER BY seq"
@@ -51,7 +55,7 @@ impl ReadTx<'_> {
     /// The events at `seqs` (sorted), or the first of them that is damaged
     /// as an error. A damaged event between them that is none of them is
     /// not read at all.
-    fn events_at(&self, seqs: &[u64]) -> Result<Vec<Event>, StoreError> {
+    pub(crate) fn events_at(&self, seqs: &[u64]) -> Result<Vec<Event>, StoreError> {
         let (Some(first), Some(last)) = (seqs.first(), seqs.last()) else {
             return Ok(Vec::new());
         };

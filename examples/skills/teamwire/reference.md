@@ -19,7 +19,8 @@ section you need:
 - you read or write the fact sheet, or verify prints `fact-stale`: "Facts";
 - any other command: "Other commands".
 
-A member in trouble, a handoff and a reopen are in `recovery.md`, and
+A member in trouble, a handoff, a reopen and the restore of a closed team
+are in `recovery.md`, and
 spec-kit is in `speckit.md`.
 
 ## Setting up a machine
@@ -492,7 +493,8 @@ Close runs in the only safe order and stops at the first step that fails:
    when it is taken. It verifies the copy before removing anything.
 5. It removes worktrees and tabs, and keeps the branches. For parallel
    tickets the branch is the deliverable, so delete branches yourself only
-   for throwaway teams.
+   for throwaway teams. It records each branch's tip, so a later restore
+   can tell new commits from the member's own.
 6. It releases the sleep hold if a team started it and this was the lead
    session's last live team.
 7. It marks the team closed, then retires the team's `active` `team`
@@ -502,6 +504,10 @@ Close runs in the only safe order and stops at the first step that fails:
 8. It deletes the team's state directory only when every step succeeded.
    `--keep-state` keeps it, marked closed.
 
+The team then stays closed until `teamwire reopen <team> --restore` brings
+it back from its archive ("Reopen" in `recovery.md`). So read each member's
+report before you close.
+
 A fact store that cannot be read or written never stops a close: the fact
 step shows `skipped:` and the reason, and close goes on. Close and
 `close --dry-run` print
@@ -509,7 +515,8 @@ step shows `skipped:` and the reason, and close goes on. Close and
 while the team has proposals no lead accepted or rejected. Those proposals
 stay proposed after close.
 
-Close prints the branches kept and any unpushed commits. A close that crashed
+Close prints the branches kept and any unpushed commits. Its last line names
+the archive: `closed team <team>. Archive: <path>`. A close that crashed
 leaves a lock, and `teamwire doctor` reports it.
 `teamwire close <team> --clear-stale-lock` clears a lock whose owner process
 is gone, and nothing else. Run close again, and it continues from step 1.

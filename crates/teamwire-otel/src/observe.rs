@@ -158,6 +158,8 @@ pub(crate) fn observe(h: &History, event: &Event, team: &str) -> Vec<Observation
         | EventType::DeliveryResent
         | EventType::DeliveryReentered
         | EventType::TeamRefsAdded
+        | EventType::TeamRestored
+        | EventType::MemberWorktreeReadded
         | EventType::DeliveryRecipientStopped
         | EventType::WatchStarted
         | EventType::WatchStopped
@@ -507,6 +509,8 @@ fn member_state(kind: EventType) -> Option<&'static str> {
         | EventType::DeliveryResent
         | EventType::DeliveryReentered
         | EventType::TeamRefsAdded
+        | EventType::TeamRestored
+        | EventType::MemberWorktreeReadded
         | EventType::DeliveryRecipientStopped
         | EventType::ResultDelivering
         | EventType::ResultDelivered

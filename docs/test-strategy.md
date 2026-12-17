@@ -31,17 +31,17 @@ These come from the repository's `CLAUDE.md`, and they are hard rules:
 | Fake | Kind | What it does | Faults it can inject |
 | --- | --- | --- | --- |
 | `FakeHost` | in-process `Host` | Places in a map; records every call with its kind (read or write). `close` leaves a place whose agent is not the expected one and returns `NotFound`. `spawn` refuses a name that a live place holds with `agent_name_taken:` | Per call: fail with any `HostErrorCode`, hang past the timeout, succeed but report failure, report the wrong occupant, change the occupant between two calls |
-| `FakeHarness` | in-process `Harness` | Sessions, pids and liveness in a map; configurable capabilities (with or without turn-end hook) | Background caller, dead session, two processes for one session, listing failure |
+| `FakeHarness` | in-process `Harness` | Sessions, pids and liveness in a map; configurable capabilities (with or without turn-end hook). `session_saved` answers `Some(true)` for a session it built a start for and `None` for any other, so a hand-seeded member resumes with a warning; `set_session_saved` sets the answer for one session (ADR 0065) | Background caller, dead session, two processes for one session, listing failure |
 | `FakePlatform` | in-process `Platform` | Environments per pid, free space, a sleep hold that records start and release | Env read failure, low disk, network filesystem |
 | `FakeClock` | in-process `Clock` | Time moves only when the test says so | Jumps (sleep and wake) |
 | `fake-herdr` | binary | Starts every agent with a **cleared environment** (only `PATH`, `HOME`, `TMPDIR` and its own `FAKE_*` variables), as real herdr does in effect, so a member can get its identity only through its declared channel. Speaks herdr's JSON CLI for the commands teamwire uses (`agent start/prompt/get/list/read/send-keys`, `pane close/list/get`, `workspace` and `tab` create and rename). State in a JSON file named by `FAKE_HERDR_STATE`; every call appended to `FAKE_HERDR_LOG` | `agent start` takes only `--kind claude` (`fake-claude`), and refuses any other kind; the newline rule for arguments holds for it. A fault file (`FAKE_HERDR_FAULTS`) scripts errors by command and target: `agent_pane_busy` twice then success, `agent_prompt_stalled` (only for `agent prompt --wait`), `timeout` after the text was typed, a hang, `agent_not_found`, garbage output. The state lock is a kernel file lock, and `agent start` releases it while it waits for readiness. Unknown flags and bad `--source`, `--format` or `--until` values exit 2 with the usage line. A missing or malformed fault file exits 2 with `fake_misconfigured` |
-| `fake-claude` | binary | Started by `fake-herdr agent start` in a fake pane. Writes a session file into `TEAMWIRE_CLAUDE_DIR/sessions/`, reads its `--settings` file and applies its `env` key to every shell step and hook it runs (as Claude Code does), and plays a script (`FAKE_CLAUDE_SCRIPT`) of steps: run a shell command (for example `teamwire send ...`, `teamwire done ...`), then end the turn by running the Stop hook from its settings with the JSON Claude Code would send | Never stop, stop twice, send a wrong session id, exit without stopping, print the trust dialog or the escalated trust dialog |
+| `fake-claude` | binary | Started by `fake-herdr agent start` in a fake pane. Writes a session file into `TEAMWIRE_CLAUDE_DIR/sessions/`, and its transcript, when a prompt arrives, to `TEAMWIRE_CLAUDE_DIR/projects/<project folder>/<session id>.jsonl`, where the real Claude Code writes it: the project folder is its working folder with every character that is not a letter or digit turned into `-`. It reads its `--settings` file and applies its `env` key to every shell step and hook it runs (as Claude Code does), and plays a script (`FAKE_CLAUDE_SCRIPT`) of steps: run a shell command (for example `teamwire send ...`, `teamwire done ...`), then end the turn by running the Stop hook from its settings with the JSON Claude Code would send | Never stop, stop twice, send a wrong session id, exit without stopping, print the trust dialog or the escalated trust dialog |
 
 Each trait has a **contract suite** in `teamwire_fakes::contract`
 (`host_contract(&HostSetup)`, `harness_contract(&HarnessSetup)`,
 `platform_contract(&PlatformSetup)`; each setup record carries the adapter
 and what the suite needs to make its own places, sessions or processes;
-`tests/fakes/README.md` has one example per caller). The platform contract also checks that `write_atomic` keeps a file's mode (else 0644) and that a timeout kills a grandchild. The harness contract also checks that no secret identity value is in any argv. The fake passes it in `tests/fakes`, and
+`tests/fakes/README.md` has one example per caller). The platform contract also checks that `write_atomic` keeps a file's mode (else 0644) and that a timeout kills a grandchild. The harness contract also checks that no secret identity value is in any argv, and that `session_saved` never reports a session it does not know as saved. The fake passes it in `tests/fakes`, and
 every real adapter crate calls it from its own tests: herdr against
 `fake-herdr`, tmux against a real tmux on a private socket (`tmux -L
 teamwire-test-<pid>`), macOS and Linux platforms against the real OS.
@@ -69,7 +69,11 @@ rules, spec validation, the close plan.
 The migration test is a plain test, not a property test:
 `crates/teamwire-store/tests/migrate.rs::migration_from_every_older_version_ends_in_the_same_schema`
 opens a fixture database of each older `user_version` and compares the schema
-with a fresh open.
+with a fresh open. Each schema step that adds event types also has its own
+test file, such as `crates/teamwire-store/tests/migrate_v14.rs` for
+`team.restored` and `member.worktree_readded` (ADR 0065): an older store
+refuses the new types, a migrated store takes them, and a read-only open of
+an older archive writes nothing.
 
 ### 3. Crash tests (`tests/crash`, crate `teamwire-crash-tests`)
 

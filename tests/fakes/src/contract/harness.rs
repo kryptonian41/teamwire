@@ -106,6 +106,10 @@ pub fn harness_contract(setup: &HarnessSetup<'_>) {
             other,
         ),
     }
+    require(
+        "an unknown session is never saved",
+        h.session_saved(&setup.unknown_session) != Some(true),
+    );
 
     let base = OtelConfig {
         endpoint: Some("http://127.0.0.1:4318".to_owned()),

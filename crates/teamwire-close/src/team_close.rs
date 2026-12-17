@@ -10,7 +10,8 @@ use teamwire_store::{CloseEnd, Ctx, TeamRow};
 use crate::facts::{self, live};
 use crate::member_close::{close_place, ignored_warning, kept_branches, remove_worktree};
 use crate::{
-    CloseOpts, CloseReport, StepOutcome, archive, delete, exclude, fact_sheet, hold, worktree_lock,
+    CloseOpts, CloseReport, StepOutcome, archive, delete, exclude, fact_sheet, git, hold,
+    worktree_lock,
 };
 
 /// `close --clear-stale-lock`: clears a lock whose owner is dead, and nothing
@@ -130,16 +131,29 @@ impl Seq<'_, '_> {
     /// Records how a step went, in the report and as `close.step`. Returns
     /// whether the sequence goes on. A failure names the step it stopped at.
     fn done(&mut self, step: &str, result: Result<String, String>) -> bool {
+        self.done_with(step, result, serde_json::Map::new())
+    }
+
+    /// `done`, with `extra` added to the `close.step` data.
+    fn done_with(
+        &mut self,
+        step: &str,
+        result: Result<String, String>,
+        extra: serde_json::Map<String, serde_json::Value>,
+    ) -> bool {
         let (ok, detail) = match result {
             Ok(detail) => (true, detail),
             Err(detail) => (false, detail),
         };
         let now = self.ctx.clock.now();
-        let data = json!({
+        let mut data = json!({
             "step": step,
             "outcome": if ok { "ok" } else { "failed" },
             "reason": detail,
         });
+        if let Some(map) = data.as_object_mut() {
+            map.extend(extra);
+        }
         if let Err(e) = self
             .ctx
             .store
@@ -331,11 +345,25 @@ impl Seq<'_, '_> {
         let mut problems = Vec::new();
         let mut notes = Vec::new();
         let mut repos: Vec<&Path> = Vec::new();
+        // Where each worktree's branch stood, and any rescue branch, so a
+        // reopen that adds the worktree again can tell commits made after
+        // the close from the member's own (ADR 0065).
+        let mut tips = serde_json::Map::new();
+        let mut rescues = serde_json::Map::new();
         for member in live(&members).filter(|m| m.mode == Mode::Worktree) {
+            if self.records_tip(member, &mut notes)
+                && let (Some(repo), Some(branch)) = (&member.repo, &member.branch)
+                && let Some(tip) = git::branch_tip(self.ctx.platform, repo, branch)
+            {
+                tips.insert(member.role.to_string(), json!(tip));
+            }
             let detached = match kept_branches(self.ctx, &self.team, member, false) {
                 Ok(kept) => {
                     self.report.branches_kept.extend(kept.branches);
                     self.report.unpushed.extend(kept.unpushed);
+                    if let Some(rescue) = kept.rescue {
+                        rescues.insert(member.role.to_string(), json!(rescue));
+                    }
                     kept.detached
                 }
                 Err(why) => {
@@ -381,12 +409,37 @@ impl Seq<'_, '_> {
         }
         let alive: Vec<&Member> = live(&members).collect();
         notes.extend(exclude::take_back(self.ctx, &alive));
-        self.done_all(
+        let mut extra = serde_json::Map::new();
+        extra.insert("tips".to_owned(), tips.into());
+        extra.insert("rescues".to_owned(), rescues.into());
+        self.done_all_with(
             "remove_worktrees",
             &notes,
             &problems,
             "no worktrees to remove",
+            extra,
         )
+    }
+
+    /// Whether this close records `member`'s branch tip. A member whose
+    /// folder exists is recorded. A member whose folder is already gone is
+    /// recorded only when no earlier close recorded it: after a restore
+    /// that did not add the member back, the earlier record is where the
+    /// member's own work ended, and the branch may have moved since.
+    fn records_tip(&self, member: &Member, notes: &mut Vec<String>) -> bool {
+        if member.cwd.is_dir() {
+            return true;
+        }
+        match self.ctx.store.read(|tx| tx.closed_branch(&member.role)) {
+            Ok(earlier) => earlier.is_none(),
+            Err(e) => {
+                notes.push(format!(
+                    "{}: its branch tip was not recorded, as the store could not be read: {e}",
+                    member.role
+                ));
+                false
+            }
+        }
     }
 
     fn close_places(&mut self) -> bool {
@@ -474,6 +527,12 @@ impl Seq<'_, '_> {
         let Some(dest) = self.report.archive.clone() else {
             return self.done("delete_state", Err("there is no archive".to_owned()));
         };
+        // Held from the check through the rename out of `teams/`: a restore
+        // that opened the folder in place in between would lose it.
+        let restores = match delete::lock_restores(self.ctx, &self.team) {
+            Ok(lock) => lock,
+            Err(why) => return self.done("delete_state", Err(why)),
+        };
         if let Err(why) = archive::verify(self.ctx, &self.team_dir, &dest, true) {
             return self.done("delete_state", Err(why));
         }
@@ -481,6 +540,7 @@ impl Seq<'_, '_> {
         // leave a cache no later close can reach.
         let staged = delete::stage_caches(self.ctx, &self.team);
         let result = delete::delete_team_dir(self.ctx, &self.team, &self.team_dir);
+        drop(restores);
         let notes: Vec<String> = staged
             .into_iter()
             .map(|(what, staged)| delete::remove_staged(what, staged))
@@ -498,15 +558,27 @@ impl Seq<'_, '_> {
     /// One step over many members: every member is tried, and any problem
     /// stops the sequence after the loop.
     fn done_all(&mut self, step: &str, notes: &[String], problems: &[String], none: &str) -> bool {
-        if problems.is_empty() {
-            let detail = if notes.is_empty() {
+        self.done_all_with(step, notes, problems, none, serde_json::Map::new())
+    }
+
+    /// `done_all`, with `extra` added to the `close.step` data.
+    fn done_all_with(
+        &mut self,
+        step: &str,
+        notes: &[String],
+        problems: &[String],
+        none: &str,
+        extra: serde_json::Map<String, serde_json::Value>,
+    ) -> bool {
+        let result = if problems.is_empty() {
+            Ok(if notes.is_empty() {
                 none.to_owned()
             } else {
                 notes.join("; ")
-            };
-            self.done(step, Ok(detail))
+            })
         } else {
-            self.done(step, Err(problems.join("; ")))
-        }
+            Err(problems.join("; "))
+        };
+        self.done_with(step, result, extra)
     }
 }

@@ -40,6 +40,15 @@ pub(crate) fn stdout_of(
     Ok(out.stdout_trimmed())
 }
 
+/// The commit `branch` of `repo` points at, or `None` when git cannot name
+/// one (the branch is gone, or git cannot read the repository).
+pub(crate) fn branch_tip(platform: &dyn Platform, repo: &Path, branch: &str) -> Option<String> {
+    let name = format!("refs/heads/{branch}^{{commit}}");
+    stdout_of(platform, repo, &["rev-parse", "--verify", "--quiet", &name])
+        .ok()
+        .filter(|sha| !sha.is_empty())
+}
+
 /// True only when git answers that `branch` is not in `repo`. A repository
 /// or git that cannot answer counts as "still there", so a kept branch is
 /// never left out of the report by a failed check.

@@ -226,6 +226,23 @@ pub(crate) struct ReopenArgs {
     /// Print what would be reopened; open and write nothing.
     #[arg(long)]
     pub(crate) dry_run: bool,
+    /// Bring back a team that `teamwire close` closed: from its kept state
+    /// folder, else from its newest archive. The calling session becomes the
+    /// team's lead.
+    #[arg(long)]
+    pub(crate) restore: bool,
+    /// With --restore: the archive to restore, a folder name under
+    /// `$TEAMWIRE_HOME/archive/`.
+    #[arg(long, value_name = "DIR", requires = "restore")]
+    pub(crate) archive: Option<String>,
+    /// Add a worktree back even when its branch has commits after its
+    /// recorded tip; `teamwire verify` then counts them as the member's own.
+    #[arg(long)]
+    pub(crate) accept_moved: bool,
+    /// The setup command for a worktree added back, when the store records
+    /// none for the member.
+    #[arg(long, value_name = "CMD")]
+    pub(crate) setup: Option<String>,
 }
 
 #[derive(Args)]

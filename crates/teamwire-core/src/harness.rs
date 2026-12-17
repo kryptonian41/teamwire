@@ -73,6 +73,16 @@ pub trait Harness: Send + Sync {
     fn session_cwd(&self, _s: &SessionId) -> Result<Option<PathBuf>, HarnessError> {
         Ok(None)
     }
+    /// Whether a member's saved session `s` can still be resumed, read
+    /// without writing: `Some(true)` when the harness's own resume lookup
+    /// would find its saved file, `Some(false)` when it would not, and
+    /// `None` when the harness cannot tell. Reopen refuses a member whose
+    /// session is gone, rather than start a resume that fails, or one that
+    /// starts an empty session under the old id (ADR 0065). The default is
+    /// `None`.
+    fn session_saved(&self, _s: &SessionId) -> Option<bool> {
+        None
+    }
     fn processes_for_session(
         &self,
         s: &SessionId,

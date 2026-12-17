@@ -392,6 +392,15 @@ impl Session {
     }
 }
 
+/// The folder under `<claude_dir>/projects` that Claude Code keeps a
+/// session's transcript in: the session's folder with every character that
+/// is not a letter or digit turned into `-`, so `/work/a.b` is `-work-a-b`.
+fn project_folder(cwd: &str) -> String {
+    cwd.chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect()
+}
+
 /// The value after `flag` on the command line.
 fn flag_value<'a>(argv: &'a [String], flags: &[&str]) -> Option<&'a str> {
     argv.windows(2)
@@ -474,15 +483,19 @@ pub fn run(argv: &[String]) -> ExitCode {
     let id = flag_value(argv, &["--session-id", "--resume"])
         .map_or_else(|| format!("fake-session-{pid}"), str::to_owned);
     let pane_dir = std::env::var_os("FAKE_PANE_DIR").map(PathBuf::from);
+    let cwd = std::env::current_dir()
+        .map(|p| p.display().to_string())
+        .unwrap_or_default();
     let mut session = Session {
         name: flag_value(argv, &["-n", "--name"])
             .unwrap_or("fake-claude")
             .to_owned(),
-        cwd: std::env::current_dir()
-            .map(|p| p.display().to_string())
-            .unwrap_or_default(),
         file: claude_dir.join("sessions").join(format!("{pid}.json")),
-        transcript: claude_dir.join("projects").join(format!("{id}.jsonl")),
+        transcript: claude_dir
+            .join("projects")
+            .join(project_folder(&cwd))
+            .join(format!("{id}.jsonl")),
+        cwd,
         background_tasks: Vec::new(),
         owner: Owner::from_env(),
         pane_dir,

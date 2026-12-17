@@ -2,7 +2,8 @@
 
 Read this file when a member is `BLOCKED`, stuck, dead or going the wrong
 way, when a member or your own context passes its handoff point, or when a
-team or a member must come back after its session closed. Read only the
+team or a member must come back after its session closed, or when a team
+that `teamwire close` closed must come back. Read only the
 section the line or the pointer names.
 
 ## A member at a permission dialog
@@ -78,9 +79,10 @@ replace it.
 
 ## Reopen
 
-`teamwire reopen <team> [--role R] [--dry-run]` brings back a team whose
-sessions were closed. It resumes the lead and each member whose session is
-gone, each in a new tab, and leaves running sessions alone. `--role R`
+`teamwire reopen <team> [--role R] [--dry-run]` brings back an open team
+whose sessions ended, for example after the terminal was closed. It resumes
+the lead and each member whose session is gone, each in a new tab, and
+leaves running sessions alone. `--role R`
 reopens only that member and leaves the lead alone. `--dry-run` prints the
 plan and opens nothing. Reopen types nothing, so a member killed mid-turn
 sits idle until you send it a `reprompt` or a `note`. `host_no_session` with
@@ -88,6 +90,37 @@ sits idle until you send it a `reprompt` or a `note`. `host_no_session` with
 process, or a herdr without its session hook (`teamwire doctor` checks it).
 After a stop and resume, end that process, then run
 `teamwire reopen <team> --role <role>`.
+
+Reopen refuses a member whose saved session is gone. Claude Code deletes a
+transcript after 30 days by default. Add a new member in its seat with
+`teamwire launch --add`.
+
+A worktree member whose worktree a close removed gets it back at its
+recorded path on its branch, with `TASK.md` and its setup command. Reopen
+refuses that member when its branch has commits it did not have when the
+team closed, and lists them. Read them. When they are the member's own work,
+run again with `--accept-moved`, and `teamwire verify` then counts them as
+the member's. A deleted branch refuses the member. A member whose work close
+kept on a `teamwire/rescue/...` branch is refused: add a new member on that
+branch with `teamwire launch --add`. A team launched by an older build has no
+setup command recorded, so pass `--setup CMD` to install the worktree's
+dependencies.
+
+**A team that `teamwire close` closed.** Plain reopen refuses it and names
+its newest archive. Bring it back with `teamwire reopen <team> --restore`,
+run from your own interactive session on the harness the team's lead used.
+Restore checks the archive against its `SHA256SUMS` and copies it back. It
+then opens the team with your session as its lead, makes the team's facts
+that close retired active again, and reopens each member as above. Run
+`teamwire reopen <team> --restore --dry-run` first: it prints each member's
+session and branch, and writes nothing. `--role R` brings back one member,
+and a later plain `teamwire reopen <team> --role R` brings back another.
+`--archive DIR` picks an older archive by its folder name under
+`$TEAMWIRE_HOME/archive/`. A damaged newest archive is refused, never
+skipped, so restore cannot bring back an older run without your saying so. Restore cannot bring back a team that a lead on
+another harness ran. It cannot read an archive written with `--archive-to`
+until you move it under `$TEAMWIRE_HOME/archive/`. Scratch folders come back
+empty.
 
 ## Context handoff
 

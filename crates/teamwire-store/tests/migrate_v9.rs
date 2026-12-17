@@ -150,12 +150,13 @@ const RAW_PLAN_REVIEWER: &str = "INSERT INTO members (role, title, kind, mode, h
 
 /// Version 10 adds ticket refs after this step, version 11 the
 /// `member.woken` event type (ADR 0043), version 12 the three dialog event
-/// types (ADR 0052), and version 13 the `reconciler` kind with the `quiet`
-/// and `set_label` columns of `members`, so a store opened here ends at
-/// version 13.
+/// types (ADR 0052), version 13 the `reconciler` kind with the `quiet`
+/// and `set_label` columns of `members`, and version 14 the `team.restored`
+/// and `member.worktree_readded` event types (ADR 0065), so a store opened
+/// here ends at version 14.
 #[test]
-fn this_build_is_at_schema_version_13() {
-    assert_eq!(SCHEMA_VERSION, 13);
+fn this_build_is_at_schema_version_14() {
+    assert_eq!(SCHEMA_VERSION, 14);
 }
 
 #[test]

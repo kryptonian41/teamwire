@@ -308,3 +308,31 @@ fn a_symlink_into_the_worktree_is_not_named_as_keeping_its_target() -> std::io::
     );
     Ok(())
 }
+
+/// A line an earlier close took back is the user's once they add it again
+/// by hand. A later close, as after `reopen --restore`, takes back only the
+/// lines recorded since the earlier close removed the worktrees.
+#[test]
+fn a_line_an_earlier_close_took_back_is_left_to_the_user() -> std::io::Result<()> {
+    let mut rig = rig_with_ignored(&[])?;
+    let exclude = rig.repo.join(".git/info/exclude");
+    record_excluded(&mut rig, "api", &["/build.log"]);
+    // The earlier close removed the worktrees and took `/build.log` back.
+    let now = rig.clock.now();
+    let step = serde_json::json!({ "step": "remove_worktrees", "outcome": "ok" });
+    rig.store
+        .write(|tx| {
+            tx.record_event(now, EventType::CloseStep, None, None, &step)
+                .map(|_| ())
+        })
+        .unwrap();
+    std::fs::write(&exclude, "# mine\n/build.log\n")?;
+
+    let report = close(&mut rig.ctx(), CloseTarget::Team, CloseOpts::default());
+    assert!(
+        report.refusals.is_empty() && report.stopped_at.is_none(),
+        "{report:?}"
+    );
+    assert_eq!(std::fs::read_to_string(&exclude)?, "# mine\n/build.log\n");
+    Ok(())
+}

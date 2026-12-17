@@ -39,6 +39,8 @@ const ADDED_COLUMNS: [&[(&str, &str)]; SCHEMA_VERSION as usize] = [
     &[],
     // Version 13 rebuilds `members` with one more kind and two columns.
     &[("members", "quiet"), ("members", "set_label")],
+    // Version 14 rebuilds `events` with two more types and adds no column.
+    &[],
 ];
 
 /// Shows the columns that a database at version `db` lacks as NULL, on a

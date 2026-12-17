@@ -14,6 +14,7 @@
 //! a read-write open; a damaged row is reported in a `Listing`, never read as
 //! success.
 
+mod archive;
 mod completion;
 mod ctx;
 mod delivery;
@@ -27,6 +28,7 @@ mod older;
 mod places;
 mod received;
 mod reopen;
+mod restore;
 mod standing;
 mod store;
 mod team;
@@ -36,6 +38,11 @@ mod tx;
 mod verify;
 mod watch;
 
+pub use archive::{
+    ARCHIVE_DB_FILES, ARCHIVE_DB_NEW, ARCHIVE_OWN_FILES, ARCHIVE_SUMS, ARCHIVE_SUMS_NEXT,
+    ArchiveSums, ArchiveTree, archive_tree, check_archive, check_archive_db, check_archive_files,
+    read_archive_sums, sha256_hex, slash_path,
+};
 pub use completion::{CompletionRecord, NewCompletion, ResultOutcome};
 pub use ctx::{Ctx, Party};
 pub use delivery::{DeliveryRecord, DeliveryUpdate};
@@ -48,9 +55,12 @@ pub use facts::{
 };
 pub use member::NewMember;
 pub use message::{InboxEntry, MessageFilter, NewMessage, SentRecord, StoredMessage};
-pub use places::{TeamDb, newest_archive, team_databases};
+pub use places::{
+    TeamDb, archive_name_ok, newest_archive, restore_lock_path, restoring_dir, team_databases,
+};
 pub use received::ReceivedMessage;
 pub use reopen::RunOptions;
+pub use restore::ClosedBranch;
 pub use store::{
     APPLICATION_ID, BUSY_TIMEOUT_MS, Store, WRITER_VERSION, database_path, team_names,
     user_key_path,
@@ -61,7 +71,7 @@ pub use verify::{NewVerifyRecord, VerifyRow, Waiver};
 pub use watch::{Announcement, LeaseOutcome, WatchLease};
 
 /// The schema version this binary writes.
-pub const SCHEMA_VERSION: u32 = 13;
+pub const SCHEMA_VERSION: u32 = 14;
 
 /// The DDL of schema version 1.
 pub const SCHEMA_V1_SQL: &str = include_str!("schema/v1.sql");
@@ -117,6 +127,11 @@ pub const SCHEMA_V12_SQL: &str = include_str!("schema/v12.sql");
 /// columns. Every row is kept, and the foreign keys of other tables still
 /// name `members`.
 pub const SCHEMA_V13_SQL: &str = include_str!("schema/v13.sql");
+
+/// The DDL that takes version 13 to 14: `events` rebuilt with
+/// `team.restored` and `member.worktree_readded` in its type list
+/// (ADR 0065). Every row is kept.
+pub const SCHEMA_V14_SQL: &str = include_str!("schema/v14.sql");
 
 #[cfg(test)]
 mod tests {

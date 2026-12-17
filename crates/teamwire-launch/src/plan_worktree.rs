@@ -134,41 +134,17 @@ pub(crate) fn worktree_plan(
             return None;
         }
     }
-    // The brief is written to `TASK.md` in the worktree. A repository that
-    // tracks that file would have it overwritten, and `info/exclude` does
-    // nothing for a tracked file.
     let start = if branch_exists {
         head.clone()
     } else {
         child.base.as_deref().unwrap_or("HEAD").to_owned()
     };
-    let tracked = format!("{start}:TASK.md");
-    if git::run(platform, repo, &["cat-file", "-e", &tracked]).is_ok_and(|o| o.success()) {
-        bad(
-            "branch",
-            "task_md_tracked",
-            format!(
-                "{} tracks a file named TASK.md at {start}; the member's brief is written to \
-                 that name in its worktree. Rename the tracked file, or start the member from a \
-                 commit without it",
-                repo.display()
-            ),
-        );
+    if let Some(why) = task_md_tracked(platform, repo, &start) {
+        bad("branch", "task_md_tracked", why);
         return None;
     }
-    let ignore_path = format!(".worktrees/{slug}/x");
-    if git::run(platform, repo, &["check-ignore", "-q", &ignore_path])
-        .is_ok_and(|o| o.exit_code == 1)
-    {
-        bad(
-            "branch",
-            "worktree_not_ignored",
-            format!(
-                ".worktrees is not ignored by {}; add it to .gitignore, or `git add -A` will \
-                 commit the member's checkout",
-                repo.display()
-            ),
-        );
+    if let Some(why) = worktrees_not_ignored(platform, repo, &slug) {
+        bad("branch", "worktree_not_ignored", why);
         return None;
     }
     Some(WorktreePlan {
@@ -181,8 +157,49 @@ pub(crate) fn worktree_plan(
     })
 }
 
+/// The refusal when `repo` tracks a `TASK.md` at `start`. The brief is
+/// written to `TASK.md` in the worktree: a tracked file would be
+/// overwritten, and `info/exclude` does nothing for a tracked file. Reopen
+/// checks the same before it adds a worktree back.
+pub(crate) fn task_md_tracked(
+    platform: &dyn teamwire_core::Platform,
+    repo: &Path,
+    start: &str,
+) -> Option<String> {
+    let tracked = format!("{start}:TASK.md");
+    git::run(platform, repo, &["cat-file", "-e", &tracked])
+        .is_ok_and(|o| o.success())
+        .then(|| {
+            format!(
+                "{} tracks a file named TASK.md at {start}; the member's brief is written to \
+                 that name in its worktree. Rename the tracked file, or start the member from a \
+                 commit without it",
+                repo.display()
+            )
+        })
+}
+
+/// The refusal when git does not ignore `.worktrees/<slug>` in `repo`, so
+/// `git add -A` there would commit the member's checkout.
+pub(crate) fn worktrees_not_ignored(
+    platform: &dyn teamwire_core::Platform,
+    repo: &Path,
+    slug: &str,
+) -> Option<String> {
+    let ignore_path = format!(".worktrees/{slug}/x");
+    git::run(platform, repo, &["check-ignore", "-q", &ignore_path])
+        .is_ok_and(|o| o.exit_code == 1)
+        .then(|| {
+            format!(
+                ".worktrees is not ignored by {}; add it to .gitignore, or `git add -A` will \
+                 commit the member's checkout",
+                repo.display()
+            )
+        })
+}
+
 /// True when `git worktree list` shows `refs/heads/<branch>` checked out.
-fn checked_out(platform: &dyn teamwire_core::Platform, repo: &Path, head: &str) -> bool {
+pub(crate) fn checked_out(platform: &dyn teamwire_core::Platform, repo: &Path, head: &str) -> bool {
     let want = format!("branch {head}");
     git::stdout_of(platform, repo, &["worktree", "list", "--porcelain"])
         .is_ok_and(|text| text.lines().any(|l| l == want))

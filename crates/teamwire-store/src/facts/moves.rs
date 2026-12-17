@@ -12,13 +12,15 @@ use crate::error::StoreError;
 use crate::tx::{exactly_one, fresh_ulid};
 
 /// A change of state: from one of `from` to `to`, as event `kind`, with
-/// `set` naming more columns to set from `?3` on.
+/// `set` naming more columns to set from `?3` on, and `note` adding keys to
+/// the event's data.
 #[derive(Clone, Copy)]
 struct Move<'s> {
     from: &'s [State],
     to: State,
     kind: FactEventType,
     set: &'s str,
+    note: &'s [(&'s str, &'s str)],
 }
 
 impl FactTx<'_> {
@@ -37,6 +39,7 @@ impl FactTx<'_> {
             to,
             kind,
             set,
+            note,
         } = *change;
         let shown = self.shown(entry)?;
         let allowed = from
@@ -58,13 +61,13 @@ impl FactTx<'_> {
             rows,
             format_args!("entry {shown} in state {}", allowed.replace('\'', "")),
         )?;
-        self.event(
-            at,
-            kind,
-            by,
-            Some(entry),
-            json!({ "display_id": shown, "state": to.as_str() }),
-        )?;
+        let mut data = json!({ "display_id": shown, "state": to.as_str() });
+        if let Some(map) = data.as_object_mut() {
+            for (key, value) in note {
+                map.insert((*key).to_owned(), json!(value));
+            }
+        }
+        self.event(at, kind, by, Some(entry), data)?;
         Ok(())
     }
 
@@ -87,6 +90,7 @@ impl FactTx<'_> {
                 to: State::Retired,
                 kind: FactEventType::EntryRetired,
                 set: ", retired_reason = ?3, replaced_by = ?4",
+                note: &[],
             },
             &[&reason, &replaced_by],
         )
@@ -103,6 +107,40 @@ impl FactTx<'_> {
                 to: State::Active,
                 kind: FactEventType::EntryAccepted,
                 set: "",
+                note: &[],
+            },
+            &[],
+        )
+    }
+
+    /// `retired` to `active` again, as `entry.accepted` with `from` and
+    /// `reason` in its data, for an entry that a team's close retired with
+    /// `retired_reason` when `reopen --restore` brings the team back (ADR
+    /// 0065). The retire reason moves from the row into the event, so a
+    /// later close records its own. The facts database's closed list of
+    /// event types stays as it is, so an older teamwire still opens it.
+    pub fn reactivate(
+        &self,
+        at: Timestamp,
+        entry: &Ulid,
+        retired_reason: &str,
+        reason: &str,
+        by: &Actor,
+    ) -> Result<(), StoreError> {
+        self.move_state(
+            at,
+            entry,
+            by,
+            &Move {
+                from: &[State::Retired],
+                to: State::Active,
+                kind: FactEventType::EntryAccepted,
+                set: ", retired_reason = NULL, replaced_by = NULL",
+                note: &[
+                    ("from", State::Retired.as_str()),
+                    ("retired_reason", retired_reason),
+                    ("reason", reason),
+                ],
             },
             &[],
         )
@@ -125,6 +163,7 @@ impl FactTx<'_> {
                 to: State::Rejected,
                 kind: FactEventType::EntryRejected,
                 set: ", retired_reason = ?3",
+                note: &[],
             },
             &[&reason],
         )
@@ -167,6 +206,7 @@ impl FactTx<'_> {
                 to: State::Purged,
                 kind: FactEventType::EntryPurged,
                 set: ", purged_by_kind = ?3, purged_by_role = ?4, purged_at = ?2, purged_reason = ?5",
+                note: &[],
             },
             &[&kind.as_str(), &role_text, &reason],
         )

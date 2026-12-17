@@ -163,6 +163,14 @@ impl Harness for ClaudeCode {
         Ok(cwd::session_cwd(&self.config.claude_dir, s))
     }
 
+    /// Claude deletes a transcript after `cleanupPeriodDays`, 30 by default,
+    /// and `--resume` then fails with `No conversation found`.
+    fn session_saved(&self, s: &SessionId) -> Option<bool> {
+        fill::locate_transcript(&self.config.claude_dir, s)
+            .ok()
+            .map(|found| found.is_some())
+    }
+
     fn processes_for_session(
         &self,
         s: &SessionId,
