@@ -112,7 +112,7 @@ describe("access", () => {
   });
 });
 
-const ACTION_PATHS = ["/api/teams/alpha/actions/send", "/api/teams/alpha/actions/close-member", "/api/teams/alpha/actions/close-team"];
+const ACTION_PATHS = ["/api/teams/alpha/actions/focus", "/api/teams/alpha/actions/send", "/api/teams/alpha/actions/close-member", "/api/teams/alpha/actions/close-team"];
 
 describe("actions off (the default)", () => {
   test("every action route is 404 for every method, and no command runs", async () => {
@@ -222,6 +222,23 @@ describe("the write check on action routes", () => {
 });
 
 const out = (exit: number, stdout = "", stderr = "") => ok({ exit, stdout, stderr });
+
+describe("focus action", () => {
+  const path = "/api/teams/alpha/actions/focus";
+  test("selects only a role via the CLI, without a message or a browser-supplied pane", async () => {
+    const { app, calls } = setup({ actions: true, act: () => out(0, "Selected.") });
+    expect((await post(app, path, { role: "lead" }, without("origin"))).status).toBe(403);
+    for (const body of [{ role: "-x" }, { role: "lead", pane: "%1" }, {}]) {
+      expect((await post(app, path, body)).status).toBe(400);
+    }
+    for (const role of ["lead", "impl"]) {
+      const res = await post(app, path, { role });
+      expect(await res.json()).toEqual({ exit: 0, stdout: "Selected.", stderr: "", leadNotes: [] });
+      expect(buildArgs({ cmd: "focus", team: "alpha", role })).toEqual(["focus", "alpha", "--role", role, "--foreground"]);
+    }
+    expect(calls).toEqual(["lead", "impl"].map((role) => ({ cmd: "focus", team: "alpha", role })));
+  });
+});
 
 describe("send action", () => {
   const path = "/api/teams/alpha/actions/send";

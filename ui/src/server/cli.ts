@@ -41,6 +41,7 @@ export type CliCall =
   // The write forms, used only while actions are on (TW_UI_ACTIONS=1).
   /** Sends as the human user (ADR 0040). `to` is a role or `lead`. */
   | { cmd: "send"; team: string; to: string; type: "reprompt" | "note"; text: string }
+  | { cmd: "focus"; team: string; role: string }
   | { cmd: "closeMember"; team: string; role: string; stop: boolean; unverified: boolean; dryRun: boolean }
   | { cmd: "closeTeam"; team: string; dryRun: boolean }
   /** Prints the path of the user key file, never the key. */
@@ -138,6 +139,8 @@ export function buildArgs(call: CliCall, home?: string): string[] {
       return [...prefix, "decisions", `--ref=${call.ref}`, "--json"];
     case "version":
       return [...prefix, "version"];
+    case "focus":
+      return [...prefix, "focus", strict("team", TEAM_NAME_RE, call.team), "--role", strict("role", ROLE_NAME_RE, call.role), "--foreground"];
     case "send": {
       if (call.type !== "reprompt" && call.type !== "note") throw new Error("bad message type");
       if (!MessageText.safeParse(call.text).success) throw new Error("bad message text");
@@ -211,6 +214,7 @@ function schemaFor(call: CliCall): z.ZodType | null | "action" {
     case "version":
     case "userKey":
       return null;
+    case "focus":
     case "send":
     case "closeMember":
     case "closeTeam":
@@ -235,6 +239,7 @@ export interface CliOutput {
   decisionsRef: z.infer<typeof DecisionsView>;
   version: string;
   userKey: string;
+  focus: ActionOutput;
   send: ActionOutput;
   closeMember: ActionOutput;
   closeTeam: ActionOutput;

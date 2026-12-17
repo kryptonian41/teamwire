@@ -523,7 +523,9 @@ th.num, td.num { text-align: right; white-space: nowrap; font-variant-numeric: t
 .members th, .members td { padding: 6px 10px; vertical-align: middle; }
 .members td.member { min-width: 30ch; }
 .members td.member a { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: var(--t-small); } /* taste-skill-ignore */
-.members td.member .chip { margin-left: var(--s2); }
+.members td.member .chip, .members td.member .pane-action { margin-left: var(--s2); }
+.pane-action small { display: block; max-width: 35ch; overflow-wrap: anywhere; }
+.members td.member .pane-action small.error { color: var(--c-failed); }
 .members td.member small { display: block; color: var(--muted); font-size: var(--t-small); line-height: 1.35; }
 .members .bar { width: 64px; }
 /* The short columns, from the state to the model, never wrap. */

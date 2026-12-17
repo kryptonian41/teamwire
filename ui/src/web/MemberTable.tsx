@@ -1,11 +1,12 @@
 import type { EventRow } from "../shared/teamwire.ts";
+import { FocusButton } from "./Actions.tsx";
 import { MemberEventCells, StateChip } from "./components.tsx";
 import { href, type Tab } from "./model/route.ts";
 import { startedByLine } from "./model/status.ts";
 import { contextLabel, formatAge, pastHandoff, type TeamModel } from "./model/teams.ts";
 
 /** Seven columns, so the table fits the page at 1280 px. The branch is in the drawer. */
-export function MemberTable({ team, tab, rows }: { team: TeamModel; tab: Tab; rows: readonly EventRow[] }) {
+export function MemberTable({ team, tab, rows, actions = false }: { actions?: boolean; team: TeamModel; tab: Tab; rows: readonly EventRow[] }) {
   if (team.members.length === 0) return <p className="quiet">No members reported.</p>;
   const name = team.name ?? "";
   const go = (role: string) => {
@@ -31,14 +32,15 @@ export function MemberTable({ team, tab, rows }: { team: TeamModel; tab: Tab; ro
             const ctx = contextLabel(m.context);
             return (
               <tr
-                key={m.role}
+                key={`${name}/${m.role}/${m.generation}`}
                 className="clickable"
                 tabIndex={0}
                 onClick={() => go(m.role)}
-                onKeyDown={(e) => e.key === "Enter" && go(m.role)}
+                onKeyDown={(e) => e.target === e.currentTarget && e.key === "Enter" && go(m.role)}
               >
                 <td className="member">
                   <a href={href.member(name, m.role, tab)}>{m.role}</a>
+                  {actions && <FocusButton team={name} role={m.role} unavailable={team.status.state !== "open" || m.state === "failed to start" || m.state === "not started"} />}
                   {m.older_build && <StateChip word="older build" category="attention" title={startedByLine(m) ?? undefined} />}
                   {pastHandoff(m.context) && (
                     <StateChip word="past handoff" category="attention" title={`context ${m.context?.tokens} is at or past the handoff point ${m.context?.handoff_at}`} />

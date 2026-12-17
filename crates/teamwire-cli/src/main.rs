@@ -30,6 +30,7 @@ mod cmd {
     pub(crate) mod evidence;
     pub(crate) mod export;
     pub(crate) mod facts;
+    pub(crate) mod focus;
     pub(crate) mod handoff;
     pub(crate) mod hook;
     pub(crate) mod host_pick;
@@ -98,6 +99,11 @@ fn main() -> ExitCode {
         Command::Reopen(a) => cmd::reopen::run(a, global, &wiring),
         Command::Handoff(a) => cmd::handoff::run(a, global, &wiring),
         Command::Watch(a) => cmd::watch::run(a, global, &wiring),
+        Command::Focus {
+            team,
+            role,
+            foreground,
+        } => cmd::focus::run(team, role, *foreground, global, &wiring),
         Command::Status(a) => cmd::status::run(a, global, &wiring),
         Command::Verify(a) => cmd::verify::run(a, global, &wiring),
         Command::Amend(a) => cmd::amend::run(a, global, &wiring),
@@ -210,6 +216,8 @@ mod tests {
             "watch tw --interval 5 --once",
             "status",
             "status tw --role api --json",
+            "focus tw --role lead --foreground",
+            "focus tw --role api",
             "verify tw --role api --deep --repair-files",
             "verify tw --role api --waive WEAKENED:a.rs:3 --reason flaky",
             "close tw --role api --stop --unverified --dry-run --keep-state --archive-to /tmp/a --clear-stale-lock",

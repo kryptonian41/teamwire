@@ -51,6 +51,6 @@ export async function startDashboard() {
 
 if (import.meta.main) {
   const { url, actions } = await startDashboard();
-  if (actions) console.log("actions are on: this dashboard can message members and close members and teams");
+  if (actions) console.log("actions are on: this dashboard can focus panes, message members and close members and teams");
   console.log(url);
 }

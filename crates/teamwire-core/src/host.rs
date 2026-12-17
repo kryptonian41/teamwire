@@ -20,6 +20,10 @@ pub trait Host: Send + Sync {
     fn spawn(&self, req: &SpawnRequest, timeout: Duration) -> Result<Place, HostError>;
     /// Type `text` and submit it. `Ok` means the host accepted it, no more.
     fn submit(&self, place: &Place, text: &OneLine, timeout: Duration) -> Result<(), HostError>;
+    /// Select a verified live pane without typing into it.
+    fn focus(&self, _place: &Place, _timeout: Duration) -> Result<(), HostError> {
+        Err(HostError::unsupported())
+    }
     fn state(&self, place: &Place, timeout: Duration) -> Result<PlaceState, HostError>;
     /// Who occupies `place`: a session id if the host knows it, else process ids.
     fn occupant(&self, place: &Place, timeout: Duration) -> Result<Occupant, HostError>;

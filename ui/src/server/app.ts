@@ -3,7 +3,7 @@
 
 import { FactId, MAX_STATUS_IDS, MemoryQuery, ReadContext, Ulid, type MemoryStatuses } from "../shared/memory.ts";
 import { NAME_RE, type MetricsView } from "../shared/teamwire.ts";
-import { CloseMemberBody, CloseTeamBody, SendBody, type ActionResult, type LeadNote, type Problem } from "../shared/api.ts";
+import { FocusBody, CloseMemberBody, CloseTeamBody, SendBody, type ActionResult, type LeadNote, type Problem } from "../shared/api.ts";
 import type { z } from "zod";
 import type { ActionOutput, CliCall, Runner } from "./cli.ts";
 import { archiveDir, listArchives, listFiles, parseArchiveName, readArchiveMemory, readKindFile, teamDir } from "./files.ts";
@@ -32,8 +32,8 @@ export interface App {
 }
 
 /** `/api/teams/:team/actions/:name`, the only routes that change teamwire state. */
-const ACTION_ROUTE = /^\/api\/teams\/([^/]+)\/actions\/(send|close-member|close-team)$/;
-type ActionName = "send" | "close-member" | "close-team";
+const ACTION_ROUTE = /^\/api\/teams\/([^/]+)\/actions\/(focus|send|close-member|close-team)$/;
+type ActionName = "focus" | "send" | "close-member" | "close-team";
 
 const notFound = (detail: string) => problem(404, { code: "not_found", detail });
 const badRequest = (detail: string) => problem(400, { code: "bad_request", detail });
@@ -249,6 +249,13 @@ export function createApp(deps: AppDeps): App {
     // twice within 10 minutes, so a retried close would otherwise leave the lead uninformed.
     const tellLead = (text: string) => tellLeadText(team, `${text} at ${new Date(now()).toISOString()}`);
     switch (name) {
+      case "focus": {
+        const body = await readBody(req, FocusBody);
+        if (!body.ok) return body.res;
+        if (!(await teamDir(deps.home, team))) return notFound(`no team named ${team}`);
+        const selected = await runAction({ cmd: "focus", team, role: body.data.role });
+        return selected.ok ? json(result(selected.out, [])) : selected.res;
+      }
       case "send": {
         const body = await readBody(req, SendBody);
         if (!body.ok) return body.res;
@@ -294,7 +301,7 @@ export function createApp(deps: AppDeps): App {
   }
 
   /** A timeout is a result (outcome unknown), not an error: the command may have done its work. */
-  async function runAction(call: Extract<CliCall, { cmd: "send" | "closeMember" | "closeTeam" }>): Promise<{ ok: true; out: ActionOutput | null } | { ok: false; res: Response }> {
+  async function runAction(call: Extract<CliCall, { cmd: "focus" | "send" | "closeMember" | "closeTeam" }>): Promise<{ ok: true; out: ActionOutput | null } | { ok: false; res: Response }> {
     const res = await deps.run(call);
     if (res.ok) return { ok: true, out: res.data };
     if (res.problems[0]?.code === "cli_timeout") return { ok: true, out: null };

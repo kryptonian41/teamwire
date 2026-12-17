@@ -1,5 +1,5 @@
 // The write actions: messages as the user, and closing a member or the team.
-// Each one asks for a confirm first and shows the CLI's result plainly. The
+// Messages and closes ask for confirmation. Pane navigation is one click. The
 // page never retries an action by itself.
 
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
@@ -51,6 +51,43 @@ export function OutcomeLine({ outcome }: { outcome: Outcome }) {
     <p className={outcome.ok ? "outcome" : "outcome note error"} role="status">
       {outcome.text}
     </p>
+  );
+}
+
+export function FocusButton({ team, role, unavailable }: { team: string; role: string; unavailable: boolean }) {
+  const client = useClient();
+  const [busy, setBusy] = useState(false);
+  const [outcome, setOutcome] = useState<Outcome | null>(null);
+  useEffect(() => {
+    if (!outcome?.ok) return;
+    const timer = setTimeout(() => setOutcome(null), 5000);
+    return () => clearTimeout(timer);
+  }, [outcome]);
+  async function jump() {
+    setBusy(true);
+    setOutcome(null);
+    try {
+      const result = await client.focus(team, role);
+      const ok = result.exit === 0;
+      const text = ok ? result.stdout : result.stderr || (result.exit === null ? "Pane selection timed out." : "Could not select the pane.");
+      setOutcome({ ok, text });
+    } catch (e) {
+      setOutcome(errorOutcome(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  const label = `Jump to ${role}’s pane`;
+  return (
+    <span className="pane-action" title={unavailable ? "No live pane available" : label}>
+      <button className="btn" aria-label={label} disabled={busy || unavailable} onClick={(e) => {
+        e.stopPropagation();
+        void jump();
+      }}>
+        {busy ? "Switching…" : role === "lead" ? "↗ Lead pane" : "↗ Pane"}
+      </button>
+      {outcome && <small role="status" className={outcome.ok ? "quiet" : "note error"}>{outcome.text}</small>}
+    </span>
   );
 }
 

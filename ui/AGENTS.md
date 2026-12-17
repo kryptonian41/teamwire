@@ -2,7 +2,7 @@
 
 A web dashboard for teamwire teams. It only reads, unless the server starts
 with `TW_UI_ACTIONS=1`: then it can also message members and the lead as the
-human user (teamwire ADR 0040), and close one member or a whole team. A Bun server runs the
+human user (teamwire ADR 0040), focus a live pane, and close one member or a whole team. A Bun server runs the
 `teamwire` CLI with `--json`, reads `facts.db` directly for the Memory page
 (ADR 0069), and a React page shows every team, its members, their messages,
 closed teams' archives and the fact sheet. This folder sits inside
@@ -49,6 +49,7 @@ covers the Rust code. Its cargo commands and gates do not cover this folder.
   for the entries asked about; for `facts show`, the checkout the page's row named. Also allowed:
   `version`, and, only while actions are on,
   `send <team> --from user --to <role|lead> --type <reprompt|note> --text=<text>`,
+  `focus <team> --role <role|lead> --foreground`,
   `close <team> --role <role> [--stop] [--unverified] --dry-run`, the same
   without `--dry-run`, `close <team> --dry-run`, `close <team>` and
   `user-key`, each with an optional `--home <dir>` first. The `<dir>` after

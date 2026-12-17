@@ -181,6 +181,10 @@ impl Host for Herdr {
             .map(drop)
     }
 
+    fn focus(&self, place: &Place, timeout: Duration) -> Result<(), HostError> {
+        self.call(&["agent", "focus", &place.id], timeout).map(drop)
+    }
+
     fn state(&self, place: &Place, timeout: Duration) -> Result<PlaceState, HostError> {
         match self.agent(place, timeout) {
             Ok(info) => Ok(info.place_state()),
@@ -273,5 +277,32 @@ impl Host for Herdr {
 
     fn close_pane(&self, place: &Place, timeout: Duration) -> Result<(), HostError> {
         split::close_pane(self, place, timeout)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use teamwire_fakes::FakePlatform;
+
+    #[test]
+    fn focus_uses_the_verified_pane_not_a_name() {
+        let platform = Arc::new(FakePlatform::new());
+        let host = Herdr::new(platform.clone());
+        platform.queue_run(Ok(teamwire_core::RunOutput {
+            exit_code: 0,
+            timed_out: false,
+            stdout: br#"{"result":{}}"#.to_vec(),
+            stderr: vec![],
+        }));
+        let place = Place {
+            host: host.id(),
+            id: "pane-7".to_owned(),
+        };
+        host.focus(&place, Duration::from_secs(3)).unwrap();
+        assert_eq!(
+            platform.runs().first().unwrap().0.args,
+            ["agent", "focus", "pane-7"]
+        );
     }
 }

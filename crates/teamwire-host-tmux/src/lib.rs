@@ -282,6 +282,33 @@ impl Host for Tmux {
         Ok(())
     }
 
+    fn focus(&self, place: &Place, timeout: Duration) -> Result<(), HostError> {
+        let pane = Self::pane(place)?;
+        let each = share(timeout, 2);
+        // The dashboard has no controlling tty. Never guess which of several
+        // attached terminals to move, or update the session's environment.
+        let clients = self.run_at(&pane, &["list-clients", "-F", "#{client_tty}"], each)?;
+        let mut terminals = clients.lines().filter(|tty| !tty.is_empty());
+        let tty = terminals.next().ok_or_else(|| {
+            HostError::new(
+                HostErrorCode::NotReady,
+                "attach a tmux client to the team's server first",
+            )
+        })?;
+        if terminals.next().is_some() {
+            return Err(HostError::new(
+                HostErrorCode::Busy,
+                "multiple tmux clients attached; cannot choose a terminal",
+            ));
+        }
+        self.run_at(
+            &pane,
+            &["switch-client", "-E", "-c", tty, "-t", pane.id],
+            each,
+        )?;
+        Ok(())
+    }
+
     fn state(&self, place: &Place, timeout: Duration) -> Result<PlaceState, HostError> {
         let Ok(pane) = Self::pane(place) else {
             return Ok(PlaceState::Gone);
@@ -445,6 +472,37 @@ mod tests {
             stderr: Vec::new(),
             timed_out: false,
         }
+    }
+
+    #[test]
+    fn focus_switches_one_client_on_the_recorded_server() {
+        let platform = Arc::new(FakePlatform::new());
+        let tmux = Tmux::new(platform.clone());
+        let mut place = place_in(&tmux);
+        place.id = "%7@/tmp/test-server".to_owned();
+        let timeout = Duration::from_secs(4);
+        for clients in ["", "/dev/a\n/dev/b\n"] {
+            platform.queue_run(Ok(ok(clients)));
+            assert!(tmux.focus(&place, timeout).is_err());
+        }
+        platform.queue_run(Ok(ok("/dev/a\n")));
+        platform.queue_run(Ok(ok("")));
+        tmux.focus(&place, timeout).unwrap();
+        let runs = platform.runs();
+        assert_eq!(runs.len(), 4);
+        assert_eq!(
+            runs.last().unwrap().0.args,
+            [
+                "-S",
+                "/tmp/test-server",
+                "switch-client",
+                "-E",
+                "-c",
+                "/dev/a",
+                "-t",
+                "%7"
+            ]
+        );
     }
 
     #[test]

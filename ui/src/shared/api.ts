@@ -2,10 +2,10 @@
 // (src/web/). Both sides import these types and path builders; neither side
 // changes them alone. Ask the lead for a change.
 //
-// Every route is GET, except the three write actions under
+// Every route is GET, except the POST actions under
 // `/api/teams/:team/actions/`. Those exist only while the server runs with
 // `TW_UI_ACTIONS=1`; otherwise they answer 404. They send as the human user
-// (`teamwire send --from user`, teamwire ADR 0040) and close members or
+// (`teamwire send --from user`, teamwire ADR 0040), focus panes and close members or
 // teams. They never speak as the lead: teamwire accepts lead actions only
 // from the lead's own Claude Code session (teamwire ADR 0008).
 
@@ -193,6 +193,9 @@ export const SendBody = z.strictObject({
   text: MessageText,
 });
 
+/** Only Teamwire resolves the role to a host and pane. */
+export const FocusBody = z.strictObject({ role: z.string().regex(ROLE_NAME_RE) });
+
 /** `POST /api/teams/:team/actions/close-member`. */
 export const CloseMemberBody = z.strictObject({
   role: z.string().regex(ROLE_NAME_RE),
@@ -265,6 +268,7 @@ export type DecisionQuery = { grep: string } | { ref: string };
  * | `GET /api/decisions?ref=PROVIDER:ID` | `DecisionsView` from `teamwire decisions --ref=PROVIDER:ID --json`. Exactly one of `grep` and `ref` |
  * | `GET /api/teams/:team/metrics` | `MetricsView` from `teamwire metrics <team> --json`, cached 60 s per team |
  * | `POST /api/teams/:team/actions/send` | `ActionResult`. Body `SendBody`. Only with actions on |
+ * | `POST /api/teams/:team/actions/focus` | `ActionResult`. Body `FocusBody`. Only with actions on |
  * | `POST /api/teams/:team/actions/close-member` | `ActionResult`. Body `CloseMemberBody`. Only with actions on |
  * | `POST /api/teams/:team/actions/close-team` | `ActionResult`. Body `CloseTeamBody`. Only with actions on |
  *
@@ -294,5 +298,5 @@ export const api = {
   decisions: (q: DecisionQuery) =>
     "grep" in q ? `/api/decisions?grep=${encodeURIComponent(q.grep)}` : `/api/decisions?ref=${encodeURIComponent(q.ref)}`,
   teamMetrics: (team: string) => `/api/teams/${team}/metrics`,
-  action: (team: string, name: "send" | "close-member" | "close-team") => `/api/teams/${team}/actions/${name}`,
+  action: (team: string, name: "focus" | "send" | "close-member" | "close-team") => `/api/teams/${team}/actions/${name}`,
 } as const;

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Snapshot } from "../shared/api.ts";
 import { AfkFiles, Empty, RefChips, RoleLink, RolePlaceContext, StateChip } from "./components.tsx";
 import { Drawer } from "./Drawer.tsx";
-import { CloseMemberDialog, CloseTeamDialog, MessageButton } from "./Actions.tsx";
+import { CloseMemberDialog, CloseTeamDialog, FocusButton, MessageButton } from "./Actions.tsx";
 import { REFRESH_MS, useClient, useLoad, useNow, useTimeline } from "./hooks.ts";
 import { MemberTable } from "./MemberTable.tsx";
 import { MessageSection } from "./Messages.tsx";
@@ -94,6 +94,7 @@ export function TeamDetail({
           <div className="team-actions">
             {snapshot.actions && (
               <>
+                <FocusButton key={name} team={name} role="lead" unavailable={s.state !== "open" || !s.lead || live.category === "failed"} />
                 <MessageButton team={name} to="lead" type="note" label="Message lead" title={`Note to the lead of ${name}`} />
                 <button className="btn" onClick={() => setClosing({ team: name, role: null })}>
                   Close team
@@ -136,7 +137,7 @@ export function TeamDetail({
         <>
           {s.afk && <AfkFiles id={name} files={files.data ?? []} load={(n) => client.teamFile(name, "afk", n)} />}
           <h2>Members</h2>
-          <MemberTable team={team} tab={tab} rows={timeline.rows} />
+          <MemberTable team={team} tab={tab} rows={timeline.rows} actions={snapshot.actions} />
           <NeedsLook team={team} actions={snapshot.actions} />
           {team.removed.length > 0 && (
             <details>

@@ -61,6 +61,16 @@ pub(crate) enum Command {
     Afk(AfkArgs),
     /// Show teams, or one team's members, messages and results. Reads only.
     Status(StatusArgs),
+    /// Select the live terminal pane of the lead or a member.
+    Focus {
+        team: String,
+        /// Member role or 'lead'.
+        #[arg(long)]
+        role: String,
+        /// Also activate the dashboard's terminal application on macOS.
+        #[arg(long)]
+        foreground: bool,
+    },
     /// Run each member's check and the diff rules; print a verdict per member.
     Verify(VerifyArgs),
     /// Change one running member's check or owns, and tell it.

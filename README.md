@@ -329,6 +329,11 @@ teamwire ui restart    # starts a fresh server and prints its new URL
 teamwire ui stop
 ```
 
+The dashboard is read-only by default. Run `TW_UI_ACTIONS=1 teamwire ui restart`
+to enable **Lead pane** and **Pane** buttons, messaging and closing. The buttons
+run [teamwire focus](docs/api/cli.md#teamwire-focus-team---role-rolelead---foreground)
+for a live Herdr or tmux session.
+
 The server stays up after the terminal closes. Use `teamwire ui start --port 8080`
 if the default port (7878) is busy. If the CLI was built elsewhere, set
 `TEAMWIRE_UI_DIR` to the absolute path of this checkout’s `ui/` directory.

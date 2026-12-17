@@ -85,6 +85,7 @@ export interface ApiClient {
   /** `teamwire metrics <team>`, including `teamwire.member.tokens`. */
   teamMetrics(team: string): Promise<MetricsView>;
   /** The write actions. The server answers 404 unless it runs with actions on. */
+  focus(team: string, role: string): Promise<ActionResult>;
   send(team: string, body: SendBody): Promise<ActionResult>;
   closeMember(team: string, body: CloseMemberBody): Promise<ActionResult>;
   closeTeam(team: string, body: CloseTeamBody): Promise<ActionResult>;
@@ -159,6 +160,7 @@ export const httpClient: ApiClient = {
   teamDecisions: async (team) => DecisionsViewSchema.parse(await getJson(api.teamDecisions(team))),
   searchDecisions: async (q) => DecisionsViewSchema.parse(await getJson(api.decisions(q))),
   teamMetrics: async (team) => MetricsViewSchema.parse(await getJson(api.teamMetrics(team))),
+  focus: (team, role) => postJson(api.action(team, "focus"), { role }),
   send: (team, body) => postJson(api.action(team, "send"), body),
   closeMember: (team, body) => postJson(api.action(team, "close-member"), body),
   closeTeam: (team, body) => postJson(api.action(team, "close-team"), body),
@@ -264,6 +266,7 @@ export const mockClient: ApiClient = {
   teamDecisions: async (team) => ({ ...baseDecisions, teams: baseDecisions.teams.filter((t) => t.team === team) }),
   searchDecisions: mockSearchDecisions,
   teamMetrics: async (team) => ({ ...baseMetrics, metrics: baseMetrics.metrics.filter((m) => m.labels.some(([k, v]) => k === "team" && v === team)) }),
+  focus: mockAction,
   send: mockAction,
   closeMember: mockAction,
   closeTeam: mockAction,

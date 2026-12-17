@@ -1141,7 +1141,23 @@ is quiet and hears only its own lead`. A resend of any other row to such a
 recipient types nothing and records the row `undelivered` with
 `recipient_not_allowed`.
 
+### `teamwire focus <team> --role <role|lead> [--foreground]`
+
+Select a live Herdr agent or tmux pane without sending input. The team must
+be open. The same session and occupant checks as delivery must identify one
+pane; the pane recorded at launch alone is not enough. Member sessions cannot
+run this command. For tmux, attach exactly one client to the target server.
+
+On macOS, `--foreground` also asks a recognized launching terminal app to
+come forward. This is best effort: it cannot choose among that app’s windows.
+If no app is recognized or activation fails, the pane is still selected.
+
 ### `teamwire ui start [--port N] | stop | restart [--port N]`
+
+Read-only by default. Run `TW_UI_ACTIONS=1 teamwire ui restart` from your
+terminal to enable pane navigation, messaging and closing. The server must
+also be able to read the user key. Repeating `start` does not change a running
+server’s settings.
 
 Manage one optional background dashboard per `--home`. `start` prints the private
 loopback login URL once the server is ready; if already running, it prints the
