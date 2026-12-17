@@ -1,6 +1,7 @@
 //! `team_decisions` through a real `rmcp` client: the caller is proven like
-//! `team_log`, every kind of member and the lead may read, and the result is
-//! the JSON of `teamwire decisions --json`.
+//! `team_log`, every kind of member and the lead may call it, and the result
+//! is the JSON of `teamwire decisions --json`. The quiet rule (ADR 0066) has
+//! its own file, `decisions_quiet.rs`.
 #![expect(
     clippy::unwrap_used,
     clippy::indexing_slicing,
@@ -12,62 +13,15 @@
 #[path = "support/rig.rs"]
 mod rig;
 
-use std::path::Path;
+#[path = "support/decisions_kit.rs"]
+mod kit;
 
 use serde_json::json;
-use teamwire_core::{Clock as _, HarnessId, HostId, LeadRoute, MemberKind, Mode, Role, TeamName};
+use teamwire_core::{Clock as _, MemberKind};
 use teamwire_mcp::McpCaller;
-use teamwire_store::{NewMember, NewTeam, Store};
 
+use kit::{add_team, complete, report, tick, with_blocks};
 use rig::{Rig, call, ok, refused, token_of, two_members};
-
-fn report(dir: &Path, role: &str, text: &str) {
-    let reports = dir.join("reports");
-    std::fs::create_dir_all(&reports).unwrap();
-    std::fs::write(reports.join(format!("{role}.md")), text).unwrap();
-}
-
-/// A second team `beta` with one member working in `repo`.
-fn add_team(rig: &Rig, name: &str, repo: &std::path::Path) -> Store {
-    let team = TeamName::parse(name).unwrap();
-    let at = rig.clock.now();
-    let mut store = Store::open(rig.home.path(), &team).unwrap();
-    store
-        .write(|tx| {
-            tx.create_team(
-                at,
-                &NewTeam {
-                    name: team.clone(),
-                    title: name.to_owned(),
-                    lead_harness: HarnessId::from_static("fake"),
-                    lead_host: HostId::from_static("fake"),
-                    lead_route: LeadRoute::Sink,
-                    lead_session: None,
-                },
-            )?;
-            tx.insert_member(
-                at,
-                &NewMember {
-                    role: Role::parse("db").unwrap(),
-                    title: "the database".to_owned(),
-                    kind: MemberKind::Implementer,
-                    mode: Mode::Pane,
-                    harness: HarnessId::from_static("fake"),
-                    host: HostId::from_static("fake"),
-                    cwd: repo.to_path_buf(),
-                    repo: None,
-                    branch: None,
-                    base: None,
-                    base_sha: None,
-                    check: None,
-                    owns: vec![],
-                    deadline_s: 1800,
-                },
-            )
-        })
-        .unwrap();
-    store
-}
 
 #[tokio::test]
 async fn a_member_reads_its_own_team_by_default() {
@@ -93,20 +47,38 @@ async fn a_member_reads_its_own_team_by_default() {
 #[tokio::test]
 async fn every_kind_of_member_and_the_lead_may_read() {
     let mut rig = Rig::new();
-    for (name, kind) in [
+    let kinds = [
         ("impl", MemberKind::Implementer),
         ("rev", MemberKind::Reviewer),
         ("inv", MemberKind::Investigator),
         ("clo", MemberKind::Closer),
-    ] {
+    ];
+    for (name, kind) in kinds {
         rig.add_member(name, kind);
+    }
+    // `impl` reports after every member launched.
+    tick(&rig);
+    report(
+        &rig.home.path().join("teams/alpha"),
+        "impl",
+        "## Decisions I made\n- used a table\n",
+    );
+    complete(&mut rig.store, "impl", rig.clock.now());
+    for (name, kind) in kinds {
         let client = rig.member_client(name, &token_of(name)).await;
         let result = call(&client, "team_decisions", json!({})).await;
-        assert_eq!(ok(&result)["teams"][0]["team"], "alpha", "{name}");
+        let out = ok(&result);
+        assert_eq!(out["teams"][0]["team"], "alpha", "{name}");
+        // The reviewer launched before `impl` recorded its block, so the
+        // block is hidden from it. The closer, like a member that is not
+        // quiet, sees every block.
+        let sees = kind != MemberKind::Reviewer;
+        assert_eq!(with_blocks(out, "alpha") == ["impl"], sees, "{name}");
     }
     let lead = rig.client(McpCaller::Lead).await;
     let result = call(&lead, "team_decisions", json!({"team": "alpha"})).await;
     assert_eq!(ok(&result)["teams"][0]["team"], "alpha");
+    assert_eq!(with_blocks(ok(&result), "alpha"), ["impl"]);
 }
 
 #[tokio::test]

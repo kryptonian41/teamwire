@@ -1,5 +1,6 @@
 //! `teamwire decisions`, run as the real binary against teams and archives in
-//! a temporary `$TEAMWIRE_HOME` with made-up reports.
+//! a temporary `$TEAMWIRE_HOME` with made-up reports, as the user and as a
+//! member proven by its token (ADR 0066).
 #![expect(
     clippy::disallowed_methods,
     reason = "the test starts the teamwire binary"
@@ -15,9 +16,24 @@ use std::process::Output;
 use std::time::{Duration, SystemTime};
 
 use serde_json::Value;
-use teamwire_core::{HarnessId, HostId, LeadRoute, MemberKind, Mode, Role, TeamName, Timestamp};
+use teamwire_core::{
+    CompletionStatus, FinalSource, HarnessId, HostId, LeadRoute, MemberKind, Mode, Role, TeamName,
+    Timestamp,
+};
 use teamwire_fakes::TestHome;
-use teamwire_store::{NewMember, NewTeam, Store};
+use teamwire_store::{NewCompletion, NewMember, NewTeam, Store};
+
+const API_TOKEN: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+const REV_TOKEN: &str = "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210";
+
+/// The variables that make a process a member's. The tests run inside
+/// member sessions too, so each run starts without them.
+const MEMBER_VARS: [&str; 4] = [
+    "TEAMWIRE_TEAM",
+    "TEAMWIRE_ROLE",
+    "TEAMWIRE_TOKEN",
+    "TEAMWIRE_TOKEN_FILE",
+];
 
 struct Run {
     code: i32,
@@ -26,17 +42,27 @@ struct Run {
 }
 
 fn teamwire(home: &TestHome, args: &[&str]) -> Run {
+    teamwire_as(home, &[], args)
+}
+
+/// `teamwire` run with `env` set, such as a member's variables.
+fn teamwire_as(home: &TestHome, env: &[(&str, &str)], args: &[&str]) -> Run {
+    let mut cmd = std::process::Command::new(env!("CARGO_BIN_EXE_teamwire"));
+    cmd.arg("--home")
+        .arg(home.path())
+        .args(args)
+        .env("TEAMWIRE_HOME", home.path());
+    for var in MEMBER_VARS {
+        cmd.env_remove(var);
+    }
+    for (k, v) in env {
+        cmd.env(k, v);
+    }
     let Output {
         status,
         stdout,
         stderr,
-    } = std::process::Command::new(env!("CARGO_BIN_EXE_teamwire"))
-        .arg("--home")
-        .arg(home.path())
-        .args(args)
-        .env("TEAMWIRE_HOME", home.path())
-        .output()
-        .unwrap();
+    } = cmd.output().unwrap();
     Run {
         code: status.code().unwrap(),
         out: String::from_utf8(stdout).unwrap(),
@@ -96,6 +122,88 @@ fn report(dir: &Path, role: &str, text: &str) {
     let reports = dir.join("reports");
     std::fs::create_dir_all(&reports).unwrap();
     std::fs::write(reports.join(format!("{role}.md")), text).unwrap();
+}
+
+/// `role` finishes its current generation at `secs`.
+fn complete(store: &mut Store, role: &str, secs: i64) {
+    let role = Role::parse(role).unwrap();
+    store
+        .write(|tx| {
+            tx.insert_completion(
+                at(secs),
+                &NewCompletion {
+                    role: role.clone(),
+                    generation: 1,
+                    status: CompletionStatus::Done,
+                    summary: "done".to_owned(),
+                    final_message: None,
+                    final_source: FinalSource::None,
+                },
+            )
+        })
+        .unwrap();
+}
+
+/// Team `alpha`, one step a second: implementers `api` and `web` launch,
+/// `api` reports and finishes, the reviewer `rev` launches, `web` reports
+/// and finishes. `api` and `rev` carry tokens.
+fn reviewed(home: &TestHome) {
+    let mut store = team(home.path(), "alpha", 1, &["api", "web"]);
+    let dir = home.path().join("teams/alpha");
+    report(&dir, "api", "## Decisions I made\n- api's choice\n");
+    complete(&mut store, "api", 2);
+    let rev = Role::parse("rev").unwrap();
+    store
+        .write(|tx| {
+            tx.insert_member(
+                at(3),
+                &NewMember {
+                    role: rev.clone(),
+                    title: "the reviewer".to_owned(),
+                    kind: MemberKind::Reviewer,
+                    mode: Mode::Pane,
+                    harness: HarnessId::from_static("claude-code"),
+                    host: HostId::from_static("herdr"),
+                    cwd: home.path().join("work"),
+                    repo: None,
+                    branch: None,
+                    base: None,
+                    base_sha: None,
+                    check: None,
+                    owns: vec![],
+                    deadline_s: 1800,
+                },
+            )?;
+            tx.set_member_token_hash(&rev, &teamwire_report::hash_token(REV_TOKEN))?;
+            tx.set_member_token_hash(
+                &Role::parse("api").unwrap(),
+                &teamwire_report::hash_token(API_TOKEN),
+            )
+        })
+        .unwrap();
+    report(&dir, "web", "## Decisions I made\n- web's choice\n");
+    complete(&mut store, "web", 4);
+}
+
+fn member<'a>(role: &'a str, token: &'a str) -> [(&'a str, &'a str); 3] {
+    [
+        ("TEAMWIRE_TEAM", "alpha"),
+        ("TEAMWIRE_ROLE", role),
+        ("TEAMWIRE_TOKEN", token),
+    ]
+}
+
+/// The roles `decisions alpha --json` lists, as `env` runs it.
+fn roles(home: &TestHome, env: &[(&str, &str)]) -> Vec<String> {
+    let run = teamwire_as(home, env, &["decisions", "alpha", "--json"]);
+    assert_eq!(run.code, 0, "{}", run.err);
+    let view: Value = serde_json::from_str(&run.out).unwrap();
+    view["teams"][0]["members"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| m["role"].as_str().unwrap().to_owned())
+        .collect()
 }
 
 /// Copies `store` into `archive/<folder>` the way a close does, with only
@@ -261,4 +369,41 @@ fn ref_selects_teams_and_counts_as_a_filter_and_the_json_has_refs() {
     );
     assert!(run.out.contains("[linear:GKA-580]"), "{}", run.out);
     assert!(!run.out.contains("== gamma"), "{}", run.out);
+}
+
+#[test]
+fn a_quiet_member_sees_only_blocks_recorded_before_it_launched() {
+    let home = TestHome::new().unwrap();
+    reviewed(&home);
+    // `rev` has no report and no completion, so it is left out as well.
+    assert_eq!(roles(&home, &member("rev", REV_TOKEN)), ["api"]);
+    assert_eq!(
+        roles(&home, &member("api", API_TOKEN)),
+        ["api", "rev", "web"]
+    );
+    assert_eq!(roles(&home, &[]), ["api", "rev", "web"]);
+    let run = teamwire_as(
+        &home,
+        &member("rev", REV_TOKEN),
+        &["decisions", "--grep", "choice"],
+    );
+    assert_eq!(run.code, 0, "{}", run.err);
+    assert!(run.out.contains("- api's choice"), "{}", run.out);
+    assert!(!run.out.contains("web's choice"), "{}", run.out);
+}
+
+#[test]
+fn a_process_that_claims_a_member_and_cannot_prove_it_is_refused() {
+    let home = TestHome::new().unwrap();
+    reviewed(&home);
+    let missing = home.path().join("no-such-token");
+    for env in [
+        member("rev", "not-the-token").to_vec(),
+        vec![("TEAMWIRE_TOKEN_FILE", missing.to_str().unwrap())],
+    ] {
+        let run = teamwire_as(&home, &env, &["decisions", "alpha"]);
+        assert_eq!(run.code, 1, "{env:?}: {}{}", run.out, run.err);
+        assert!(run.err.contains("refused.identity"), "{env:?}: {}", run.err);
+        assert_eq!(run.out, "", "{env:?}");
+    }
 }

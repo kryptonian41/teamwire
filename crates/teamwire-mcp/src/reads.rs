@@ -4,9 +4,11 @@
 
 use rmcp::model::JsonObject;
 use serde_json::json;
-use teamwire_core::{Actor, TeamName};
+use teamwire_core::{Actor, DecisionsReader, TeamName};
 use teamwire_msg::{LogFilter, log_party, roster, roster_of, teams};
-use teamwire_report::{DecisionsError, DecisionsQuery, RepoScope, read_decisions};
+use teamwire_report::{
+    DecisionsError, DecisionsQuery, RepoScope, decisions_reader, read_decisions,
+};
 use teamwire_store::Ctx;
 
 use crate::failure::ToolFailure;
@@ -122,9 +124,20 @@ pub(crate) fn run(
             };
             // The tool reads only teams that worked in a repository the
             // caller's team works in; an archive may hold another company's work.
-            let (own, members) = ctx.store.read(|tx| Ok((tx.team()?, tx.members()?.items)))?;
+            let (own, members, reader) = ctx.store.read(|tx| {
+                let reader = match actor {
+                    Actor::Member(role) => decisions_reader(tx, role)?,
+                    Actor::Lead => Some(DecisionsReader::Lead),
+                    Actor::User => Some(DecisionsReader::User),
+                    Actor::Other(_) => None,
+                };
+                Ok((tx.team()?, tx.members()?.items, reader))
+            })?;
             let own =
                 own.ok_or_else(|| ToolFailure::new("internal", "the team has no team row"))?;
+            let reader = reader.ok_or_else(|| {
+                ToolFailure::identity("a caller reads only as a member of its own team or its lead")
+            })?;
             let scope = Some(RepoScope::new(
                 own.ulid,
                 &members,
@@ -136,6 +149,7 @@ pub(crate) fn run(
                 grep: input.grep,
                 reference: input.reference,
                 scope,
+                reader,
             };
             let mut view = read_decisions(ctx.home, &query).map_err(|e| match e {
                 DecisionsError::NoSuchTeam(_) => {

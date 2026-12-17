@@ -34,7 +34,7 @@ mod usage;
 
 pub use decisions::{
     Block, DecisionsError, DecisionsQuery, DecisionsView, MemberDecisions, RepoScope,
-    TeamDecisions, find_blocks, read_decisions, repo_dirs,
+    TeamDecisions, decisions_reader, find_blocks, read_decisions, repo_dirs,
 };
 pub use done::{done, done_with_status, hash_token, parse_status, token_matches};
 pub use handoff::handoff_note;

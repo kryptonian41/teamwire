@@ -1,15 +1,16 @@
 //! What every command shares at startup and on the way out: who the caller
-//! says it is, the state directory, opening the team's store into a `Ctx`,
-//! and printing and exit codes. A command that opens a team's store goes
-//! through `with_ctx` or `with_read_ctx`, so the refusals read the same.
+//! says it is and the proof of a member, the state directory, opening the
+//! team's store into a `Ctx`, and printing and exit codes. A command that
+//! opens a team's store goes through `with_ctx` or `with_read_ctx`, so the
+//! refusals read the same.
 
 use std::io::Write as _;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use teamwire_core::{Config, TeamName};
+use teamwire_core::{Actor, Config, Role, TeamName};
 use teamwire_msg::CallerEnv;
-use teamwire_store::{Ctx, NO_DATABASE_HINT, Store, StoreError};
+use teamwire_store::{Ctx, NO_DATABASE_HINT, ReadTx, Store, StoreError};
 
 use crate::Global;
 use crate::recorded::Recorded;
@@ -49,6 +50,82 @@ pub(crate) fn member_token() -> Option<String> {
 /// the CLI and the proofs can never disagree about who is a member.
 pub(crate) fn carries_member_identity() -> bool {
     caller_env(None).is_member_session()
+}
+
+/// Whether the process says it is a member: a member variable is set, or
+/// `TEAMWIRE_TOKEN_FILE` is, even when its file cannot be read, as the
+/// user's proof for `teamwire send` holds. Such a process must prove itself
+/// as that member with `proven_member`; it never falls back to the user.
+pub(crate) fn claims_member(identity: &CallerEnv) -> bool {
+    identity.is_member_session()
+        || identity
+            .token_file
+            .as_deref()
+            .is_some_and(|v| !v.is_empty())
+}
+
+/// Whether a member's proof may record a refusal in the team's store: a
+/// write does, a read changes nothing (WAT-11).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Access {
+    Read,
+    Write,
+}
+
+/// The member `identity` names, proven by its token in its own team's
+/// store. Then `rows` reads what the command needs about it, in one read
+/// transaction that is closed when this returns; `None` from `rows` means
+/// the member's rows are missing. A refusal is printed under `command`.
+pub(crate) fn proven_member<T>(
+    global: &Global,
+    wiring: &Wiring,
+    command: &'static str,
+    identity: &CallerEnv,
+    access: Access,
+    rows: impl FnOnce(&ReadTx<'_>, &Role) -> Result<Option<T>, StoreError>,
+) -> Result<T, ExitCode> {
+    let refuse = |message: &str| fail(command, message, REFUSED);
+    let (Some(team), Some(role), Some(_)) = (&identity.team, &identity.role, &identity.token)
+    else {
+        return Err(refuse(
+            "refused.identity: TEAMWIRE_TEAM, TEAMWIRE_ROLE and TEAMWIRE_TOKEN are not all set",
+        ));
+    };
+    let (Ok(team), Ok(role)) = (TeamName::parse(team), Role::parse(role)) else {
+        return Err(refuse(
+            "refused.identity: the team or role name is not valid",
+        ));
+    };
+    let prove = |ctx: &mut Ctx<'_>| -> Result<T, ExitCode> {
+        let proved = if access == Access::Write {
+            teamwire_msg::prove_actor_logged(ctx, identity)
+        } else {
+            teamwire_msg::prove_actor(ctx, identity)
+        };
+        if proved.ok() != Some(Actor::Member(role.clone())) {
+            return Err(refuse(
+                "refused.identity: the token does not belong to this member",
+            ));
+        }
+        match ctx.store.read(|tx| rows(tx, &role)) {
+            Ok(Some(found)) => Ok(found),
+            Ok(None) => Err(refuse(&format!(
+                "refused.identity: no member {role} in team {team}"
+            ))),
+            Err(e) => Err(fail(command, &e.to_string(), STORE)),
+        }
+    };
+    let opened = if access == Access::Write {
+        let opening = Opening {
+            command,
+            refusal_prefix: "refused.identity: ",
+            ..Opening::default()
+        };
+        with_ctx_using(global, wiring, &team, command, opening, prove)
+    } else {
+        with_read_ctx(global, wiring, &team, prove)
+    };
+    opened.and_then(|r| r)
 }
 
 /// A lead-only command (`close`, `watch`, a real `launch`) run from a member's
