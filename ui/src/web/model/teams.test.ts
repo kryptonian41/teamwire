@@ -3,7 +3,7 @@ import { StatusAll, TeamsList, MetricsView, type Liveness, type StatusView } fro
 import status from "../../../fixtures/status.json";
 import teams from "../../../fixtures/teams.json";
 import metrics from "../../../fixtures/metrics.json";
-import { contextLabel, countByCategory, formatAge, formatDuration, hasProblem, joinAll, joinTeam, leadCategory, livenessInfo, membersByCategory, pastHandoff, problemReasons, refreshKey, sortTeams, summarizeMetrics } from "./teams.ts";
+import { contextLabel, countByCategory, formatAge, formatDuration, hasProblem, joinAll, joinTeam, leadCategory, livenessInfo, membersByCategory, paneUnavailable, pastHandoff, problemReasons, refreshKey, sortTeams, summarizeMetrics } from "./teams.ts";
 
 const S = StatusAll.parse(status);
 const T = TeamsList.parse(teams).teams;
@@ -20,6 +20,16 @@ test("removed roster members are listed apart and absent from status", () => {
   const payments = joinTeam(S[0]!, T);
   expect(payments.removed.map((m) => m.role)).toEqual(["oldapi"]);
   expect(payments.members.some((m) => m.role === "oldapi")).toBe(false);
+});
+
+test("pane controls are absent for removed roles and disabled for a dead lead or a member that never started", () => {
+  const team = joinTeam(S[0]!, T);
+  expect(paneUnavailable(team, team.members.find((m) => m.role === "oldapi"))).toBeUndefined();
+  expect(paneUnavailable(team, "lead")).toBe(false);
+  team.status = { ...team.status, lead: { ...team.status.lead!, liveness: "dead" } };
+  expect(paneUnavailable(team, "lead")).toBe(true);
+  expect(paneUnavailable(team, { ...team.members[0]!, state: "failed to start" })).toBe(true);
+  expect(paneUnavailable(team, { ...team.members[0]!, state: "done(done)" })).toBe(false);
 });
 
 test("a member missing from the roster has a null kind", () => {

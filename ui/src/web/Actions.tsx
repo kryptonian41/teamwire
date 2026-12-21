@@ -167,6 +167,7 @@ function MessageDialog({ team, to, type, title, prefix = "", onClose }: { team: 
             <button className="btn" onClick={() => setStep("write")} disabled={step === "busy"}>
               Back
             </button>
+            <button className="btn" disabled={step === "busy"} onClick={onClose}>Cancel</button>
           </div>
         </>
       )}

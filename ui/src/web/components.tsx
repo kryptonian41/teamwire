@@ -118,9 +118,9 @@ export function MemberEventCells({ rows, role }: { rows: readonly EventRow[]; ro
   const verify = verifyChip(rows, role);
   return (
     <>
-      <td>{verify.text === "—" ? "—" : <StateChip word={verify.text} category={verify.category} />}</td>
-      <td className="num">{tokensText(rows, role)}</td>
-      <td>{modelText(rows, role) ?? "—"}</td>
+      <td data-label="Verify">{verify.text === "—" ? "—" : <StateChip word={verify.text} category={verify.category} />}</td>
+      <td className="num" data-label="Tokens">{tokensText(rows, role)}</td>
+      <td data-label="Model">{modelText(rows, role) ?? "—"}</td>
     </>
   );
 }

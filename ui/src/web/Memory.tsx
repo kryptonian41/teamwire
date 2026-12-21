@@ -85,7 +85,12 @@ export function Memory({ team }: { team?: string }) {
       <fieldset className="memory-states"><legend>Stored state</legend>
         {StoredState.options.map(s => <label key={s}><input type="checkbox" name="state" value={s} defaultChecked={states.includes(s)}/>{s}</label>)}
       </fieldset>
-      <button className="btn" type="submit">Apply filters</button>
+      <button className="btn primary" type="submit">Apply filters</button>
+      <button className="btn" type="button" onClick={(event) => {
+        event.currentTarget.form?.reset();
+        setValidation("");
+        setQuery({});
+      }}>Clear filters</button>
     </form>
     {validation && <ErrorNote>{validation}</ErrorNote>}
     {fromHash.dropped && <ErrorNote>This link's filters could not be read, so the page shows the default view.</ErrorNote>}

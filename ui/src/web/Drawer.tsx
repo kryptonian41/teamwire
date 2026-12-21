@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { FileText } from "../shared/api.ts";
 import { ErrorNote, StateChip } from "./components.tsx";
-import { MessageButton } from "./Actions.tsx";
+import { FocusButton, MessageButton } from "./Actions.tsx";
 import { DrawerEvents, Missing } from "./DrawerSections.tsx";
 import { FileView } from "./FileView.tsx";
 import { useClient, useLoad } from "./hooks.ts";
@@ -27,6 +27,7 @@ export function Drawer({
   team,
   loadFile,
   onCloseMember,
+  paneUnavailable,
   onClose,
 }: {
   role: string;
@@ -43,6 +44,8 @@ export function Drawer({
   loadFile: (tab: FileTab) => Promise<FileText>;
   /** Opens the close dialog, which the team page keeps after the member is gone. Unused where no action is offered. */
   onCloseMember?: () => void;
+  /** Omitted for archives, removed members and read-only dashboards. */
+  paneUnavailable?: boolean;
   onClose: () => void;
 }) {
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -79,25 +82,17 @@ export function Drawer({
       <div className="scrim" onClick={onClose} />
       <aside className="drawer" role="dialog" aria-modal="true" aria-label={role === "lead" ? "Lead" : `Member ${role}`}>
         <header>
-          <div>
+          <div className="drawer-title">
             <h2>{role}</h2>
-            {title && <p className="sub">{title}</p>}
-          </div>
-          <div className="drawer-controls">
             {detail && <StateChip word={detail.state.word} category={detail.state.category} />}
-            {/* Empty while actions are off, and then it takes no space. Plan D4: reviewers, closers and plan reviewers get no message control. */}
-            <div className="member-actions">
-              {team && actions?.reprompt && <MessageButton team={team} to={role} type="reprompt" label="Reprompt" title={`Reprompt ${role}`} />}
-              {team && actions?.note && <MessageButton team={team} to={role} type="note" label="Note" title={`Note to ${role}`} />}
-              {team && actions?.close && (
-                <button className="btn" onClick={onCloseMember}>
-                  Close member
-                </button>
-              )}
-            </div>
-            <button ref={closeRef} className="btn" onClick={onClose} aria-label="Close">
-              Close
-            </button>
+            <button ref={closeRef} className="btn dismiss" onClick={onClose} aria-label="Close drawer" title="Close drawer (Esc)">×</button>
+          </div>
+          {title && <p className="sub">{title}</p>}
+          <div className="member-actions">
+            {team && paneUnavailable !== undefined && <FocusButton key={role} team={team} role={role} unavailable={paneUnavailable} />}
+            {team && actions?.reprompt && <MessageButton team={team} to={role} type="reprompt" label="Reprompt" title={`Reprompt ${role}`} />}
+            {team && actions?.note && <MessageButton team={team} to={role} type="note" label="Note" title={`Note to ${role}`} />}
+            {team && actions?.close && <button className="btn close-member" onClick={onCloseMember}>Close member</button>}
           </div>
         </header>
         {error && <ErrorNote>The events could not be loaded, so facts from them may be missing: {error}</ErrorNote>}

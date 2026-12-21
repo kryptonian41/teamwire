@@ -1,3 +1,4 @@
+import { Icon, ListSearch } from "./Navigation.tsx";
 import { useState } from "react";
 import type { ArchiveEntry, FileRef } from "../shared/api.ts";
 import { AfkFiles, Empty, ErrorNote, Loading, MemberEventCells, RolePlaceContext } from "./components.tsx";
@@ -15,14 +16,19 @@ import { formatDuration, summarizeMetrics, type TeamMetrics } from "./model/team
 export function History({ liveTeams }: { liveTeams: ReadonlySet<string> }) {
   const client = useClient();
   const archives = useLoad(() => client.archives(), "archives");
+  const [search, setSearch] = useState("");
+  const term = search.trim().toLowerCase();
+  const matches = (archives.data ?? []).filter((a) => a.dir.toLowerCase().includes(term) || a.team.toLowerCase().includes(term));
   const metrics = useLoad(() => client.metrics(), "metrics");
   const summary = metrics.data ? summarizeMetrics(metrics.data.metrics) : new Map<string, TeamMetrics>();
 
   return (
     <>
-      <div className="page-head">
-        <h1>History</h1>
-        <p className="lede">Closed teams, newest archive first, with totals from teamwire's metrics.</p>
+      <div className="page-head list-head">
+        <div><h1>History</h1>
+          <p className="lede" role="status">{archives.data ? `${matches.length} ${matches.length === 1 ? "archive" : "archives"}` : "Closed teams"} · Newest first</p>
+        </div>
+        <ListSearch label="Search teams or archive dates" value={search} onChange={setSearch} />
       </div>
       {archives.loading && <Loading what="archives" />}
       {archives.error && <ErrorNote>{archives.error}</ErrorNote>}
@@ -30,39 +36,26 @@ export function History({ liveTeams }: { liveTeams: ReadonlySet<string> }) {
       {archives.data && archives.data.length === 0 && (
         <Empty title="No closed teams yet">A team is archived here when its lead closes it.</Empty>
       )}
+      {archives.data && archives.data.length > 0 && matches.length === 0 && <Empty title="No matching archives" />}
       {archives.data &&
-        groupArchives(archives.data).map((g) => (
+        groupArchives(matches).map((g) => (
           <section key={g.team} className="history-team">
             <h2>
               <code>{g.team}</code>
             </h2>
             <SummaryLine m={summary.get(g.team)} live={liveTeams.has(g.team)} />
-            <div className="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Date</th>
-                    <th>Closed at</th>
-                    <th className="num">Files</th>
-                    <th>Archive</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {g.archives.map((a) => (
-                    <tr key={a.dir}>
-                      <td>{a.date}</td>
-                      <td>{a.closedAt ? new Date(a.closedAt).toLocaleString() : "unknown"}</td>
-                      <td className="num">{a.files.length}</td>
-                      <td>
-                        <a href={href.archive(a.dir)}>
-                          <code>{a.dir}</code>
-                        </a>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <ul className="archive-list">
+              {g.archives.map((a) => (
+                <li key={a.dir}>
+                  <a href={href.archive(a.dir)}>
+                    <code>{a.dir}</code>
+                    <span>{a.closedAt ? new Date(a.closedAt).toLocaleString() : a.date}</span>
+                    <span>{a.files.length} {a.files.length === 1 ? "file" : "files"}</span>
+                    <Icon name="next" />
+                  </a>
+                </li>
+              ))}
+            </ul>
           </section>
         ))}
     </>
@@ -122,7 +115,7 @@ export function Archive({ dir, member }: { dir: string; member: string | null })
           <ArchiveMemory key={dir} dir={dir} />
           <h2>Members</h2>
           <div className="table-wrap">
-            <table>
+            <table className="archive-members">
               <thead>
                 <tr>
                   <th>Role</th>
@@ -139,17 +132,17 @@ export function Archive({ dir, member }: { dir: string; member: string | null })
                       <a href={href.archiveMember(dir, role)}>{role}</a>
                     </td>
                     <MemberEventCells rows={timeline.rows} role={role} />
-                    <td>{removalText(timeline.rows, role)}</td>
+                    <td data-label="Removed">{removalText(timeline.rows, role)}</td>
                   </tr>
                 ))}
                 <tr className="clickable" tabIndex={0} onClick={() => go("lead")} onKeyDown={(e) => e.key === "Enter" && go("lead")}>
                   <td className="member">
                     <a href={href.archiveMember(dir, "lead")}>lead</a>
                   </td>
-                  <td>—</td>
-                  <td className="num">—</td>
-                  <td>—</td>
-                  <td>—</td>
+                  <td data-label="Verify">—</td>
+                  <td className="num" data-label="Tokens">—</td>
+                  <td data-label="Model">—</td>
+                  <td data-label="Removed">—</td>
                 </tr>
               </tbody>
             </table>

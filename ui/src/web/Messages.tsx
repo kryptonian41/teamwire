@@ -36,19 +36,22 @@ export function MessageSection({ team, pick }: { team: TeamModel; pick: { id: st
 
   return (
     <>
-      <h2>Message flow</h2>
+      <h2>Messages</h2>
       {log.loading && <Loading what="messages" />}
       {log.error && <ErrorNote>{log.error}</ErrorNote>}
       {log.data && (
         <>
-          <Flow
-            graph={buildFlow(log.data, team.members.map((m) => m.role))}
-            categories={categories}
-            states={states}
-            selected={selected}
-            onSelect={setSelected}
-          />
-          <h2>Messages</h2>
+          <details className="flow-toggle" open>
+            <summary>Message flow</summary>
+            <Flow
+              graph={buildFlow(log.data, team.members.map((m) => m.role))}
+              categories={categories}
+              states={states}
+              selected={selected}
+              onSelect={setSelected}
+            />
+          </details>
+          <h3>Message log</h3>
           {selected && (
             <div className="filter" role="status">
               <span>
@@ -91,9 +94,9 @@ function MessageTable({ team, messages, picked, setPicked }: { team: string; mes
         <tbody>
           {messages.map((m) => (
             <tr key={m.display_id} id={`msg-${m.display_id}`} className={picked === m.display_id ? "picked" : undefined}>
-              <td title={m.time}>{new Date(m.time).toLocaleTimeString()}</td>
-              <td>{m.display_id}</td>
-              <td>
+              <td data-label="Time" title={m.time}>{new Date(m.time).toLocaleTimeString()}</td>
+              <td data-label="ID">{m.display_id}</td>
+              <td data-label="Type">
                 {m.type}
                 {m.commit && <code className="commit-chip badge">{m.commit}</code>}
                 {(() => {
@@ -108,10 +111,10 @@ function MessageTable({ team, messages, picked, setPicked }: { team: string; mes
                   );
                 })()}
               </td>
-              <td>
+              <td data-label="From">
                 <RoleLink role={m.from} />
               </td>
-              <td>
+              <td data-label="To">
                 <div className="deliveries">
                   {m.to.map((to) => {
                     const d = m.deliveries.find((x) => x.to === to);
@@ -123,7 +126,7 @@ function MessageTable({ team, messages, picked, setPicked }: { team: string; mes
                   })}
                 </div>
               </td>
-              <td className="excerpt">
+              <td className="excerpt" data-label="Message">
                 <button
                   className="link-btn"
                   aria-expanded={open === m.display_id}

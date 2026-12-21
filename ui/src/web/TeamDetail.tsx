@@ -9,7 +9,7 @@ import { MessageSection } from "./Messages.tsx";
 import { NeedsLook } from "./NeedsLook.tsx";
 import { href, TABS, type Tab } from "./model/route.ts";
 import { afkLine, refText, watchLine } from "./model/status.ts";
-import { livenessInfo, refreshKey, type TeamModel } from "./model/teams.ts";
+import { livenessInfo, paneUnavailable, refreshKey, type TeamModel } from "./model/teams.ts";
 import { removalText } from "./model/memberEvents.ts";
 import { buildDetail, knownRoles, type DetailSource } from "./model/detail.ts";
 import { Timeline } from "./Timeline.tsx";
@@ -80,6 +80,7 @@ export function TeamDetail({
   }
   const s = team.status;
   const live = livenessInfo(s.lead);
+  const drawerTarget = member === "lead" ? "lead" : team.members.find((m) => m.role === member);
   const source: DetailSource = { page: "team", team, rows: timeline.rows, files: files.data ?? [], actions: snapshot.actions };
 
   return (
@@ -94,9 +95,9 @@ export function TeamDetail({
           <div className="team-actions">
             {snapshot.actions && (
               <>
-                <FocusButton key={name} team={name} role="lead" unavailable={s.state !== "open" || !s.lead || live.category === "failed"} />
+                <FocusButton key={name} team={name} role="lead" unavailable={paneUnavailable(team, "lead") ?? true} />
                 <MessageButton team={name} to="lead" type="note" label="Message lead" title={`Note to the lead of ${name}`} />
-                <button className="btn" onClick={() => setClosing({ team: name, role: null })}>
+                <button className="btn close-team" onClick={() => setClosing({ team: name, role: null })}>
                   Close team
                 </button>
               </>
@@ -136,7 +137,7 @@ export function TeamDetail({
       {tab === "overview" && (
         <>
           {s.afk && <AfkFiles id={name} files={files.data ?? []} load={(n) => client.teamFile(name, "afk", n)} />}
-          <h2>Members</h2>
+          <h2>Members <span className="count">{team.members.length}</span></h2>
           <MemberTable team={team} tab={tab} rows={timeline.rows} actions={snapshot.actions} />
           <NeedsLook team={team} actions={snapshot.actions} />
           {team.removed.length > 0 && (
@@ -207,6 +208,7 @@ export function TeamDetail({
           scope={name}
           team={name}
           loadFile={(f) => client.teamFile(name, f.kind, f.name)}
+          paneUnavailable={snapshot.actions ? paneUnavailable(team, drawerTarget) : undefined}
           onCloseMember={() => setClosing({ team: name, role: member })}
           onClose={() => {
             location.hash = href.team(name, tab);

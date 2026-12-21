@@ -56,6 +56,14 @@ export function joinAll(status: readonly StatusView[], teams: readonly TeamEntry
   return status.map((s, i) => joinTeam(s, teams, i));
 }
 
+/** Removed and historical roles have no focus action. A finished member can still have a live pane. */
+export function paneUnavailable(team: TeamModel, target: JoinedMember | "lead" | undefined): boolean | undefined {
+  const s = team.status;
+  if (!target) return undefined;
+  if (target === "lead") return s.state !== "open" || !s.lead || leadCategory(s.lead) === "failed";
+  return s.state !== "open" || target.state === "failed to start" || target.state === "not started";
+}
+
 export function countByCategory(members: readonly { category: StateCategory }[]): Record<StateCategory, number> {
   const counts = Object.fromEntries(CATEGORY_ORDER.map((c) => [c, 0])) as Record<StateCategory, number>;
   for (const m of members) counts[m.category] += 1;

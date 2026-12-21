@@ -20,14 +20,14 @@ export function Attention({ items, roles }: { items: readonly AttentionItem[]; r
   };
   return (
     <section aria-labelledby="queue-h">
-      <h2 id="queue-h">
-        Needs you <span className="count">{items.length}</span>
+      <h2 id="queue-h" tabIndex={-1}>
+        Needs attention <span className="count">{items.length}</span>
       </h2>
       <ol className="queue">
         {groups.map((g) => (
           <li key={g.key}>
             <h3>
-              {g.title} <span className="sub">{g.team ?? "no name"}</span>
+              {g.team ? <a href={href.team(g.team)}>{g.title}</a> : g.title} <span className="sub">{g.team ?? "no name"}</span>
             </h3>
             <ul>
               {g.rows.map((i, n) => {
@@ -35,8 +35,8 @@ export function Attention({ items, roles }: { items: readonly AttentionItem[]; r
                 const body = (
                   <>
                     <StateChip word={i.word} category={i.category} />
-                    <span className="role">{i.member ?? "—"}</span>
-                    <span className="qtext">{i.text}</span>
+                    <span className="role">{i.member ?? (i.kind === "lead" ? "lead" : "Team")}</span>
+                    {i.kind !== "lead" && i.word !== "prompted outside teamwire" && <span className="qtext">{i.text}</span>}
                   </>
                 );
                 return <li key={n}>{to === null ? <span className="qrow">{body}</span> : <a className="qrow" href={to}>{body}</a>}</li>;

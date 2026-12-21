@@ -1,4 +1,5 @@
-import { useMemo } from "react";
+import { Icon } from "./Navigation.tsx";
+import { useEffect, useMemo } from "react";
 import type { ApiClient } from "./api.ts";
 import { Empty } from "./components.tsx";
 import { ClientContext, useHash, useNow, useSnapshot } from "./hooks.ts";
@@ -17,6 +18,12 @@ export function App({ client }: { client: ApiClient }) {
   const now = useNow();
   const { snapshot, connection } = useSnapshot(client);
   const route = parseRoute(hash);
+  // A drawer shares its parent's scroll position. A different page or tab starts at the top.
+  const page = route.page === "team" ? route.team + "/" + route.tab : route.page === "archive" ? route.dir : route.page;
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    document.title = (page === "overview" ? "Teams" : page) + " · teamwire";
+  }, [page]);
   const banner = bannerFor(snapshot, connection, now);
   const teams = useMemo(() => (snapshot ? joinAll(snapshot.status, snapshot.teams) : []), [snapshot]);
 
@@ -48,11 +55,11 @@ export function App({ client }: { client: ApiClient }) {
           </a>
           <nav aria-label="Main">
             <a href={href.overview()} aria-current={current(route, "overview", "team")}>
-              Teams
+              <Icon name="teams" /> Teams
             </a>
-            <a href={href.memory()} aria-current={route.page === "memory" ? "page" : undefined}>Memory</a>
+            <a href={href.memory()} aria-current={route.page === "memory" ? "page" : undefined}><Icon name="memory" /> Memory</a>
             <a href={href.history()} aria-current={current(route, "history", "archive")}>
-              History
+              <Icon name="history" /> History
             </a>
           </nav>
         </div>

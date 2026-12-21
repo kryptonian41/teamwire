@@ -3,7 +3,7 @@ import { FocusButton } from "./Actions.tsx";
 import { MemberEventCells, StateChip } from "./components.tsx";
 import { href, type Tab } from "./model/route.ts";
 import { startedByLine } from "./model/status.ts";
-import { contextLabel, formatAge, pastHandoff, type TeamModel } from "./model/teams.ts";
+import { paneUnavailable, contextLabel, formatAge, pastHandoff, type TeamModel } from "./model/teams.ts";
 
 /** Seven columns, so the table fits the page at 1280 px. The branch is in the drawer. */
 export function MemberTable({ team, tab, rows, actions = false }: { actions?: boolean; team: TeamModel; tab: Tab; rows: readonly EventRow[] }) {
@@ -40,7 +40,7 @@ export function MemberTable({ team, tab, rows, actions = false }: { actions?: bo
               >
                 <td className="member">
                   <a href={href.member(name, m.role, tab)}>{m.role}</a>
-                  {actions && <FocusButton team={name} role={m.role} unavailable={team.status.state !== "open" || m.state === "failed to start" || m.state === "not started"} />}
+                  {actions && <FocusButton team={name} role={m.role} unavailable={paneUnavailable(team, m) ?? true} />}
                   {m.older_build && <StateChip word="older build" category="attention" title={startedByLine(m) ?? undefined} />}
                   {pastHandoff(m.context) && (
                     <StateChip word="past handoff" category="attention" title={`context ${m.context?.tokens} is at or past the handoff point ${m.context?.handoff_at}`} />
@@ -49,10 +49,10 @@ export function MemberTable({ team, tab, rows, actions = false }: { actions?: bo
                     {[m.title, m.kind ?? "kind unknown", `gen ${m.generation}`, ctx === null ? null : `context ${ctx}`].filter((p) => p !== null).join(" · ")}
                   </small>
                 </td>
-                <td>
+                <td data-label="State">
                   <StateChip word={m.state} category={m.category} />
                 </td>
-                <td>
+                <td data-label="Age / deadline">
                   <div className={`age${age.overdue ? " overdue" : ""}`} title={age.overdue ? "Past its deadline" : undefined}>
                     <span className="bar" aria-hidden="true">
                       <span style={{ width: `${Math.round(age.ratio * 100)}%` }} />
@@ -63,7 +63,7 @@ export function MemberTable({ team, tab, rows, actions = false }: { actions?: bo
                     </span>
                   </div>
                 </td>
-                <td>{m.result ?? "–"}</td>
+                <td data-label="Result">{m.result ?? "–"}</td>
                 <MemberEventCells rows={rows} role={m.role} />
               </tr>
             );
