@@ -62,7 +62,8 @@ a.trow:hover, .memory-entries > li:hover { border-color: var(--accent); }
 .token-table th:not(:first-child) { text-align: right; }
 .token-table td:last-child { font-weight: 650; }
 .token-table tbody tr:hover, .events li:hover { background: var(--surface-2); }
-.members :is(th,td) { padding-inline: 12px; }
+.members td { padding-inline: 12px; }
+.members { --th-pad: 6px 12px; }
 .members .member .btn { padding: 0 8px; min-height: 30px; font-size: var(--t-small); }
 .members td.member small { margin-top: 5px; }
 .members td.member > a { font-weight: 650; font-size: var(--t-body); }
@@ -96,6 +97,9 @@ a.trow:hover, .memory-entries > li:hover { border-color: var(--accent); }
 }
 .drawer header > * { min-width: 0; }
 .drawer td { overflow-wrap: normal; }
+/* Drawer tables get tighter cells: the drawer is 590 px wide inside. */
+.drawer table.sized { --th-pad: 8px 10px; }
+.drawer table.sized td { padding: 8px 10px; }
 .drawer td:nth-child(2) { min-width: 12ch; }
 .drawer td code { overflow-wrap: anywhere; }
 .team-head .meta .chip, .members td .chip, .deliveries .chip { white-space: normal; overflow-wrap: anywhere; }
@@ -196,6 +200,9 @@ a.trow:hover, .memory-entries > li:hover { border-color: var(--accent); }
    between an identifier and its values. Headers stay in the accessibility tree. */
 @media (max-width: 809px) {
   .table-wrap :is(.members, .msgs, .token-table, .archive-members) { display: block; min-width: 0; }
+  /* Cards need no column widths: the sizer and the column boxes would force a sideways scroll. */
+  .table-sizer:has(> :is(.members, .msgs, .token-table, .archive-members)) { min-width: 0; }
+  :is(.members, .msgs, .token-table, .archive-members) colgroup { display: none; }
   :is(.members, .msgs, .token-table, .archive-members) thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
   :is(.members, .msgs, .token-table, .archive-members) tbody { display: block; }
   :is(.members, .msgs, .token-table, .archive-members) tr { display: grid; grid-template-columns: minmax(0, 1fr); padding: 12px; gap: 7px; }

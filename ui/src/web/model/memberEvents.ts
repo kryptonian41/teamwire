@@ -152,17 +152,23 @@ export function countText(n: number): string {
   return String(n);
 }
 
-/** `70k out · 5.3M total`, or `—` when no row carries usage. */
-export function tokensText(rows: readonly EventRow[], role: string): string {
+/** The role's output and total tokens over every model, or null when no row carries usage. */
+export function tokenSums(rows: readonly EventRow[], role: string): { out: number; total: number } | null {
   const per = tokensByModel(rows, role);
-  if (per.size === 0) return "—";
+  if (per.size === 0) return null;
   let out = 0;
   let total = 0;
   for (const u of per.values()) {
     out += u.output;
     total += usageTotal(u);
   }
-  return `${countText(out)} out · ${countText(total)} total`;
+  return { out, total };
+}
+
+/** `70k out · 5.3M total`, or `—` when no row carries usage. */
+export function tokensText(rows: readonly EventRow[], role: string): string {
+  const sums = tokenSums(rows, role);
+  return sums === null ? "—" : `${countText(sums.out)} out · ${countText(sums.total)} total`;
 }
 
 export interface Removal {

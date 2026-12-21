@@ -3,6 +3,16 @@ import { MessageButton } from "./Actions.tsx";
 import { replyPrefix, replyTarget } from "./model/actions.ts";
 import { questionRows, startedByLine, unreadLines } from "./model/status.ts";
 import type { TeamModel } from "./model/teams.ts";
+import { DataTable, type Column } from "./DataTable.tsx";
+
+type Stuck = TeamModel["status"]["stuck_deliveries"][number];
+
+const STUCK_COLUMNS: Column<Stuck>[] = [
+  { id: "message", header: "Message", size: 120, sort: (d) => d.display_id, cell: (d) => <code>{d.display_id}</code> },
+  { id: "to", header: "To", size: 140, sort: (d) => d.to, cell: (d) => <RoleLink role={d.to} /> },
+  { id: "delivery", header: "Delivery", size: 220, grow: true, sort: (d) => d.state, cell: (d) => <DeliveryChip to={d.to} state={d.state} /> },
+  { id: "waiting", header: "Waiting", size: 110, num: true, sort: (d) => d.age_s, text: (d) => `${d.age_s} s`, cell: (d) => `${d.age_s} s` },
+];
 
 /**
  * The team's own "Needs a look" section, from `status --json`: unread deliveries, every unanswered
@@ -75,34 +85,7 @@ export function NeedsLook({ team, actions }: { team: TeamModel; actions: boolean
       {s.stuck_deliveries.length > 0 && (
         <>
           <h3>Stuck deliveries</h3>
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Message</th>
-                  <th>To</th>
-                  <th>Delivery</th>
-                  <th className="num">Waiting</th>
-                </tr>
-              </thead>
-              <tbody>
-                {s.stuck_deliveries.map((d) => (
-                  <tr key={`${d.display_id}>${d.to}`}>
-                    <td>
-                      <code>{d.display_id}</code>
-                    </td>
-                    <td>
-                      <RoleLink role={d.to} />
-                    </td>
-                    <td>
-                      <DeliveryChip to={d.to} state={d.state} />
-                    </td>
-                    <td className="num">{d.age_s} s</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <DataTable name="stuck-deliveries" label="Stuck deliveries" columns={STUCK_COLUMNS} rows={s.stuck_deliveries} rowKey={(d) => `${d.display_id}>${d.to}`} />
         </>
       )}
       {s.undelivered_results.length > 0 && (

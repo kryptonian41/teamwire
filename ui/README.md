@@ -11,6 +11,22 @@ Open the printed URL. The token in it sets a cookie, so the API answers only
 your browser. The page shows every team under `$TEAMWIRE_HOME`, refreshed
 every 5 seconds, and the archives of closed teams.
 
+## Tables
+
+Every data table on the page works the same way:
+
+- Click a column header to sort by it. Click again to reverse the order, and
+  a third time to go back to the original order. Shift-click a second header
+  to sort by that column next.
+- Type in **Filter rows** above a table to keep only the rows that hold every
+  word you typed, in any column.
+- Drag the right edge of a header to resize that column. Double-click the
+  edge to get the starting width back. With the edge focused, the left and
+  right arrow keys resize it too.
+- The browser remembers your widths and sort order for each kind of table,
+  so a column you widen on one team stays wide on every team. **Reset
+  columns** goes back to the starting widths and order.
+
 ## Memory
 
 Open **Memory** in the main navigation, even when no team is running.

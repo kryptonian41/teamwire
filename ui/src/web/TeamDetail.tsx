@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Snapshot } from "../shared/api.ts";
 import { AfkFiles, Empty, RefChips, RoleLink, RolePlaceContext, StateChip } from "./components.tsx";
+import { DataTable, type Column } from "./DataTable.tsx";
 import { Drawer } from "./Drawer.tsx";
 import { CloseMemberDialog, CloseTeamDialog, FocusButton, MessageButton } from "./Actions.tsx";
 import { REFRESH_MS, useClient, useLoad, useNow, useTimeline } from "./hooks.ts";
@@ -17,6 +18,30 @@ import { Memory } from "./Memory.tsx";
 import { Decisions } from "./Decisions.tsx";
 import { Tokens } from "./Tokens.tsx";
 import type { DecisionQuery } from "../shared/api.ts";
+
+type Removed = TeamModel["removed"][number];
+interface RemovedRow {
+  m: Removed;
+  why: string;
+}
+
+const REMOVED_COLUMNS: Column<RemovedRow>[] = [
+  {
+    id: "role",
+    header: "Role",
+    size: 160,
+    sort: (r) => r.m.role,
+    cell: (r) => (
+      <RoleLink role={r.m.role}>
+        <code>{r.m.role}</code>
+      </RoleLink>
+    ),
+  },
+  { id: "title", header: "Title", size: 260, wrap: true, sort: (r) => r.m.title, cell: (r) => r.m.title },
+  { id: "kind", header: "Kind", size: 140, sort: (r) => r.m.kind, cell: (r) => r.m.kind },
+  { id: "generation", header: "Generation", size: 124, numeric: true, sort: (r) => r.m.generation, cell: (r) => r.m.generation },
+  { id: "why", header: "Why removed", size: 260, grow: true, wrap: true, sort: (r) => r.why, cell: (r) => r.why },
+];
 
 const TAB_LABELS: Record<Tab, string> = { overview: "Overview", messages: "Messages", decisions: "Decisions", memory: "Memory", tokens: "Tokens", timeline: "Timeline" };
 
@@ -64,6 +89,10 @@ export function TeamDetail({
       document.documentElement.style.scrollPaddingTop = "";
     };
   }, [name, snapshot !== null]);
+  const removedRows = useMemo(
+    (): RemovedRow[] => (team?.removed ?? []).map((m) => ({ m, why: removalText(timeline.rows, m.role) })),
+    [team?.removed, timeline.rows],
+  );
   if (!snapshot) return <Empty title="Waiting for the first poll…" />;
   if (!team || team.name === null) {
     return (
@@ -140,37 +169,16 @@ export function TeamDetail({
           <h2>Members <span className="count">{team.members.length}</span></h2>
           <MemberTable team={team} tab={tab} rows={timeline.rows} actions={snapshot.actions} />
           <NeedsLook team={team} actions={snapshot.actions} />
-          {team.removed.length > 0 && (
+          {removedRows.length > 0 && (
             <details>
               <summary>Removed members ({team.removed.length})</summary>
-              <div className="table-wrap">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Role</th>
-                      <th>Title</th>
-                      <th>Kind</th>
-                      <th>Generation</th>
-                      <th>Why removed</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {team.removed.map((m) => (
-                      <tr key={m.role}>
-                        <td>
-                          <RoleLink role={m.role}>
-                            <code>{m.role}</code>
-                          </RoleLink>
-                        </td>
-                        <td>{m.title}</td>
-                        <td>{m.kind}</td>
-                        <td>{m.generation}</td>
-                        <td>{removalText(timeline.rows, m.role)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <DataTable
+                name="removed-members"
+                label="Removed members"
+                columns={REMOVED_COLUMNS}
+                rows={removedRows}
+                rowKey={(r) => r.m.role}
+              />
             </details>
           )}
         </>

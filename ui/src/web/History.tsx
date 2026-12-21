@@ -1,7 +1,8 @@
 import { Icon, ListSearch } from "./Navigation.tsx";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import type { ArchiveEntry, FileRef } from "../shared/api.ts";
-import { AfkFiles, Empty, ErrorNote, Loading, MemberEventCells, RolePlaceContext } from "./components.tsx";
+import { AfkFiles, Empty, ErrorNote, eventColumns, eventFacts, Loading, RolePlaceContext, type EventFacts } from "./components.tsx";
+import { DataTable, type Column } from "./DataTable.tsx";
 import { Drawer } from "./Drawer.tsx";
 import { ArchiveMemory } from "./Memory.tsx";
 import { FileView } from "./FileView.tsx";
@@ -78,6 +79,19 @@ function SummaryLine({ m, live }: { m: TeamMetrics | undefined; live: boolean })
   );
 }
 
+interface ArchiveRow {
+  role: string;
+  dir: string;
+  facts: EventFacts | null;
+  removed: string | null;
+}
+
+const ARCHIVE_COLUMNS: Column<ArchiveRow>[] = [
+  { id: "role", header: "Role", size: 200, cardTitle: true, className: "member", sort: (r) => r.role, cell: (r) => <a href={href.archiveMember(r.dir, r.role)}>{r.role}</a> },
+  ...eventColumns<ArchiveRow>(),
+  { id: "removed", header: "Why removed", size: 220, grow: true, wrap: true, sort: (r) => r.removed, cell: (r) => r.removed ?? "—" },
+];
+
 export function Archive({ dir, member }: { dir: string; member: string | null }) {
   const client = useClient();
   const archives = useLoad(() => client.archives(), "archives");
@@ -89,6 +103,15 @@ export function Archive({ dir, member }: { dir: string; member: string | null })
   const go = (role: string) => {
     location.hash = href.archiveMember(dir, role);
   };
+  // The lead has no verify, token or removal facts of its own, and stays the last row.
+  const roleKey = [...roles].join(" ");
+  const memberRows = useMemo(
+    (): ArchiveRow[] => [
+      ...roleKey.split(" ").filter((r) => r !== "" && r !== "lead").map((role) => ({ role, dir, facts: eventFacts(timeline.rows, role), removed: removalText(timeline.rows, role) })),
+      { role: "lead", dir, facts: null, removed: null },
+    ],
+    [roleKey, dir, timeline.rows],
+  );
 
   return (
     <RolePlaceContext.Provider value={{ page: "archive", dir, roles }}>
@@ -114,39 +137,16 @@ export function Archive({ dir, member }: { dir: string; member: string | null })
         <>
           <ArchiveMemory key={dir} dir={dir} />
           <h2>Members</h2>
-          <div className="table-wrap">
-            <table className="archive-members">
-              <thead>
-                <tr>
-                  <th>Role</th>
-                  <th>Verify</th>
-                  <th className="num">Tokens</th>
-                  <th>Model</th>
-                  <th>Why removed</th>
-                </tr>
-              </thead>
-              <tbody>
-                {[...roles].map((role) => (
-                  <tr key={role} className="clickable" tabIndex={0} onClick={() => go(role)} onKeyDown={(e) => e.key === "Enter" && go(role)}>
-                    <td className="member">
-                      <a href={href.archiveMember(dir, role)}>{role}</a>
-                    </td>
-                    <MemberEventCells rows={timeline.rows} role={role} />
-                    <td data-label="Removed">{removalText(timeline.rows, role)}</td>
-                  </tr>
-                ))}
-                <tr className="clickable" tabIndex={0} onClick={() => go("lead")} onKeyDown={(e) => e.key === "Enter" && go("lead")}>
-                  <td className="member">
-                    <a href={href.archiveMember(dir, "lead")}>lead</a>
-                  </td>
-                  <td data-label="Verify">—</td>
-                  <td className="num" data-label="Tokens">—</td>
-                  <td data-label="Model">—</td>
-                  <td data-label="Removed">—</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
+          <DataTable
+            name="archive-members"
+            label="Members"
+            className="archive-members"
+            columns={ARCHIVE_COLUMNS}
+            rows={memberRows}
+            rowKey={(r) => r.role}
+            pinnedBottom={["lead"]}
+            rowAttrs={(r) => ({ onActivate: () => go(r.role) })}
+          />
           <h2>Files</h2>
           {entry.files.length === 0 && <Empty title="This archive has no files" />}
           <AfkFiles id={dir} files={entry.files} load={(n) => client.archiveFile(dir, "afk", n)} />

@@ -329,6 +329,43 @@ tr.clickable:focus-visible { outline: 2px solid var(--accent); outline-offset: -
 td a { font-weight: 500; }
 td.title { min-width: 16ch; }
 
+/* Data tables (DataTable.tsx). A fixed layout makes each column exactly as
+   wide as its <col>, so a drag moves one edge. The grow column has no width
+   and takes what is left; the sizer keeps the table at least as wide as the
+   sum of the columns, so the grow column never drops below its own width. */
+.table-tools { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s1) var(--s3); margin: 0 0 var(--s2); }
+.table-filter {
+  width: min(260px, 100%); height: 32px; box-sizing: border-box; padding: 0 var(--s2); font: inherit; font-size: var(--t-small);
+  color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-sm);
+}
+.table-tools .sub { font-size: var(--t-small); font-variant-numeric: tabular-nums; }
+.table-sizer { width: 100%; min-width: var(--table-min, 0); }
+table.sized { table-layout: fixed; width: 100%; }
+table.sized td { overflow: hidden; }
+table.sized td.one-line { white-space: nowrap; text-overflow: ellipsis; }
+table.sized td.wrap { overflow-wrap: anywhere; }
+table.sized th { position: relative; padding: 0; overflow: hidden; }
+/* The header's button fills the cell, so it carries the padding a th would. A table with tighter cells sets --th-pad. */
+table.sized th > .th-label { display: block; padding: var(--th-pad, 10px var(--s3)); text-overflow: ellipsis; overflow: hidden; }
+.th-sort {
+  all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 6px; width: 100%;
+  padding: var(--th-pad, 10px var(--s3)); cursor: pointer;
+}
+.th-sort .th-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.th-sort:hover { color: var(--ink); }
+.th-sort:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+th.num .th-sort { justify-content: flex-end; }
+.th-mark { flex: none; font-size: 10px; opacity: .4; }
+.th-sort:hover .th-mark { opacity: .8; }
+th[aria-sort="ascending"] .th-mark, th[aria-sort="descending"] .th-mark { opacity: 1; color: var(--accent); }
+th[aria-sort="ascending"], th[aria-sort="descending"] { color: var(--ink); }
+.col-resize { position: absolute; top: 0; right: 0; bottom: 0; width: 9px; cursor: col-resize; touch-action: none; user-select: none; }
+.col-resize::after { content: ""; position: absolute; top: 28%; bottom: 28%; right: 3px; width: 2px; border-radius: 1px; background: var(--line); }
+th:hover .col-resize::after { background: var(--muted); }
+.col-resize:hover::after, .col-resize:focus-visible::after, th.resizing .col-resize::after { top: 0; bottom: 0; background: var(--accent); }
+.col-resize:focus-visible { outline: none; }
+tr.no-match td { text-align: center; }
+
 /* Age against deadline: a thin meter, the numbers beside it. */
 .age { display: flex; align-items: center; gap: 10px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .bar { position: relative; flex: none; width: 72px; height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; }
@@ -340,7 +377,7 @@ td.title { min-width: 16ch; }
 }
 
 /* Message log */
-.msgs td.excerpt { min-width: 240px; overflow-wrap: anywhere; }
+.msgs td.excerpt { overflow-wrap: anywhere; }
 .msgs .deliveries { display: flex; flex-wrap: wrap; gap: var(--s1); }
 .filter {
   display: flex; gap: var(--s3); align-items: center; flex-wrap: wrap;
@@ -519,7 +556,6 @@ th.num, td.num { text-align: right; white-space: nowrap; font-variant-numeric: t
    scrolls inside its box. */
 .members { min-width: 1100px; }
 .members th, .members td { padding: 6px 10px; vertical-align: middle; }
-.members td.member { min-width: 30ch; }
 .members td.member a { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: var(--t-small); } /* taste-skill-ignore */
 .members td.member .chip, .members td.member .pane-action { margin-left: var(--s2); }
 .pane-action small { display: block; max-width: 35ch; overflow-wrap: anywhere; }

@@ -2,7 +2,9 @@ import { StateChip } from "./components.tsx";
 import { Timeline } from "./Timeline.tsx";
 import type { Detail } from "./model/detail.ts";
 import type { Handoff, LeadSession, Usage, VerifyRun } from "./model/memberEvents.ts";
-import { countText, usageTotal, verdictCategory } from "./model/memberEvents.ts";
+import { verdictCategory } from "./model/memberEvents.ts";
+import { DataTable, type Column } from "./DataTable.tsx";
+import { usageColumns } from "./Tokens.tsx";
 import { spanText } from "./model/status.ts";
 
 /** Why a fact is missing for this subject, such as `not available: removed`. */
@@ -29,6 +31,27 @@ export function DrawerEvents({ detail: d }: { detail: Detail }) {
   );
 }
 
+// A long value such as a session id ends in "…" in a narrow column, so the full text is also its tooltip.
+const code = (v: string | null) => (v ? <code title={v}>{v}</code> : "—");
+const timeColumn = <T extends { time: string },>(): Column<T> => ({
+  id: "time",
+  header: "Time",
+  size: 180,
+  sort: (r) => r.time,
+  text: (r) => new Date(r.time).toLocaleString(),
+  cell: (r) => when(r.time),
+});
+
+const SESSION_COLUMNS: Column<LeadSession>[] = [
+  { id: "event", header: "Event", size: 130, sort: (s) => (s.event === "created" ? "team created" : "lead adopted"), cell: (s) => (s.event === "created" ? "team created" : "lead adopted") },
+  timeColumn<LeadSession>(),
+  { id: "harness", header: "Harness", size: 130, sort: (s) => s.harness, cell: (s) => s.harness ?? "—" },
+  { id: "host", header: "Host", size: 90, sort: (s) => s.host, cell: (s) => s.host ?? "—" },
+  { id: "old", header: "Old session", size: 200, sort: (s) => s.oldSession, cell: (s) => code(s.oldSession) },
+  { id: "new", header: "New session", size: 200, sort: (s) => s.newSession, cell: (s) => code(s.newSession) },
+  { id: "folder", header: "Folder", size: 260, grow: true, sort: (s) => s.folder, cell: (s) => code(s.folder) },
+];
+
 function LeadSessions({ sessions }: { sessions: LeadSession[] }) {
   return (
     <>
@@ -36,65 +59,30 @@ function LeadSessions({ sessions }: { sessions: LeadSession[] }) {
       {sessions.length === 0 ? (
         <p className="quiet">No team.created or team.lead_adopted event recorded.</p>
       ) : (
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Event</th>
-                <th>Time</th>
-                <th>Harness</th>
-                <th>Host</th>
-                <th>Old session</th>
-                <th>New session</th>
-                <th>Folder</th>
-              </tr>
-            </thead>
-            <tbody>
-              {sessions.map((s) => (
-                <tr key={s.seq}>
-                  <td>{s.event === "created" ? "team created" : "lead adopted"}</td>
-                  <td>{when(s.time)}</td>
-                  <td>{s.harness ?? "—"}</td>
-                  <td>{s.host ?? "—"}</td>
-                  <td>{s.oldSession ? <code>{s.oldSession}</code> : "—"}</td>
-                  <td>{s.newSession ? <code>{s.newSession}</code> : "—"}</td>
-                  <td>{s.folder ? <code>{s.folder}</code> : "—"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <DataTable name="lead-sessions" label="Lead sessions" columns={SESSION_COLUMNS} rows={sessions} rowKey={(s) => String(s.seq)} />
       )}
     </>
   );
 }
 
+const HANDOFF_COLUMNS: Column<Handoff>[] = [
+  { id: "generation", header: "Generation", size: 116, numeric: true, sort: (h) => h.generation, cell: (h) => h.generation ?? "?" },
+  timeColumn<Handoff>(),
+  { id: "old", header: "Old session", size: 140, sort: (h) => h.oldSession, cell: (h) => (h.oldSession ? code(h.oldSession) : "none") },
+  {
+    id: "new",
+    header: "New session",
+    size: 140,
+    grow: true,
+    sort: (h) => h.newSession,
+    text: (h) => h.newSession ?? "chosen by the harness",
+    cell: (h) => (h.newSession ? code(h.newSession) : "chosen by the harness"),
+  },
+];
+
 function Handoffs({ handoffs }: { handoffs: Handoff[] }) {
   if (handoffs.length === 0) return <p className="quiet">No handoff recorded.</p>;
-  return (
-    <div className="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>Generation</th>
-            <th>Time</th>
-            <th>Old session</th>
-            <th>New session</th>
-          </tr>
-        </thead>
-        <tbody>
-          {handoffs.map((h) => (
-            <tr key={h.seq}>
-              <td>{h.generation ?? "?"}</td>
-              <td>{when(h.time)}</td>
-              <td>{h.oldSession ? <code>{h.oldSession}</code> : "none"}</td>
-              <td>{h.newSession ? <code>{h.newSession}</code> : "chosen by the harness"}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
+  return <DataTable name="handoffs" label="Handoffs" columns={HANDOFF_COLUMNS} rows={handoffs} rowKey={(h) => String(h.seq)} />;
 }
 
 function VerifyRuns({ runs }: { runs: VerifyRun[] }) {
@@ -137,34 +125,13 @@ function VerifyRuns({ runs }: { runs: VerifyRun[] }) {
   );
 }
 
-function Tokens({ tokens }: { tokens: [string, Usage][] }) {
+type ModelUsage = [string, Usage];
+const TOKEN_COLUMNS: Column<ModelUsage>[] = [
+  { id: "model", header: "Model", size: 130, grow: true, sort: ([name]) => name, cell: ([name]) => name },
+  ...usageColumns<ModelUsage>(([, u]) => u, true),
+];
+
+function Tokens({ tokens }: { tokens: ModelUsage[] }) {
   if (tokens.length === 0) return <p className="quiet">No token use recorded.</p>;
-  return (
-    <div className="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>Model</th>
-            <th>In</th>
-            <th>Out</th>
-            <th>Cache read</th>
-            <th>Cache written</th>
-            <th>Total</th>
-          </tr>
-        </thead>
-        <tbody>
-          {tokens.map(([name, u]) => (
-            <tr key={name}>
-              <td>{name}</td>
-              <td className="num">{countText(u.input)}</td>
-              <td className="num">{countText(u.output)}</td>
-              <td className="num">{countText(u.cacheRead)}</td>
-              <td className="num">{countText(u.cacheCreation)}</td>
-              <td className="num">{countText(usageTotal(u))}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
+  return <DataTable name="drawer-tokens" label="Token use by model" columns={TOKEN_COLUMNS} rows={tokens} rowKey={([name]) => name} />;
 }

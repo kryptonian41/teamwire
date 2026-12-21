@@ -141,3 +141,8 @@ covers the Rust code. Its cargo commands and gates do not cover this folder.
   `prefers-color-scheme: dark`. No CSS framework.
 - Comments explain why, not what.
 - Tests go beside the file they test, as `<name>.test.ts`.
+- Every data table renders through `src/web/DataTable.tsx`, which is built on
+  TanStack Table. It gives each table sorting, a filter box, resizable
+  columns and saved widths. Give each column a starting `size`, and mark one
+  column `grow` to take the spare width. Markdown tables in file text are
+  document content and stay plain `<table>` elements.

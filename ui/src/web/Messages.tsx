@@ -1,12 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { StateCategory } from "../shared/state.ts";
+import type { FileText } from "../shared/api.ts";
 import type { LogMessage } from "../shared/teamwire.ts";
+import { DataTable, type Column } from "./DataTable.tsx";
 import { DeliveryChip, ErrorNote, Loading, RoleLink } from "./components.tsx";
 import { FileView } from "./FileView.tsx";
 import { Flow, type Selected } from "./Flow.tsx";
 import { REFRESH_MS, useClient, useLoad, useNow } from "./hooks.ts";
 import { buildFlow, filterByPair } from "./model/flow.ts";
-import { answersLink } from "./model/status.ts";
+import { answersLink, deliveryText } from "./model/status.ts";
 import { leadCategory, livenessInfo, refreshKey, type TeamModel } from "./model/teams.ts";
 
 export function MessageSection({ team, pick }: { team: TeamModel; pick: { id: string; n: number } | null }) {
@@ -16,14 +18,22 @@ export function MessageSection({ team, pick }: { team: TeamModel; pick: { id: st
   const log = useLoad(() => client.teamLog(name), name, `${refreshKey(team.status)}|${tick}`);
   const [selected, setSelected] = useState<Selected | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
-  const shown = log.data && (selected ? filterByPair(log.data.messages, selected.from, selected.to) : log.data.messages);
+  const shown = useMemo(() => log.data && (selected ? filterByPair(log.data.messages, selected.from, selected.to) : log.data.messages), [log.data, selected]);
 
+  // Asks the table to show a message: it clears its own filter if that hides the row, then scrolls to it.
+  const [reveal, setReveal] = useState<{ id: string; n: number } | null>(null);
+  const show = (id: string) => {
+    setPicked(id);
+    setReveal((r) => ({ id, n: (r?.n ?? 0) + 1 }));
+  };
   // A timeline row asked for a message. The pair filter may hide it, so clear the filter first; the effect runs again then.
+  // Each ask is handled once, so a later refresh of the log does not scroll the page back to it.
+  const handled = useRef<number | null>(null);
   useEffect(() => {
-    if (!pick || !log.data) return;
+    if (!pick || !log.data || handled.current === pick.n) return;
     if (shown?.some((m) => m.display_id === pick.id)) {
-      setPicked(pick.id);
-      document.getElementById(`msg-${pick.id}`)?.scrollIntoView({ block: "center" });
+      handled.current = pick.n;
+      show(pick.id);
     } else if (log.data.messages.some((m) => m.display_id === pick.id)) {
       setSelected(null);
     }
@@ -62,88 +72,152 @@ export function MessageSection({ team, pick }: { team: TeamModel; pick: { id: st
               </button>
             </div>
           )}
-          <MessageTable team={name} messages={shown ?? []} picked={picked} setPicked={setPicked} />
+          <MessageTable team={name} messages={shown ?? []} picked={picked} show={show} reveal={reveal} />
         </>
       )}
     </>
   );
 }
 
-function MessageTable({ team, messages, picked, setPicked }: { team: string; messages: LogMessage[]; picked: string | null; setPicked: (id: string) => void }) {
+/** What every message cell needs beyond the message: the table's own state and callbacks. */
+interface Ctx {
+  team: string;
+  ids: ReadonlySet<string>;
+  open: string | null;
+  toggle: (id: string) => void;
+  show: (id: string) => void;
+  load: (id: string) => Promise<FileText>;
+}
+interface MsgRow {
+  m: LogMessage;
+  ctx: Ctx;
+}
+
+const deliveryLine = (m: LogMessage) =>
+  m.to
+    .map((to) => {
+      const d = m.deliveries.find((x) => x.to === to);
+      return d ? deliveryText({ to, state: d.state, attempts: d.attempts, reason: d.reason }) : `${to} · no delivery row`;
+    })
+    .join(", ");
+
+const MESSAGE_COLUMNS: Column<MsgRow>[] = [
+  {
+    id: "time",
+    header: "Time",
+    size: 100,
+    sort: (r) => r.m.time,
+    text: (r) => new Date(r.m.time).toLocaleTimeString(),
+    cell: ({ m }) => <span title={m.time}>{new Date(m.time).toLocaleTimeString()}</span>,
+  },
+  { id: "id", header: "Id", size: 80, sort: (r) => r.m.display_id, cell: ({ m }) => m.display_id },
+  {
+    id: "type",
+    header: "Type",
+    size: 150,
+    wrap: true,
+    sort: (r) => r.m.type,
+    text: ({ m, ctx }) => [m.type, m.commit, answersLink(m, ctx.ids)?.text].filter(Boolean).join(" "),
+    cell: ({ m, ctx }) => {
+      const link = answersLink(m, ctx.ids);
+      return (
+        <>
+          {m.type}
+          {m.commit && <code className="commit-chip badge">{m.commit}</code>}
+          {link &&
+            (link.target === null ? (
+              <span className="sub badge">{link.text}</span>
+            ) : (
+              <button className="link-btn badge" onClick={() => ctx.show(link.target!)}>
+                {link.text}
+              </button>
+            ))}
+        </>
+      );
+    },
+  },
+  { id: "from", header: "From", size: 110, sort: (r) => r.m.from, cell: ({ m }) => <RoleLink role={m.from} /> },
+  {
+    id: "to",
+    header: "To",
+    size: 240,
+    wrap: true,
+    sort: (r) => r.m.to.join(", "),
+    text: (r) => deliveryLine(r.m),
+    cell: ({ m }) => (
+      <div className="deliveries">
+        {m.to.map((to) => {
+          const d = m.deliveries.find((x) => x.to === to);
+          return (
+            <RoleLink key={to} role={to}>
+              {d ? <DeliveryChip to={to} state={d.state} attempts={d.attempts} reason={d.reason} /> : <span className="chip">{to} · no delivery row</span>}
+            </RoleLink>
+          );
+        })}
+      </div>
+    ),
+  },
+  {
+    id: "excerpt",
+    header: "Excerpt",
+    size: 320,
+    grow: true,
+    wrap: true,
+    className: "excerpt",
+    sort: (r) => r.m.excerpt,
+    cell: ({ m, ctx }) => (
+      <>
+        <button className="link-btn" aria-expanded={ctx.open === m.display_id} onClick={() => ctx.toggle(m.display_id)}>
+          {m.excerpt}
+        </button>
+        {ctx.open === m.display_id && (
+          <div className="fulltext">
+            <FileView id={`${ctx.team}/comms/${m.display_id}`} load={() => ctx.load(m.display_id)} />
+          </div>
+        )}
+      </>
+    ),
+  },
+];
+
+function MessageTable({
+  team,
+  messages,
+  picked,
+  show,
+  reveal,
+}: {
+  team: string;
+  messages: LogMessage[];
+  picked: string | null;
+  show: (id: string) => void;
+  reveal: { id: string; n: number } | null;
+}) {
   const client = useClient();
   const [open, setOpen] = useState<string | null>(null);
+  const rows = useMemo((): MsgRow[] => {
+    const ctx: Ctx = {
+      team,
+      ids: new Set(messages.map((m) => m.display_id)),
+      open,
+      toggle: (id) => setOpen((o) => (o === id ? null : id)),
+      show,
+      load: (id) => client.teamFile(team, "comms", id),
+    };
+    return messages.map((m) => ({ m, ctx }));
+    // `show` and `client` are new functions each render but do the same thing; leaving them out keeps the rows stable between polls.
+  }, [team, messages, open]);
   if (messages.length === 0) return <p className="quiet">No messages yet.</p>;
-  const ids = new Set(messages.map((m) => m.display_id));
-  const pick = (id: string) => {
-    setPicked(id);
-    document.getElementById(`msg-${id}`)?.scrollIntoView({ block: "center" });
-  };
   return (
-    <div className="table-wrap">
-      <table className="msgs">
-        <thead>
-          <tr>
-            <th>Time</th>
-            <th>Id</th>
-            <th>Type</th>
-            <th>From</th>
-            <th>To</th>
-            <th>Excerpt</th>
-          </tr>
-        </thead>
-        <tbody>
-          {messages.map((m) => (
-            <tr key={m.display_id} id={`msg-${m.display_id}`} className={picked === m.display_id ? "picked" : undefined}>
-              <td data-label="Time" title={m.time}>{new Date(m.time).toLocaleTimeString()}</td>
-              <td data-label="ID">{m.display_id}</td>
-              <td data-label="Type">
-                {m.type}
-                {m.commit && <code className="commit-chip badge">{m.commit}</code>}
-                {(() => {
-                  const link = answersLink(m, ids);
-                  if (!link) return null;
-                  return link.target === null ? (
-                    <span className="sub badge">{link.text}</span>
-                  ) : (
-                    <button className="link-btn badge" onClick={() => pick(link.target!)}>
-                      {link.text}
-                    </button>
-                  );
-                })()}
-              </td>
-              <td data-label="From">
-                <RoleLink role={m.from} />
-              </td>
-              <td data-label="To">
-                <div className="deliveries">
-                  {m.to.map((to) => {
-                    const d = m.deliveries.find((x) => x.to === to);
-                    return (
-                      <RoleLink key={to} role={to}>
-                        {d ? <DeliveryChip to={to} state={d.state} attempts={d.attempts} reason={d.reason} /> : <span className="chip">{to} · no delivery row</span>}
-                      </RoleLink>
-                    );
-                  })}
-                </div>
-              </td>
-              <td className="excerpt" data-label="Message">
-                <button
-                  className="link-btn"
-                  aria-expanded={open === m.display_id}
-                  onClick={() => setOpen(open === m.display_id ? null : m.display_id)}
-                >
-                  {m.excerpt}
-                </button>
-                {open === m.display_id && (
-                  <div className="fulltext">
-                    <FileView id={`${team}/comms/${m.display_id}`} load={() => client.teamFile(team, "comms", m.display_id)} />
-                  </div>
-                )}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <DataTable
+      name="messages"
+      label="Message log"
+      className="msgs"
+      columns={MESSAGE_COLUMNS}
+      rows={rows}
+      rowKey={(r) => r.m.display_id}
+      rowAttrs={(r) => ({ id: `msg-${r.m.display_id}`, className: picked === r.m.display_id ? "picked" : undefined })}
+      reveal={reveal}
+    />
   );
 }

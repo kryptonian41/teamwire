@@ -5,7 +5,8 @@ import type { FileRef, FileText } from "../shared/api.ts";
 import type { DeliveryState, EventRow, TicketRef } from "../shared/teamwire.ts";
 import type { StateCategory } from "../shared/state.ts";
 import { FileView } from "./FileView.tsx";
-import { modelText, tokensText, verifyChip } from "./model/memberEvents.ts";
+import type { Column } from "./DataTable.tsx";
+import { modelText, tokenSums, tokensText, verifyChip } from "./model/memberEvents.ts";
 import { afkLinks, deliveryText, refText } from "./model/status.ts";
 import { roleHref, type RolePlace } from "./model/route.ts";
 
@@ -113,14 +114,37 @@ export function Loading({ what }: { what: string }) {
   );
 }
 
-/** The Verify, Tokens and Model cells of a members table row, from the event log. */
-export function MemberEventCells({ rows, role }: { rows: readonly EventRow[]; role: string }) {
-  const verify = verifyChip(rows, role);
-  return (
-    <>
-      <td data-label="Verify">{verify.text === "—" ? "—" : <StateChip word={verify.text} category={verify.category} />}</td>
-      <td className="num" data-label="Tokens">{tokensText(rows, role)}</td>
-      <td data-label="Model">{modelText(rows, role) ?? "—"}</td>
-    </>
-  );
+/** What the event log says about one member for the Verify, Tokens and Model columns. */
+export interface EventFacts {
+  verify: { text: string; category: StateCategory };
+  tokens: { out: number; total: number } | null;
+  tokensText: string;
+  model: string | null;
+}
+
+export function eventFacts(rows: readonly EventRow[], role: string): EventFacts {
+  return { verify: verifyChip(rows, role), tokens: tokenSums(rows, role), tokensText: tokensText(rows, role), model: modelText(rows, role) };
+}
+
+/** The Verify, Tokens and Model columns of a members table, for any row that carries its `facts`. */
+export function eventColumns<T extends { facts: EventFacts | null }>(): Column<T>[] {
+  return [
+    {
+      id: "verify",
+      header: "Verify",
+      size: 130,
+      sort: (r) => (r.facts && r.facts.verify.text !== "—" ? r.facts.verify.text : null),
+      cell: (r) => (!r.facts || r.facts.verify.text === "—" ? "—" : <StateChip word={r.facts.verify.text} category={r.facts.verify.category} />),
+    },
+    {
+      id: "tokens",
+      header: "Tokens",
+      size: 200,
+      num: true,
+      sort: (r) => r.facts?.tokens?.total,
+      text: (r) => r.facts?.tokensText,
+      cell: (r) => r.facts?.tokensText ?? "—",
+    },
+    { id: "model", header: "Model", size: 210, sort: (r) => r.facts?.model, cell: (r) => r.facts?.model ?? "—" },
+  ];
 }
