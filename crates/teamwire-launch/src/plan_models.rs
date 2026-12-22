@@ -3,10 +3,11 @@
 //! wrong: an effort the harness does not take, and a `provider/` prefix the
 //! harness lists no model from. A model name the list cannot match only
 //! warns, because a fixed list can lag the vendor and pi's patterns are
-//! fuzzy. A harness that gives no list skips both checks with a warning, so
-//! a slow or broken harness program never blocks a launch. Which rows a
-//! `model` names is core's `ModelCatalog::matching`, so launch and
-//! `teamwire models` read names by one rule.
+//! fuzzy. A harness that gives no list skips both checks with a warning, and
+//! one that falls back to its built-in list is checked against that list with
+//! a warning, so a slow or broken harness program never blocks a launch.
+//! Which rows a `model` names is core's `ModelCatalog::matching`, so launch
+//! and `teamwire models` read names by one rule.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
@@ -49,7 +50,8 @@ pub(crate) fn model_checks(
     }
 }
 
-/// The harness's model list, or `None` with one warning that says why.
+/// The harness's model list, or `None`. One warning says why the harness
+/// program gave no list, whether or not a built-in one stands in for it.
 fn catalog_of(
     registry: &Registry,
     id: &HarnessId,
@@ -60,7 +62,15 @@ fn catalog_of(
         .map_err(|e| e.to_string())
         .and_then(|h| h.models(MODELS_TIMEOUT).map_err(|e| e.to_string()));
     match listed {
-        Ok(catalog) => Some(catalog),
+        Ok(catalog) => {
+            if let Some(why) = &catalog.fallback {
+                warnings.push(format!(
+                    "harness {id} gave no model list ({why}); launch checked its members against \
+                     the list built into teamwire, which can lack a newer model"
+                ));
+            }
+            Some(catalog)
+        }
         Err(why) => {
             warnings.push(format!(
                 "harness {id} gave no model list ({why}); launch did not check the model and \

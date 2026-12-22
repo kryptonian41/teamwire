@@ -305,6 +305,35 @@ fn a_failing_list_warns_once_and_refuses_nothing() {
     );
 }
 
+/// The built-in list still checks the members, so an unknown effort is
+/// refused, and the reason for the list shows once per harness.
+#[test]
+fn a_built_in_list_warns_once_with_the_reason_and_still_checks() {
+    let rig = Rig::new();
+    rig.harness.set_models(Ok(ModelCatalog {
+        fallback: Some("`claude` gave no answer within 10s".to_owned()),
+        ..builtin()
+    }));
+    let warnings = warnings_of(
+        &rig,
+        &[
+            member(&rig, "a", &json!({"model": "sonnet"})),
+            member(&rig, "b", &json!({"effort": "low"})),
+        ],
+    )
+    .unwrap();
+    assert_eq!(warnings.len(), 1, "{warnings:?}");
+    let warning = warnings.first().unwrap();
+    assert!(
+        warning.contains("harness fake")
+            && warning.contains("`claude` gave no answer within 10s")
+            && warning.contains("built into teamwire"),
+        "{warning}"
+    );
+    let errors = warnings_of(&rig, &[member(&rig, "a", &json!({"effort": "ultra"}))]).unwrap_err();
+    assert_eq!(codes(&errors), ["effort_unknown"]);
+}
+
 #[test]
 fn a_harness_without_a_list_warns_only_when_there_is_something_to_check() {
     let rig = Rig::new();

@@ -414,7 +414,7 @@ fn the_family_column_is_the_harness_s_own_answer() {
 fn a_builtin_list_says_a_model_may_be_out_of_reach() {
     let builtin = ModelCatalog {
         source: CatalogSource::Builtin,
-        fallback: None,
+        fallback: Some("`claude` exited 1 when asked for its models".to_owned()),
         models: Vec::new(),
         ..catalog()
     };
@@ -422,6 +422,15 @@ fn a_builtin_list_says_a_model_may_be_out_of_reach() {
     let text = view::text(&view);
     assert!(text.contains("source: builtin. "), "{text}");
     assert!(text.contains("may still be out of reach"), "{text}");
+    assert!(
+        text.contains("`claude` exited 1 when asked for its models"),
+        "{text}"
+    );
+    let doc = view::json(&view);
+    assert_eq!(
+        at(&doc, "/catalog/fallback"),
+        "`claude` exited 1 when asked for its models"
+    );
     assert!(text.contains("models: none"), "{text}");
 }
 
@@ -672,6 +681,32 @@ fn err(o: &RunOutput) -> String {
     String::from_utf8_lossy(&o.stderr).into_owned()
 }
 
+/// The reply of the real `claude`, cut to its model rows.
+const CLAUDE_REPLY: &str =
+    include_str!("../../teamwire-harness-claude/tests/fixtures/initialize-models.jsonl");
+
+/// Writes `script` as the program `name` in `bin`.
+fn program(bin: &Path, name: &str, script: &str) -> std::io::Result<()> {
+    let path = bin.join(name);
+    teamwire_platform::native()
+        .write_atomic(&path, script.as_bytes())
+        .map_err(std::io::Error::other)?;
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))
+}
+
+/// A `claude` that answers the request for its models, then exits `exit`.
+/// Without one, a `claude` in a system directory would run.
+fn fake_claude(bin: &Path, exit: u8) -> std::io::Result<()> {
+    let script = format!(
+        "#!/bin/sh\n\
+         case \"$*\" in *--safe-mode*) ;; *) exit 9 ;; esac\n\
+         grep -q '\"subtype\":\"initialize\"' || exit 8\n\
+         cat <<'REPLY'\n{CLAUDE_REPLY}REPLY\n\
+         exit {exit}\n"
+    );
+    program(bin, "claude", &script)
+}
+
 /// A `pi` that prints a model table with one Bedrock row and one bridge row.
 fn fake_pi(bin: &Path, exit: u8) -> std::io::Result<()> {
     let script = format!(
@@ -682,11 +717,46 @@ fn fake_pi(bin: &Path, exit: u8) -> std::io::Result<()> {
          echo 'claude-bridge   claude-opus-5-5     1M       128K     yes       yes'\n\
          exit {exit}\n"
     );
-    let path = bin.join("pi");
-    teamwire_platform::native()
-        .write_atomic(&path, script.as_bytes())
-        .map_err(std::io::Error::other)?;
-    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))
+    program(bin, "pi", &script)
+}
+
+#[test]
+fn the_binary_lists_what_claude_reports() {
+    let home = TestHome::new().unwrap();
+    let bin = tempfile::tempdir().unwrap();
+    fake_claude(bin.path(), 0).unwrap();
+    let args = ["models", "--harness", "claude-code"];
+    let o = teamwire(home.path(), bin.path(), &[], &args);
+    assert!(o.success(), "{}", err(&o));
+    let text = out(&o);
+    assert!(text.contains("\nsource: listed. "), "{text}");
+    let newest = text.lines().find(|l| l.starts_with("  claude-opus-5-6 "));
+    let cells: Vec<&str> = newest.unwrap_or_default().split_whitespace().collect();
+    assert_eq!(cells, ["claude-opus-5-6", "claude", "opus", "1M", "yes"]);
+
+    let o = teamwire(
+        home.path(),
+        bin.path(),
+        &[],
+        &[&args[..], &["--json"]].concat(),
+    );
+    let doc: Value = serde_json::from_str(&out(&o)).unwrap();
+    assert_eq!(at(&doc, "/catalog/source"), "listed");
+    assert_eq!(doc.pointer("/catalog/fallback"), Some(&Value::Null));
+}
+
+#[test]
+fn the_binary_shows_the_built_in_list_and_why_when_claude_fails() {
+    let home = TestHome::new().unwrap();
+    let bin = tempfile::tempdir().unwrap();
+    fake_claude(bin.path(), 4).unwrap();
+    let args = ["models", "--harness", "claude-code"];
+    let o = teamwire(home.path(), bin.path(), &[], &args);
+    assert!(o.success(), "{}", err(&o));
+    let text = out(&o);
+    assert!(text.contains("\nsource: builtin. "), "{text}");
+    assert!(text.contains("`claude` exited 4"), "{text}");
+    assert!(text.contains("\n  claude-sonnet-4-5 "), "{text}");
 }
 
 #[test]
@@ -694,6 +764,7 @@ fn without_harness_the_command_lists_the_leads_harness() {
     let home = TestHome::new().unwrap();
     let bin = tempfile::tempdir().unwrap();
     fake_pi(bin.path(), 0).unwrap();
+    fake_claude(home.path(), 0).unwrap();
     let o = teamwire(
         home.path(),
         bin.path(),
@@ -714,6 +785,7 @@ fn without_harness_the_command_lists_the_leads_harness() {
 #[test]
 fn harness_names_another_harness_and_an_unknown_one_is_a_usage_error() {
     let home = TestHome::new().unwrap();
+    fake_claude(home.path(), 0).unwrap();
     let lead = [("TEAMWIRE_LEAD_HARNESS", "pi")];
     let o = teamwire(
         home.path(),
@@ -877,6 +949,7 @@ fn write_user_copy(home: &Path, text: &str) -> std::path::PathBuf {
 #[test]
 fn for_judgement_a_user_copy_wins_and_the_source_is_named() {
     let home = TestHome::new().unwrap();
+    fake_claude(home.path(), 0).unwrap();
     let path = write_user_copy(home.path(), &user_evidence("https://example.com/b"));
     let args = ["models", "--harness", "claude-code", "--for", "judgement"];
     let o = teamwire(home.path(), home.path(), &[], &args);
@@ -915,6 +988,7 @@ fn for_judgement_a_user_copy_wins_and_the_source_is_named() {
 #[test]
 fn without_a_user_copy_the_evidence_is_named_built_in() {
     let home = TestHome::new().unwrap();
+    fake_claude(home.path(), 0).unwrap();
     let args = ["models", "--harness", "claude-code", "--for", "judgement"];
     let o = teamwire(home.path(), home.path(), &[], &args);
     assert!(o.success(), "{}", err(&o));
@@ -941,6 +1015,7 @@ fn without_a_user_copy_the_evidence_is_named_built_in() {
 #[test]
 fn a_broken_user_copy_stops_models_for_and_names_the_file_and_problems() {
     let home = TestHome::new().unwrap();
+    fake_claude(home.path(), 0).unwrap();
     let path = write_user_copy(home.path(), &user_evidence("http://example.com/b"));
     let args = ["models", "--harness", "claude-code", "--for", "judgement"];
     let o = teamwire(home.path(), home.path(), &[], &args);

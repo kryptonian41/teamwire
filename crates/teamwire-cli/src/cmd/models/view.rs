@@ -242,10 +242,15 @@ pub(crate) fn text(view: &View) -> String {
         CatalogSource::Listed => {
             "listed. The harness program printed this list, so it holds the models it \
              reaches on this machine. A provider can still refuse a listed model."
+                .to_owned()
         }
         CatalogSource::Builtin => {
-            "builtin. The harness has no list command, so this list comes from the \
-             harness's docs. A model on it may still be out of reach for this account."
+            let why = catalog.fallback.as_deref();
+            format!(
+                "builtin. {}This list is built into teamwire, so it can lack a newer model, \
+                 and a model on it may still be out of reach for this account.",
+                why.map_or_else(String::new, |w| format!("No list from the harness: {w}. "))
+            )
         }
     };
     let mut out = vec![
