@@ -140,6 +140,18 @@ pub(crate) fn refuse_member(command: &str) -> Option<ExitCode> {
     })
 }
 
+/// `refuse_member`, and also for a process whose `TEAMWIRE_TOKEN_FILE` cannot
+/// be read: it is still a member's (`claims_member`).
+pub(crate) fn refuse_any_member(command: &str) -> Option<ExitCode> {
+    claims_member(&caller_env(None)).then(|| {
+        fail(
+            command,
+            "refused.identity: this command is for the lead or the user; a member session cannot run it",
+            REFUSED,
+        )
+    })
+}
+
 /// `--home`, else `$TEAMWIRE_HOME`, else `~/.teamwire`, made absolute. A
 /// relative path is handed on to members, whose working directory is not
 /// this one, so it must not stay relative. None when nothing names a

@@ -8,7 +8,9 @@ use serde::Serialize;
 use serde_json::json;
 use teamwire_core::{Ask, AskState, TeamName, TeamState, one_line};
 
-use crate::cmd::shared::{STORE, fail, home_or_refuse, refuse_member, say, warn, with_read_ctx};
+use crate::cmd::shared::{
+    STORE, fail, home_or_refuse, refuse_any_member, say, warn, with_read_ctx,
+};
 use crate::wiring::Wiring;
 use crate::{AsksArgs, Global, USAGE};
 
@@ -25,7 +27,7 @@ struct Row {
 }
 
 pub(crate) fn run(args: &AsksArgs, global: &Global, wiring: &Wiring) -> ExitCode {
-    if let Some(code) = refuse_member("asks") {
+    if let Some(code) = refuse_any_member("asks") {
         return code;
     }
     let home = match home_or_refuse("asks", global) {

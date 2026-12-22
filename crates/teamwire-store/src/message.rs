@@ -376,7 +376,8 @@ impl ReadTx<'_> {
     }
 
     /// The largest value each message counter must at least hold, by counter
-    /// name: `display_id` and one `seq:<sender>` per sender with a message.
+    /// name: `display_id`, one `seq:<sender>` per sender with a message, and
+    /// `ask_id` for a team with asks.
     /// A counter below its entry makes every later send collide (`doctor`).
     pub fn counter_floors(&self) -> Result<Vec<(String, u64)>, StoreError> {
         let mut stmt = self.connection().prepare(
@@ -386,12 +387,18 @@ impl ReadTx<'_> {
              SELECT 'seq:' || sender, max(seq) FROM messages GROUP BY sender
              ORDER BY 1",
         )?;
-        listing("messages", &mut stmt, [], |row| {
+        let mut floors = listing("messages", &mut stmt, [], |row| {
             let name: String = col(row, 0)?;
             let v: i64 = col(row, 1)?;
             Ok((name, u64::try_from(v).map_err(|e| bad("counter", e))?))
         })?
-        .all_or_corrupt()
+        .all_or_corrupt()?;
+        let asks = self.asks()?.items;
+        let numbers = asks.iter().filter_map(|a| a.display_id.as_str().get(1..));
+        if let Some(n) = numbers.filter_map(|n| n.parse().ok()).max() {
+            floors.push(("ask_id".to_owned(), n));
+        }
+        Ok(floors)
     }
 
     /// The value of a named counter, or `None` if it was never used.

@@ -1265,7 +1265,7 @@ Prints `<id> answered by ...`. An answer from the user or a manager is also
 typed to the lead as a `note`, from `user` or `user-relay`, and the delivery
 is printed as `send` prints it. The exit code is `send`'s: 4 or 5 means the
 answer is stored and the line did not surely arrive. Do not answer again: the
-lead's hook lists it. A closed ask is refused with `refused.ask_closed`, exit
+lead's hook lists it, also after a sender that died, from 60 seconds on. A closed ask is refused with `refused.ask_closed`, exit
 1, and the first answer is printed.
 
 ### `teamwire log <team> [--role ROLE] [--json]`

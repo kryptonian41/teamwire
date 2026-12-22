@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { LogView } from "../../shared/teamwire.ts";
+import { LogView, Party } from "../../shared/teamwire.ts";
 import log from "../../../fixtures/log.json";
 import { buildFlow, filterByPair, layoutFlow, worseOf } from "./flow.ts";
 
@@ -99,4 +99,13 @@ test("the user is its own kind of party, placed on the outer arc with other team
   expect(dist("user")).toBeGreaterThan(dist("impl") + 1);
   // The outer arc runs across the top.
   expect(at("user").y).toBeLessThan(lead.y);
+});
+
+test("a manager that relays the user's answer is a party of its own, not a member", () => {
+  // teamwire ADR 0070: the sender of a relayed answer is `user-relay`.
+  const from = "user-relay";
+  expect(Party.parse(from)).toBe(from);
+  for (const bad of ["user-other", "api-relay", "user-relay@beta"]) expect(Party.safeParse(bad).success).toBe(false);
+  const g = buildFlow({ messages: [{ display_id: "m1", time: "t", type: "note", from, to: ["lead"], excerpt: "", deliveries: [] }] }, ["impl"]);
+  expect(g.nodes.find((n) => n.id === from)?.kind).toBe("relay");
 });

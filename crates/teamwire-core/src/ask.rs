@@ -32,6 +32,10 @@ pub const ASK_TEXT_MAX: usize = 800;
 pub const ASK_NOTE_MAX: usize = 300;
 pub const ANSWER_MAX: usize = 2000;
 
+/// How the message that carries an answer to the lead begins; the ask's id
+/// follows. The lead's hooks know an answer by it and by its sender.
+pub const ANSWER_PREFIX: &str = "ANSWER to ";
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Ask {
     pub ulid: Ulid,

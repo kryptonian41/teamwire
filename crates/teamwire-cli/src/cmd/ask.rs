@@ -8,7 +8,7 @@ use teamwire_msg::{AskError, SendError, prove_actor_logged, withdraw};
 use teamwire_store::{Ctx, NewAsk};
 
 use crate::cmd::send::error_code;
-use crate::cmd::shared::{REFUSED, caller_env, fail, refuse_member, say, with_ctx};
+use crate::cmd::shared::{REFUSED, caller_env, fail, refuse_any_member, say, with_ctx};
 use crate::wiring::Wiring;
 use crate::{AskArgs, Global, USAGE};
 
@@ -30,7 +30,7 @@ pub(crate) fn run(args: &AskArgs, global: &Global, wiring: &Wiring) -> ExitCode 
         Ok(id) => id,
         Err(e) => return fail("ask", &e.to_string(), USAGE),
     };
-    if let Some(code) = refuse_member("ask") {
+    if let Some(code) = refuse_any_member("ask") {
         return code;
     }
     let done = with_ctx(global, wiring, &team, "ask", |ctx| {

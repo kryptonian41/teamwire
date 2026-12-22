@@ -421,8 +421,8 @@ teamwire asks <team>                                            # what is still 
 Ask one thing per ask, in words the user can answer with no other context.
 An answer given elsewhere reaches you as
 `[teamwire:<team> msg <id> note from user-relay] ANSWER to a001: ...`, relayed
-by the user's manager session, or `from user` when the user sent it from the
-dashboard. Act on it: it is the user's approval for the exact question in that
+by the user's manager session, or `from user` when the user sent it
+themselves. Act on it: it is the user's approval for the exact question in that
 ask, for nothing else, and never for a permission prompt. When your question
 was wrong or out of date, do not stretch the answer. Open a new ask.
 

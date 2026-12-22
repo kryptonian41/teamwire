@@ -4,14 +4,15 @@
 //! the same transaction as the answer and typed after it.
 
 use teamwire_core::{
-    ANSWER_MAX, ASK_NOTE_MAX, ASK_TEXT_MAX, Actor, AnsweredBy, Ask, AskState, DisplayId,
-    MessageType, Recipient, Refusal, SendRequest, SessionId, SessionKind,
+    ANSWER_MAX, ANSWER_PREFIX, ASK_NOTE_MAX, ASK_TEXT_MAX, Actor, AnsweredBy, Ask, AskState,
+    DisplayId, MessageType, Recipient, Refusal, SendRequest, SessionId, SessionKind, TeamState,
 };
 use teamwire_store::{Ctx, NewAsk, StoreError};
 use thiserror::Error;
 
-use crate::send::team_name;
-use crate::{CallerEnv, SendError, SendReport, prove_actor, send_with_write};
+use crate::rules::Limits;
+use crate::send::{read_team, send_limited, team_name};
+use crate::{CallerEnv, SendError, SendReport, prove_actor};
 
 /// Why an ask, an answer or a withdrawal was refused.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
@@ -158,16 +159,19 @@ pub fn answer(
         to: vec![Recipient::Lead],
         kind: MessageType::Note,
         body: format!(
-            "ANSWER to {id}: {text}\n\nIt answers this ask only: {}",
+            "{ANSWER_PREFIX}{id}: {text}\n\nIt answers this ask only: {}",
             ask.text
         ),
         commit: None,
         re: None,
-        client_key: Some(format!("ask:{}", ask.ulid)),
+        // No key: with one, a second answer at the same moment would resume
+        // the first message and report success for words nobody stored.
+        client_key: None,
     };
-    let sent = send_with_write(
+    let sent = send_limited(
         ctx,
         request,
+        Limits::Skip,
         &|tx| tx.answer_ask(now, id, &text, by, session),
         &mut |_| {},
     );
@@ -190,12 +194,15 @@ fn open_one(ctx: &Ctx<'_>, id: &DisplayId) -> Result<Ask, AskError> {
     }
 }
 
-/// Another command may close the ask between the check and the write. The
+/// Another command may close the ask, or the team, between the check and the write. The
 /// write then fails as a whole, and this names what closed the ask instead of
 /// the constraint it broke.
 fn settled<T>(ctx: &Ctx<'_>, id: &DisplayId, done: Result<T, SendError>) -> Result<T, AskError> {
     match done {
         Err(SendError::Store(StoreError::Constraint(why))) => {
+            if read_team(ctx)?.is_none_or(|t| t.state != TeamState::Open) {
+                return Err(SendError::Refused(Refusal::TeamClosed).into());
+            }
             open_one(ctx, id)?;
             Err(StoreError::Constraint(why).into())
         }

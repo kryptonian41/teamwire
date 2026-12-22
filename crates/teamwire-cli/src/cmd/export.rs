@@ -142,10 +142,14 @@ fn records(tx: &ReadTx<'_>, source: &str) -> Result<(Vec<Record>, Vec<BadRow>), 
             json!({ "message": m, "deliveries": deliveries }),
         ));
     }
-    for mut a in keep(&mut skipped, tx.asks()?) {
-        if member {
-            a.answer_session = None;
-        }
+    // A member never reads asks (ADR 0070): they are the lead's words to the
+    // user about members' work.
+    let asks = if member {
+        Vec::new()
+    } else {
+        keep(&mut skipped, tx.asks()?)
+    };
+    for a in asks {
         out.push(record(
             a.ulid.to_string(),
             "ask",

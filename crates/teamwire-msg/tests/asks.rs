@@ -295,3 +295,58 @@ fn a_member_never_answers_whatever_else_it_carries() {
         );
     }
 }
+
+#[test]
+fn many_answers_by_the_user_are_no_burst_either() {
+    let mut rig = Rig::new();
+    for n in 1..=8 {
+        ask(&mut rig.ctx(), &new(&format!("Question {n}?"))).unwrap();
+        answer(
+            &mut rig.ctx(),
+            &Answerer::User,
+            &id(&format!("a00{n}")),
+            "yes",
+        )
+        .unwrap();
+    }
+    assert_eq!(messages(&rig), 8);
+}
+
+#[test]
+fn a_team_that_closes_takes_no_answer_and_no_withdrawal() {
+    let mut rig = Rig::new();
+    ask(&mut rig.ctx(), &new("Merge?")).unwrap();
+    let now = rig.now();
+    let me = teamwire_core::platform::ProcessRef {
+        pid: teamwire_core::Pid::new(1),
+        started: None,
+    };
+    assert!(rig.store.write(|tx| tx.begin_close(now, me)).unwrap());
+    let closed = |e: AskError| {
+        assert!(
+            matches!(e, AskError::Send(SendError::Refused(Refusal::TeamClosed))),
+            "{e:?}"
+        );
+    };
+    for who in [Answerer::Lead, Answerer::User, manager()] {
+        closed(answer(&mut rig.ctx(), &who, &id("a001"), "yes").unwrap_err());
+    }
+    closed(withdraw(&mut rig.ctx(), &id("a001"), "old").unwrap_err());
+    closed(ask(&mut rig.ctx(), &new("Another?")).unwrap_err());
+    assert_eq!(stored(&rig, "a001").state, AskState::Open);
+}
+
+/// Doctor compares each counter with the ids in use, asks included.
+#[test]
+fn the_ask_counter_has_a_floor() {
+    let mut rig = Rig::new();
+    let floor = |rig: &Rig| {
+        let find = |floors: Vec<(String, u64)>| floors.into_iter().find(|(n, _)| n == "ask_id");
+        let found = rig.store.read(|tx| tx.counter_floors().map(find)).unwrap();
+        found.map(|f| f.1)
+    };
+    assert_eq!(floor(&rig), None);
+    ask(&mut rig.ctx(), &new("One?")).unwrap();
+    ask(&mut rig.ctx(), &new("Two?")).unwrap();
+    assert_eq!(floor(&rig), Some(2));
+}

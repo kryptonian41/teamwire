@@ -6,10 +6,10 @@ use std::path::Path;
 
 use teamwire_core::harness::WatchStart;
 use teamwire_core::{
-    Clock, DeliveryState, MemberState, Platform, Recipient, ReportState, SessionId, TeamName,
-    Timestamp,
+    ANSWER_PREFIX, Actor, Clock, DeliveryState, MemberState, Message, Platform, Recipient,
+    ReportState, SessionId, TeamName, Timestamp,
 };
-use teamwire_deliver::{WatchText, result_path, watch_lease_is_dead, watch_text};
+use teamwire_deliver::{AttemptHistory, WatchText, result_path, watch_lease_is_dead, watch_text};
 use teamwire_store::{OpenTeam, ReadTx, StoreError, TeamRead, open_teams};
 
 /// The teams under `home` that the lead of `session` should be watching and
@@ -181,20 +181,23 @@ pub fn watch_missing_note(team: &TeamName, start: WatchStart) -> String {
 /// report state is `Undelivered`. Each line names the file to read and the
 /// `teamwire received` command that clears it. The hooks add these lines as
 /// text and type nothing, so ADR 0003 point 7 holds. An `unconfirmed` row
-/// may have been typed, so it is left out; `teamwire status` lists it. A
-/// team that cannot be read is left out and logged, as above. The note
-/// needs no time and no process, so `platform` and `clock` go unused; they
-/// keep the shape of the other notes the hooks call.
+/// may have been typed, so it is left out; `teamwire status` lists it. The
+/// one exception is the user's answer to an ask (ADR 0070): it is listed when
+/// it is `unconfirmed`, or `pending` from a sender that died, because reading
+/// an answer twice does no harm and work may wait on it. A team that cannot
+/// be read is left out and logged, as above. The note needs no process, so
+/// `platform` goes unused; it keeps the shape of the other notes.
 pub fn undelivered_to_lead(
     home: &Path,
     session: &SessionId,
     _platform: &dyn Platform,
-    _clock: &dyn Clock,
+    clock: &dyn Clock,
 ) -> Vec<String> {
+    let now = clock.now();
     led_by(home, session)
         .into_iter()
         .flat_map(|(name, read)| {
-            undelivered_lines(home, &name, read).unwrap_or_else(|e| {
+            undelivered_lines(home, &name, read, now).unwrap_or_else(|e| {
                 tracing::warn!(team = %name, error = %e, "a team is left out of the undelivered note");
                 Vec::new()
             })
@@ -202,10 +205,29 @@ pub fn undelivered_to_lead(
         .collect()
 }
 
+/// Whether `m` is the user's answer to an ask whose line may be lost: its
+/// send could not tell, or its sender died before it said.
+fn maybe_missed_answer(
+    tx: &ReadTx<'_>,
+    m: &Message,
+    state: DeliveryState,
+    now: Timestamp,
+) -> Result<bool, StoreError> {
+    let answer =
+        matches!(m.sender, Actor::User | Actor::Relay) && m.body.starts_with(ANSWER_PREFIX);
+    Ok(answer
+        && match state {
+            DeliveryState::Unconfirmed => true,
+            DeliveryState::Pending => AttemptHistory::read(tx, m, &Recipient::Lead)?.is_stale(now),
+            DeliveryState::Undelivered | DeliveryState::HandedOff | DeliveryState::Acked => false,
+        })
+}
+
 fn undelivered_lines(
     home: &Path,
     team: &TeamName,
     read: TeamRead,
+    now: Timestamp,
 ) -> Result<Vec<String>, StoreError> {
     let Some(open) = read? else {
         return Ok(Vec::new());
@@ -214,7 +236,11 @@ fn undelivered_lines(
     open.store.read(|tx| {
         let mut lines = Vec::new();
         for record in tx
-            .deliveries_in_states(&[DeliveryState::Undelivered])?
+            .deliveries_in_states(&[
+                DeliveryState::Undelivered,
+                DeliveryState::Unconfirmed,
+                DeliveryState::Pending,
+            ])?
             .all_or_corrupt()?
         {
             let d = record.delivery;
@@ -224,10 +250,22 @@ fn undelivered_lines(
             let Some(m) = tx.message(&d.message)? else {
                 continue;
             };
+            let was = match d.state {
+                DeliveryState::Undelivered => "was never typed into your pane",
+                DeliveryState::Unconfirmed
+                | DeliveryState::Pending
+                | DeliveryState::HandedOff
+                | DeliveryState::Acked => {
+                    if !maybe_missed_answer(tx, &m, d.state, now)? {
+                        continue;
+                    }
+                    "may not have reached your pane"
+                }
+            };
             let id = m.display_id.as_str();
             let file = team_dir.join("comms").join(format!("{id}.md"));
             lines.push(format!(
-                "teamwire: {id} ({} from {}) was never typed into your pane. Read {}, then run teamwire received {team} {id}.",
+                "teamwire: {id} ({} from {}) {was}. Read {}, then run teamwire received {team} {id}.",
                 m.kind.as_str(),
                 m.sender.as_str(),
                 file.display()

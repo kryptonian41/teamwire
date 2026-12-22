@@ -51,14 +51,19 @@ answered or dropped. The evidence is in
 5. **An answer from the user or a manager is also a message to the lead**, of
    type `note`. The answer and the message are one write, so no answer is
    stored that no message carries. The line is typed after the commit, by the
-   delivery code every message uses, so it works for each harness and host. A
-   line that did not arrive is listed by the lead's hook, as any message is.
+   delivery code every message uses, so it works for each harness and host.
+   The lead's hook lists an answer that did not arrive. This adds to ADR 0043
+   decision 1: the hook also lists an answer whose arrival is unknown, which
+   is `unconfirmed`, or `pending` for over 60 seconds because its sender died.
+   The lead may read such an answer twice, which does no harm, and would
+   otherwise wait for one it already has.
    The lead's own answer sends nothing.
 6. **The relayed message has its own sender, `user-relay`.** ADR 0040 decision
    7 says no tool speaks as the user, and a message from `user` is proven by
    the key. A role can never hold a hyphen, so no member of any team, archived
    ones included, has this name. The relay sends one type, to the lead only.
-   It has no burst limit: each ask is answered once.
+   No answer to an ask counts toward the burst and repeat limits, whoever
+   gives it: each ask is answered once.
 7. **The first answer stands.** A second answer, or a withdrawal after an
    answer, is refused with `refused.ask_closed` and prints the first. The
    write checks the state again, so of two answers at once one is refused as a
@@ -69,7 +74,8 @@ answered or dropped. The evidence is in
 9. **A member never reads asks through teamwire.** `teamwire asks` refuses a
    member's session, because the texts are the lead's view of members' work,
    and a reviewer must not read it. An export taken from a member's session
-   leaves out the answering session's id, as it does the lead's.
+   leaves the asks out. The message that carries an answer is a message like
+   any other there.
 10. **Schema version 15** adds the table and three event types, `ask.opened`,
     `ask.answered` and `ask.withdrawn`. An event names the ask and who
     answered, and copies no text and no session id. A read-only open of an
@@ -83,6 +89,7 @@ answered or dropped. The evidence is in
   that an older binary started for a team stops with "schema newer" after the
   first write by this binary, as with each schema step. Install it while no
   team is running, or restart each team's watch afterwards.
+- An answer, or a withdrawal, is refused once the team is closing or closed.
 - An away run (`/teamwire:afk`) opens no ask, because it waits for nobody. If
   it did, its close would refuse until the lead withdrew the ask.
 - A lead of one team can answer an ask of another team as a manager. The row

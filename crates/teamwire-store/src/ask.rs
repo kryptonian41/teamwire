@@ -105,8 +105,8 @@ impl Tx<'_> {
         reader.ask(&display_id)
     }
 
-    /// Stores the user's answer. An ask that is not open is a constraint
-    /// error, which rolls back whatever else the transaction wrote.
+    /// Stores the user's answer. An ask or a team that is not open is a
+    /// constraint error, which rolls back whatever else the transaction wrote.
     pub fn answer_ask(
         &self,
         at: Timestamp,
@@ -115,6 +115,7 @@ impl Tx<'_> {
         by: AnsweredBy,
         session: Option<&SessionId>,
     ) -> Result<(), StoreError> {
+        self.team_is_open(id)?;
         let changed = self.connection().execute(
             "UPDATE asks SET state = 'answered', answer = ?2, closed_at = ?3, answered_by = ?4,
                              answer_session = ?5
@@ -137,12 +138,23 @@ impl Tx<'_> {
         id: &DisplayId,
         reason: &str,
     ) -> Result<(), StoreError> {
+        self.team_is_open(id)?;
         let changed = self.connection().execute(
             "UPDATE asks SET state = 'withdrawn', answer = ?2, closed_at = ?3
               WHERE display_id = ?1 AND state = 'open'",
             rusqlite::params![id.as_str(), reason, at.to_string()],
         )?;
         self.closed(at, id, changed, EventType::AskWithdrawn, None)
+    }
+
+    /// A team that is closing or closed keeps its asks as the archive has them.
+    fn team_is_open(&self, id: &DisplayId) -> Result<(), StoreError> {
+        match self.reader().team()? {
+            Some(t) if t.state == TeamState::Open => Ok(()),
+            _ => Err(StoreError::Constraint(format!(
+                "ask {id} belongs to a team that is not open"
+            ))),
+        }
     }
 
     fn closed(

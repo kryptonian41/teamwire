@@ -51,8 +51,21 @@ pub(crate) fn limit_of(kind: MessageType) -> Option<usize> {
     }
 }
 
+/// Whether the burst and repeat limits (MSG-14) hold for a send. An answer to
+/// an ask skips them: each ask is answered once, so many answers in one go
+/// are no burst (ADR 0070).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Limits {
+    Apply,
+    Skip,
+}
+
 /// Checks `req` against the team's rules. Nothing is written.
-pub(crate) fn check(ctx: &Ctx<'_>, req: &SendRequest) -> Result<Checked, SendError> {
+pub(crate) fn check(
+    ctx: &Ctx<'_>,
+    req: &SendRequest,
+    limits: Limits,
+) -> Result<Checked, SendError> {
     let re_id = match (req.kind, &req.re) {
         (MessageType::Answer, None) => {
             return Err(SendError::InvalidArgument(
@@ -81,7 +94,7 @@ pub(crate) fn check(ctx: &Ctx<'_>, req: &SendRequest) -> Result<Checked, SendErr
     } else {
         None
     };
-    if !is_resume(ctx, req)? {
+    if limits == Limits::Apply && !is_resume(ctx, req)? {
         check_rate_and_repeat(ctx, req)?;
     }
     Ok(Checked {
@@ -339,11 +352,6 @@ fn earlier(now: Timestamp, ms: i64) -> Timestamp {
 /// identical body to the same recipient within 10 minutes is refused unless
 /// the earlier copy was never delivered (MSG-14, ADR 0003 point 12).
 fn check_rate_and_repeat(ctx: &Ctx<'_>, req: &SendRequest) -> Result<(), SendError> {
-    // Each ask is answered once, so a manager that passes on the user's
-    // answers to many asks in one go is no burst (ADR 0070).
-    if req.actor == Actor::Relay {
-        return Ok(());
-    }
     let now = ctx.clock.now();
     for to in &req.to {
         let found = ctx

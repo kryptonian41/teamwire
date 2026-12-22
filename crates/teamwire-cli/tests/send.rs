@@ -1165,6 +1165,10 @@ fn a_lead_asks_and_a_manager_session_lists_and_answers() {
     );
     let hidden = rig.run(&["asks"], &Identity::Member("api"));
     assert_eq!(hidden.status.code(), Some(1));
+    // A token file that cannot be read still marks a member's session.
+    let mut lost = rig.command(&["asks"], &BOSS);
+    lost.env("TEAMWIRE_TOKEN_FILE", "/nonexistent/token");
+    assert_eq!(lost.output().unwrap().status.code(), Some(1));
 
     let reply = ["answer", "alpha", "a001", "--text", "yes, go"];
     for other in [
@@ -1201,10 +1205,15 @@ fn a_lead_asks_and_a_manager_session_lists_and_answers() {
     };
     let session = |r: &Value| r.pointer("/data/ask/answer_session").cloned();
     assert_eq!(session(&export(&BOSS)), Some(Value::from("boss-1")));
-    assert_eq!(
-        session(&export(&Identity::Member("api"))),
-        Some(Value::Null)
+    let members = text(
+        &rig.run(&["export", "alpha"], &Identity::Member("api"))
+            .stdout,
     );
+    assert!(
+        members.contains("teamwire.event") || members.contains("teamwire.message"),
+        "{members}"
+    );
+    assert!(!members.contains("teamwire.ask\""), "{members}");
 }
 
 #[test]
@@ -1239,4 +1248,59 @@ fn the_lead_withdraws_an_ask_and_a_half_given_command_is_a_usage_error() {
         "{}",
         text(&out.stderr)
     );
+}
+
+/// Two answers that both saw the ask open: one is stored, and the other is
+/// refused with the first one's words. Both callers are of the same kind, so
+/// their messages have the same sender.
+#[test]
+fn of_two_answers_at_once_one_is_refused_and_named_the_other() {
+    for user in [false, true] {
+        let rig = Rig::new();
+        rig.user_key();
+        let ask = [
+            "ask",
+            "alpha",
+            "--text",
+            "Merge?",
+            "--recommend",
+            "yes",
+            "--blocks",
+            "all",
+        ];
+        assert_eq!(rig.run(&ask, &LEAD).status.code(), Some(0));
+        let start = |words: &str, session| {
+            let who = if user {
+                Identity::User
+            } else {
+                Identity::Lead(session)
+            };
+            rig.command(&["answer", "alpha", "a001", "--text", words], &who)
+                .spawn()
+                .unwrap()
+        };
+        // Both read the ask while this write holds the lock, then wait for it.
+        let children = rig
+            .store()
+            .write(|_| {
+                let both = [start("YES", "boss-1"), start("NO", "boss-2")];
+                std::thread::sleep(std::time::Duration::from_millis(1500));
+                Ok(both)
+            })
+            .unwrap();
+        let outs = children.map(|c| c.wait_with_output().unwrap());
+        let refused: Vec<&Output> = outs.iter().filter(|o| o.status.code() == Some(1)).collect();
+        assert_eq!(refused.len(), 1, "user={user} {outs:?}");
+        let all = rig.run(&["asks", "alpha", "--all", "--json"], &LEAD);
+        let all: Value = serde_json::from_slice(&all.stdout).unwrap();
+        let kept = all
+            .pointer("/asks/0/answer")
+            .and_then(Value::as_str)
+            .unwrap();
+        let why = text(&refused.first().unwrap().stderr);
+        assert!(
+            why.contains(&format!("a001 is already answered: {kept}")),
+            "{why}"
+        );
+    }
 }

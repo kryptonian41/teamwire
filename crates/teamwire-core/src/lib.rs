@@ -44,7 +44,7 @@ pub mod tool_run;
 pub mod usage;
 pub mod who;
 
-pub use ask::{ANSWER_MAX, ASK_NOTE_MAX, ASK_TEXT_MAX, AnsweredBy, Ask, AskState};
+pub use ask::{ANSWER_MAX, ANSWER_PREFIX, ASK_NOTE_MAX, ASK_TEXT_MAX, AnsweredBy, Ask, AskState};
 pub use completion::{Completion, CompletionStatus, FinalSource, ReportGaps, ReportState};
 pub use config::{Config, OtelConfig};
 pub use decisions::{DecisionsReader, sees_decisions};

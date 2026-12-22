@@ -55,7 +55,18 @@ pub fn send(ctx: &mut Ctx<'_>, req: SendRequest) -> Result<SendReport, SendError
 /// `also`, and a resume of a stored key does not run it again.
 pub fn send_with_write(
     ctx: &mut Ctx<'_>,
+    req: SendRequest,
+    also: &dyn Fn(&Tx<'_>) -> Result<(), StoreError>,
+    on_stored: &mut dyn FnMut(&Stored),
+) -> Result<SendReport, SendError> {
+    send_limited(ctx, req, rules::Limits::Apply, also, on_stored)
+}
+
+/// `send_with_write`, with the burst and repeat limits or without them.
+pub(crate) fn send_limited(
+    ctx: &mut Ctx<'_>,
     mut req: SendRequest,
+    limits: rules::Limits,
     also: &dyn Fn(&Tx<'_>) -> Result<(), StoreError>,
     on_stored: &mut dyn FnMut(&Stored),
 ) -> Result<SendReport, SendError> {
@@ -65,7 +76,7 @@ pub fn send_with_write(
     req.body = normalise_body(&req.body);
     let own = team_name(ctx)?;
     req.to = local_names(std::mem::take(&mut req.to), &own);
-    let checked = match rules::check(ctx, &req) {
+    let checked = match rules::check(ctx, &req, limits) {
         Ok(checked) => checked,
         Err(SendError::Refused(refusal)) => {
             record_refusal(ctx, Some(&req.actor), &refusal, Some(req.kind), &req.to);

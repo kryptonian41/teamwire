@@ -7,7 +7,7 @@ import type { DeliveryState, LogView } from "../../shared/teamwire.ts";
 export const DELIVERY_ORDER: readonly DeliveryState[] = ["undelivered", "unconfirmed", "pending", "handed_off", "acked"];
 
 /** `user` is the human user (`teamwire send --from user`, ADR 0040): a sender, never a member. */
-export type NodeKind = "lead" | "member" | "external" | "user";
+export type NodeKind = "lead" | "member" | "external" | "user" | "relay";
 
 export interface FlowNode {
   id: string;
@@ -32,6 +32,7 @@ export const worseOf = (a: DeliveryState, b: DeliveryState): DeliveryState =>
 function kindOf(id: string): NodeKind {
   if (id.includes("@")) return "external";
   if (id === "user") return "user";
+  if (id === "user-relay") return "relay";
   return id === "lead" ? "lead" : "member";
 }
 
@@ -92,7 +93,7 @@ const LABEL_GAP = 11;
  */
 export function layoutFlow(graph: FlowGraph, minWidth = 640, minHeight = 520): Layout {
   const members = graph.nodes.filter((n) => n.kind === "member");
-  const externals = graph.nodes.filter((n) => n.kind === "external" || n.kind === "user");
+  const externals = graph.nodes.filter((n) => n.kind === "external" || n.kind === "user" || n.kind === "relay");
   const r = members.length > 10 ? 12 : 22;
   // Each member needs room for its circle and the label beside it.
   const inner = Math.max(minHeight * 0.27, (members.length * (2 * r + 42)) / (2 * Math.PI));
