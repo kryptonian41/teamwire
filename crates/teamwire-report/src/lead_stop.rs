@@ -182,7 +182,7 @@ pub fn watch_missing_note(team: &TeamName, start: WatchStart) -> String {
 /// `teamwire received` command that clears it. The hooks add these lines as
 /// text and type nothing, so ADR 0003 point 7 holds. An `unconfirmed` row
 /// may have been typed, so it is left out; `teamwire status` lists it. The
-/// one exception is the user's answer to an ask (ADR 0070): it is listed when
+/// one exception is the user's answer to an ask (ADR 0071): it is listed when
 /// it is `unconfirmed`, or `pending` from a sender that died, because reading
 /// an answer twice does no harm and work may wait on it. A team that cannot
 /// be read is left out and logged, as above. The note needs no process, so

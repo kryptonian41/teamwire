@@ -1,4 +1,4 @@
-//! The rows of `asks` (ADR 0070). Each write checks the team and the ask's
+//! The rows of `asks` (ADR 0071). Each write checks the team and the ask's
 //! state inside its own transaction and records its event there. The event
 //! names the ask and never copies its texts or a session id.
 

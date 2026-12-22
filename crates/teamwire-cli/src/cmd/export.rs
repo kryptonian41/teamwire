@@ -142,7 +142,7 @@ fn records(tx: &ReadTx<'_>, source: &str) -> Result<(Vec<Record>, Vec<BadRow>), 
             json!({ "message": m, "deliveries": deliveries }),
         ));
     }
-    // A member never reads asks (ADR 0070): they are the lead's words to the
+    // A member never reads asks (ADR 0071): they are the lead's words to the
     // user about members' work.
     let asks = if member {
         Vec::new()

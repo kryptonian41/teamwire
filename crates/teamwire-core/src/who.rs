@@ -92,7 +92,7 @@ pub enum Actor {
     /// its own team, and nobody sends to it, so `Recipient` has no such
     /// variant.
     User,
-    /// A manager session that relays the user's answer to an ask (ADR 0070).
+    /// A manager session that relays the user's answer to an ask (ADR 0071).
     /// It sends nothing else, and nobody sends to it.
     Relay,
     Member(Role),

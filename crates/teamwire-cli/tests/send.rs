@@ -1131,7 +1131,7 @@ fn a_resend_that_skips_a_reached_row_says_nothing_of_it_and_exits_0() {
     assert_eq!(out.status.code(), Some(0), "{stdout} / {stderr}");
 }
 
-/// The three ask commands end to end (ADR 0070): the lead asks, a session
+/// The three ask commands end to end (ADR 0071): the lead asks, a session
 /// that leads nothing lists and answers, and the record names who relayed it.
 #[test]
 fn a_lead_asks_and_a_manager_session_lists_and_answers() {

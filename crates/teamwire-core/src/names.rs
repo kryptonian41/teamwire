@@ -227,7 +227,7 @@ impl DisplayId {
         Self::parse(&format!("m{n:03}")).ok()
     }
 
-    /// The display id of the `n`th ask of a team: `a001` (ADR 0070).
+    /// The display id of the `n`th ask of a team: `a001` (ADR 0071).
     pub fn ask(n: u64) -> Option<Self> {
         Self::parse(&format!("a{n:03}")).ok()
     }

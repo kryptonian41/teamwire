@@ -1,4 +1,4 @@
-# ADR 0070: Asks are the lead's stored questions for the user
+# ADR 0071: Asks are the lead's stored questions for the user
 
 Status: accepted, 2026-12-22. Supersedes one sentence of ADR 0040 decision 4,
 "The user sends no `answer`, `question`, `finding` or `notice`", only as far

@@ -112,7 +112,7 @@ pub(crate) fn outcome_refusals(
     found.unwrap_or_else(|e| vec![format!("the outcome check could not read the store: {e}")])
 }
 
-/// The asks the user has not answered (ADR 0070): a close would archive a
+/// The asks the user has not answered (ADR 0071): a close would archive a
 /// question that nobody will look at again.
 fn open_asks(ctx: &Ctx<'_>, team: &TeamName) -> Result<Vec<String>, StoreError> {
     let asks = ctx.store.read(|tx| tx.asks()?.all_or_corrupt())?;

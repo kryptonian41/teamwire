@@ -35,7 +35,7 @@ export const DISPLAY_ID_RE = /^m[0-9]+$/;
  * the human user (ADR 0040), never a member; nobody sends to `user`. A
  * user's message to a member also lists `lead` in `to` and in `deliveries`:
  * that row is the lead's copy. `user-relay` is a manager session that passes
- * on the user's answer to an ask (ADR 0070); no role can hold a hyphen.
+ * on the user's answer to an ask (ADR 0071); no role can hold a hyphen.
  */
 export const Party = z.string().regex(/^(user-relay|[a-z][a-z0-9_]*(@[a-z][a-z0-9_]*)?)$/);
 

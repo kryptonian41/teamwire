@@ -1,6 +1,6 @@
 //! The step from schema version 14 to 15 adds the table `asks` and rebuilds
 //! `events` so its closed list of types holds the three ask types
-//! (ADR 0070), on databases that real teams already hold.
+//! (ADR 0071), on databases that real teams already hold.
 #![expect(
     clippy::unwrap_used,
     reason = "helper functions in an integration-test file unwrap; a failure there fails the test"

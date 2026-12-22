@@ -1,5 +1,5 @@
 //! `teamwire ask`: the lead stores a question for the user, or withdraws one
-//! (ADR 0070).
+//! (ADR 0071).
 
 use std::process::ExitCode;
 

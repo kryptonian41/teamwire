@@ -153,7 +153,7 @@ const RAW_PLAN_REVIEWER: &str = "INSERT INTO members (role, title, kind, mode, h
 /// types (ADR 0052), version 13 the `reconciler` kind with the `quiet`
 /// and `set_label` columns of `members`, version 14 the `team.restored`
 /// and `member.worktree_readded` event types (ADR 0065), and version 15 the
-/// `asks` table with its three event types (ADR 0070), so a store opened
+/// `asks` table with its three event types (ADR 0071), so a store opened
 /// here ends at version 15.
 #[test]
 fn this_build_is_at_schema_version_15() {

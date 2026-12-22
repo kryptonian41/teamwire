@@ -136,7 +136,7 @@ pub const SCHEMA_V13_SQL: &str = include_str!("schema/v13.sql");
 pub const SCHEMA_V14_SQL: &str = include_str!("schema/v14.sql");
 
 /// The DDL that takes version 14 to 15: the `asks` table, and `events`
-/// rebuilt with the three ask types in its type list (ADR 0070).
+/// rebuilt with the three ask types in its type list (ADR 0071).
 pub const SCHEMA_V15_SQL: &str = include_str!("schema/v15.sql");
 
 #[cfg(test)]

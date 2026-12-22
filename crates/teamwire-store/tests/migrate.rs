@@ -589,7 +589,7 @@ const STEPS: [&str; SCHEMA_VERSION as usize] = [
 /// a read-only open of each older version sees too. A migration that adds a
 /// column without listing it for unmigrated reads fails here. The one table a
 /// later version added, `asks`, is missing before version 15, and its reader
-/// finds no asks there (ADR 0070).
+/// finds no asks there (ADR 0071).
 #[test]
 fn a_read_only_open_of_every_older_version_shows_every_current_column() {
     let reference_home = TestHome::new().unwrap();

@@ -1228,7 +1228,7 @@ exit 1.
 
 ### `teamwire ask <team> --text T --recommend R --blocks B [--link URL]` and `--withdraw ID --reason WHY`
 
-Stores a question the lead has for the user (ADR 0070) and prints its id, such
+Stores a question the lead has for the user (ADR 0071) and prints its id, such
 as `a003`. Only the team's recorded lead session may run it. `--text` holds at
 most 800 characters, and the other three at most 300 each. An open ask with
 the same text is not stored twice: its id is printed again.

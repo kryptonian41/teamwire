@@ -1342,7 +1342,7 @@ shows both as NULL, read as not quiet and in no set. `ReadTx::members` reads its
 `team.restored` and `member.worktree_readded`, and adds no table and no column (ADR 0065). A
 store at version 14 makes an older binary refuse the team with exit 6. Version 15
 (`src/schema/v15.sql`) adds the table `asks` and rebuilds `events` the same way with three
-more types, `ask.opened`, `ask.answered` and `ask.withdrawn` (ADR 0070). `Tx::open_ask`,
+more types, `ask.opened`, `ask.answered` and `ask.withdrawn` (ADR 0071). `Tx::open_ask`,
 `answer_ask` and `withdraw_ask` write it, `ReadTx::asks` and `ask` read it, and `asks` finds
 none in a database that a read-only open left at an older version. The
 tables and columns are those in

@@ -1273,7 +1273,7 @@ fn the_manager_skill_keeps_the_manager_out_of_the_leads_work() {
     );
 }
 
-/// A lead records each question for the user as an ask (ADR 0070): the main
+/// A lead records each question for the user as an ask (ADR 0071): the main
 /// skill says so where it talks about questions, and the reference holds the
 /// commands and how far an answer reaches.
 #[test]

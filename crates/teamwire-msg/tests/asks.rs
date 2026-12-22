@@ -1,4 +1,4 @@
-//! Asks (ADR 0070): who may answer, that an answer and its message are one
+//! Asks (ADR 0071): who may answer, that an answer and its message are one
 //! write, and what the lead sees.
 #![expect(
     clippy::unwrap_used,

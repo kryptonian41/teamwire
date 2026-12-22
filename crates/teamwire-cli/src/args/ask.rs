@@ -1,4 +1,4 @@
-//! The command lines of `teamwire ask`, `asks` and `answer` (ADR 0070).
+//! The command lines of `teamwire ask`, `asks` and `answer` (ADR 0071).
 //!
 //! Never: hold logic. `cmd/ask.rs`, `cmd/asks.rs` and `cmd/answer.rs` read
 //! these structs.

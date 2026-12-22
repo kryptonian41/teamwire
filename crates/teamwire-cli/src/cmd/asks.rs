@@ -1,4 +1,4 @@
-//! `teamwire asks`: the questions the leads have for the user (ADR 0070).
+//! `teamwire asks`: the questions the leads have for the user (ADR 0071).
 //! Reads only. A member's session is refused: the texts are the lead's words
 //! about members' work, and a fresh reviewer must not read them.
 

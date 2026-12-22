@@ -82,7 +82,7 @@ test("a restored team and a worktree added again are labelled", () => {
 });
 
 test("an ask is labelled by its id and who brought the answer", () => {
-  // teamwire ADR 0070: the lead's stored questions for the user.
+  // teamwire ADR 0071: the lead's stored questions for the user.
   const rows = describeRows([
     ev("ask.opened", null, { ask: "a001" }, null, 1),
     ev("ask.answered", null, { ask: "a001", by: "manager" }, null, 2),

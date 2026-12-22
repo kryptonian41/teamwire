@@ -1,4 +1,4 @@
-//! Asks (ADR 0070): a question the lead has for the human user, stored in the
+//! Asks (ADR 0071): a question the lead has for the human user, stored in the
 //! team's own database until somebody answers or withdraws it.
 
 use serde::{Deserialize, Serialize};

@@ -678,7 +678,7 @@ fn a_bare_close_refuses_after_a_reprompt_whose_generation_was_undone() {
     assert!(plan.refusals.is_empty(), "{plan:?}");
 }
 
-/// ADR 0070: a question the user has not answered stops a whole-team close,
+/// ADR 0071: a question the user has not answered stops a whole-team close,
 /// in the plan and in the close, until it is closed or `--abandon` says why.
 #[test]
 fn an_open_ask_stops_the_close_until_it_is_withdrawn_or_abandoned() {

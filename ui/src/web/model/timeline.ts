@@ -143,7 +143,7 @@ export function describe(row: EventRow, resultN: number | null = null): { label:
         details: str(d, "source") === "kept_state" ? "from the state folder close kept" : archive && `from ${archive.split("/").pop() ?? archive}`,
       };
     }
-    // A question the lead has for the user (teamwire ADR 0070).
+    // A question the lead has for the user (teamwire ADR 0071).
     case "ask.opened":
       return { label: ask && `${ask}: the lead asks the user`, details: null };
     case "ask.answered": {

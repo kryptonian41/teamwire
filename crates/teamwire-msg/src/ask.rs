@@ -1,4 +1,4 @@
-//! Asks (ADR 0070): the lead's questions for the human user. The lead opens
+//! Asks (ADR 0071): the lead's questions for the human user. The lead opens
 //! and withdraws them; the user, the lead or a manager session answers. An
 //! answer that did not come from the lead is a message to the lead, stored in
 //! the same transaction as the answer and typed after it.

@@ -27,7 +27,7 @@ the OpenTelemetry naming rules (dot-separated, units in the unit field).
 | `dialog.answered` | the lead's `teamwire dialog answer` records an answer to a pending dialog; `subject` is the dialog id | `verdict` (`approve`, `deny`), `reason`, `by` (`lead`), `tool`, `summary` |
 | `dialog.closed` | the hook took the answer, gave up at its 100 s wait, or the call is one teamwire does not answer; `subject` is the dialog id | `outcome` (`taken`, `expired`, `unanswerable`), `verdict` (null unless taken) |
 | `member.removed` | removal | `unverified`, `stopped` |
-| `ask.opened`, `ask.answered`, `ask.withdrawn` | the lead stores a question for the user; it is answered; the lead drops it; `subject` is the ask's ULID; schema version 15 or later (ADR 0070) | `ask` (its display id), `by` (`user`, `lead` or `manager`; null on a withdrawal) |
+| `ask.opened`, `ask.answered`, `ask.withdrawn` | the lead stores a question for the user; it is answered; the lead drops it; `subject` is the ask's ULID; schema version 15 or later (ADR 0071) | `ask` (its display id), `by` (`user`, `lead` or `manager`; null on a withdrawal) |
 | `message.sent`, `message.refused` | send stores or refuses | `type`, `sender_kind` (`lead`, `member`, `user`, `user_relay`, `other_team`), `recipients`, `chars`; `reason` |
 | `delivery.handed_off`, `.unconfirmed`, `.undelivered` | outcome per recipient | `route`, `attempts`, `code`, `seconds` since `message.sent` |
 | `delivery.acked`, `delivery.reminded` | the recipient reads; a hook reminds | `seconds` since `message.sent` |

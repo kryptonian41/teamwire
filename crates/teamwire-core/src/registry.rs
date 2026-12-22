@@ -81,7 +81,7 @@ impl Registry {
     }
 
     /// The caller's own session, read by the first registered harness that
-    /// recognises it, for a caller that no team has on record (ADR 0070).
+    /// recognises it, for a caller that no team has on record (ADR 0071).
     pub fn caller_session(
         &self,
         get: &dyn Fn(&str) -> Option<String>,

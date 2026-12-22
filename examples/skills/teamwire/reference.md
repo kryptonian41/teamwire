@@ -404,7 +404,7 @@ Each refusal names itself in the error code.
 ## Asks
 
 An ask is a question you have for the user, stored where the user, their
-manager session and the next lead can see it (ADR 0070). Your chat is not
+manager session and the next lead can see it (ADR 0071). Your chat is not
 enough: a user with several teams does not read each one.
 
 Record an ask when you need the user's decision or approval and cannot go on

@@ -243,7 +243,7 @@ fn a_result_with_no_result_file_names_the_report() {
     );
 }
 
-/// ADR 0070: work may wait on the user's answer, so it is listed when nobody
+/// ADR 0071: work may wait on the user's answer, so it is listed when nobody
 /// knows whether it arrived. Every other message in those states stays out.
 #[test]
 fn an_answer_that_may_be_lost_is_listed_and_other_messages_are_not() {

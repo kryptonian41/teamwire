@@ -1,5 +1,5 @@
 -- teamwire schema version 15: asks, the lead's questions for the human user
--- (ADR 0070). It adds the table `asks` and three event types: `ask.opened`,
+-- (ADR 0071). It adds the table `asks` and three event types: `ask.opened`,
 -- `ask.answered` and `ask.withdrawn`.
 --
 -- An open ask has no answer. An answered one has the user's words, who

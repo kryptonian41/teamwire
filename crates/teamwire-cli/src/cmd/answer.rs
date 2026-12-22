@@ -1,5 +1,5 @@
 //! `teamwire answer`: the user's answer to one ask, given by the user, by the
-//! team's lead or by a manager session (ADR 0070).
+//! team's lead or by a manager session (ADR 0071).
 
 use std::process::ExitCode;
 

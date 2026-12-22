@@ -53,7 +53,7 @@ pub(crate) fn limit_of(kind: MessageType) -> Option<usize> {
 
 /// Whether the burst and repeat limits (MSG-14) hold for a send. An answer to
 /// an ask skips them: each ask is answered once, so many answers in one go
-/// are no burst (ADR 0070).
+/// are no burst (ADR 0071).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Limits {
     Apply,
@@ -172,7 +172,7 @@ fn check_type(sender: SenderKind<'_>, kind: MessageType) -> Result<(), SendError
     let allowed = match (sender, kind) {
         (SenderKind::Member(m), _) => m.may_send(kind),
         (SenderKind::User, _) => matches!(kind, MessageType::Reprompt | MessageType::Note),
-        // Only the line that carries an answer to the lead (ADR 0070).
+        // Only the line that carries an answer to the lead (ADR 0071).
         (SenderKind::Relay, _) => kind == MessageType::Note,
         // A notice names a commit in the sender's checkout, and the lead has
         // no checkout on record to look it up in (MSG-2).
