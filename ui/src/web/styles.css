@@ -213,6 +213,8 @@ p.note.error {
 /* The leads' questions for the user, above everything that only informs. */
 .progress { margin-bottom: var(--s4); }
 .progress h2 .sub { font-weight: 400; }
+.progress-box { padding: 12px var(--s3); background: var(--surface); border-radius: var(--r-lg); }
+.progress details { margin-top: var(--s3); }
 .progress dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--s1) var(--s3); margin: 0; max-width: 90ch; }
 .progress dt { color: var(--muted); }
 .progress dd { margin: 0; overflow-wrap: anywhere; }

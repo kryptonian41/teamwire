@@ -13,8 +13,10 @@ export function Progress({ team, newest }: { team: string; newest: ProgressUpdat
       <h2 id="progress-h">
         Where things stand <span className="sub">{freshnessText(newest)}</span>
       </h2>
-      <Fields update={newest} />
-      <Earlier team={team} newest={newest} />
+      <div className="progress-box">
+        <Fields update={newest} />
+        <Earlier team={team} newest={newest} />
+      </div>
     </section>
   );
 }

@@ -26,7 +26,7 @@ input::placeholder { color: var(--muted); opacity: 1; }
 .btn.close-team:hover, .btn.close-member:hover { background: var(--bg-failed); }
 .pane-action .btn { color: var(--accent); background: var(--tint); }
 .count { display: inline-block; margin-left: 5px; padding: 2px 8px; border-radius: 20px; font-size: var(--t-small); font-weight: 600; background: var(--surface-2); vertical-align: 2px; }
-:is(.table-wrap, .events, .flow-panel, .dec-pane, .dec-members, .filter, .memory-entries > li, .memory-record, .memory-filters, .history-team, .queue, .asks ul, .trow, .empty) { border: 1px solid var(--line); }
+:is(.table-wrap, .events, .flow-panel, .dec-pane, .dec-members, .filter, .memory-entries > li, .memory-record, .memory-filters, .history-team, .queue, .asks ul, .progress-box, .trow, .empty) { border: 1px solid var(--line); }
 .empty { margin: var(--s4) auto; max-width: none; text-align: center; background: var(--surface); border-radius: var(--r-lg); padding: var(--s5) var(--s3); }
 
 /* Let people reach a team without scrolling past a busy alert queue. */
