@@ -179,6 +179,22 @@ export const AfkView = z.object({
   decisions: count,
 });
 
+/** One progress update of the lead (teamwire ADR 0072). */
+export const ProgressUpdate = z.object({
+  ulid: z.string(),
+  goal: z.string(),
+  now: z.string(),
+  changed: z.string(),
+  next: z.string(),
+  saved_at: z.string(),
+  age_s: count,
+  /** Member results recorded after it was saved: what it cannot know about. */
+  results_since: count,
+});
+
+/** `teamwire progress <team> --all --json`, newest first. */
+export const ProgressList = z.object({ progress: z.array(ProgressUpdate) });
+
 /** `teamwire status <team> --json`, and one element of `status --json`. */
 export const StatusView = z.object({
   team: z.string().nullable(),
@@ -190,6 +206,8 @@ export const StatusView = z.object({
   watch: WatchView,
   /** `null` for an ordinary team. An older teamwire leaves the key out. */
   afk: AfkView.nullish(),
+  /** The lead's newest update; `null` before the first. An older teamwire leaves the key out. */
+  progress: ProgressUpdate.nullish(),
   members: z.array(MemberView),
   /** The last five messages, oldest first. The fixtures list them newest first, so do not rely on the order. */
   messages: z.array(MessageView),
@@ -410,6 +428,8 @@ export type StuckDelivery = z.infer<typeof StuckDelivery>;
 export type HeldDelivery = z.infer<typeof HeldDelivery>;
 export type UndeliveredResult = z.infer<typeof UndeliveredResult>;
 export type AfkView = z.infer<typeof AfkView>;
+export type ProgressUpdate = z.infer<typeof ProgressUpdate>;
+export type ProgressList = z.infer<typeof ProgressList>;
 export type StatusView = z.infer<typeof StatusView>;
 export type RosterMember = z.infer<typeof RosterMember>;
 export type TeamEntry = z.infer<typeof TeamEntry>;

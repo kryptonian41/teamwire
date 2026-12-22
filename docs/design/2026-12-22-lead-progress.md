@@ -1,7 +1,7 @@
 # Shorter lead replies and a stored progress update: design and build plan
 
-Written 2026-12-22. Status: accepted by the user on 2026-12-22. Step 1 of section 7
-is built; steps 2 to 4 are not. This plan assumes no earlier conversation.
+Written 2026-12-22. Status: accepted by the user on 2026-12-22. All of section
+7 is built. ADR 0072 holds the decisions as built. This plan assumes no earlier conversation.
 
 ## 1. The goal
 
@@ -99,8 +99,8 @@ after:   The evidence reviewer is running out of context; a fresh session will
 | `teamwire progress <team> --now T --changed T --next T [--goal T]` | that team's lead | Saves one update. Without `--goal`, the last goal carries over. The first update needs one. |
 | `teamwire progress <team> [--all] [--json]` | anyone | Prints the newest update, or every update with its time. Reads only. |
 
-Each field stops at 300 characters, so the update stays short. The lead's MCP
-server gets the same action as one tool, `team_progress`.
+Each field stops at 300 characters, so the update stays short. There is no MCP
+tool: like `teamwire ask`, a lead on either harness runs the command.
 
 `Need you` is not a field. The open asks of the team fill that line (see
 `2026-12-22-manager-and-asks.md`), so a question has one stored copy.
@@ -166,7 +166,7 @@ Each step is one pull request that works alone.
    member should be under 60 words, against 192 today. That limit is a
    judgement, not a measured value.
 2. **The store and commands**, after the asks branch is merged: an ADR, the
-   schema change, `teamwire progress`, the MCP tool and the `status` line. Done
+   schema change, `teamwire progress` and the `status` line. Done
    when tests show that:
    - an update saved by the lead prints from outside the team;
    - a member is refused;

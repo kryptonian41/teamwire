@@ -46,6 +46,8 @@ function setup(opts: { keepaliveMs?: number; metricsTtlMs?: number; now?: () => 
         return ok({ metrics: [], errors: [] });
       case "metricsTeam":
         return ok({ metrics: [{ name: "teamwire.member.tokens", unit: "{token}", labels: [["team", call.team]], value: 1 }], errors: [] });
+      case "progress":
+        return ok({ progress: [] });
       case "decisionsTeam":
         return ok({ teams: [{ team: call.team, title: "t", created_at: "x", live: true, members: [] }], errors: [] });
       case "decisionsGrep":
@@ -618,6 +620,14 @@ describe("team metrics", () => {
 });
 
 describe("decisions routes", () => {
+  test("a team's progress updates run the CLI for a known team only", async () => {
+    const { get, calls } = setup();
+    expect(await (await get("/api/teams/alpha/progress")).json()).toEqual({ progress: [] });
+    expect(calls).toEqual([{ cmd: "progress", team: "alpha" }]);
+    expect((await get("/api/teams/nope/progress")).status).toBe(404);
+    expect(calls).toHaveLength(1);
+  });
+
   test("a team's decisions run the CLI for a known team only", async () => {
     const { get, calls } = setup();
     const res = await get("/api/teams/alpha/decisions");

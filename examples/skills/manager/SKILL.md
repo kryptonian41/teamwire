@@ -44,8 +44,11 @@ to some teams, leave the others alone.
 
 `teamwire asks` lists each question the leads have for the user, from every
 team, with the lead's recommendation and what it blocks. Read it first, and
-again before each report. For most updates, `teamwire asks`, `teamwire status
-<team>` and the state of the pull requests are enough.
+again before each report. `teamwire progress <team>` prints where the lead says
+the work stands, with its age and the member results since. `--all` adds the
+older updates, for what happened while the user was away. For most reports,
+these two, `teamwire status <team>` and the state of the pull requests are
+enough.
 
 Message a lead only for what those do not show, or when its team has been
 quiet. Send one short message that says:

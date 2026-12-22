@@ -14,6 +14,7 @@ import { afkLine, refText, watchLine } from "./model/status.ts";
 import { livenessInfo, paneUnavailable, refreshKey, type TeamModel } from "./model/teams.ts";
 import { removalText } from "./model/memberEvents.ts";
 import { buildDetail, knownRoles, type DetailSource } from "./model/detail.ts";
+import { Progress } from "./Progress.tsx";
 import { Timeline } from "./Timeline.tsx";
 import { Memory } from "./Memory.tsx";
 import { Decisions } from "./Decisions.tsx";
@@ -166,10 +167,11 @@ export function TeamDetail({
 
       {tab === "overview" && (
         <>
+          <Progress key={name} team={name} newest={s.progress ?? null} />
+          <Asks asks={snapshot.asks.filter((a) => a.team === name)} problem={snapshot.asksProblem} actions={snapshot.actions} showTeam={false} />
           {s.afk && <AfkFiles id={name} files={files.data ?? []} load={(n) => client.teamFile(name, "afk", n)} />}
           <h2>Members <span className="count">{team.members.length}</span></h2>
           <MemberTable team={team} tab={tab} rows={timeline.rows} actions={snapshot.actions} />
-          <Asks asks={snapshot.asks.filter((a) => a.team === name)} problem={snapshot.asksProblem} actions={snapshot.actions} showTeam={false} />
           <NeedsLook team={team} actions={snapshot.actions} />
           {removedRows.length > 0 && (
             <details>

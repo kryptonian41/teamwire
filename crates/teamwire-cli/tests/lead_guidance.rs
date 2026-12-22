@@ -1319,6 +1319,16 @@ fn a_routine_event_gets_one_line_and_a_full_update_has_one_shape() {
             "Next:",
             "Ask each question in full once",
             "A message the user typed gets a normal answer",
+            "Save each full update with `teamwire progress`",
+        ],
+    );
+    assert_has(
+        "\"Progress\"",
+        &section(&example("skills/teamwire/reference.md"), "## Progress"),
+        &[
+            "teamwire progress <team> --goal",
+            "What needs the user is an ask, not a part of the update",
+            "save one update per team",
         ],
     );
 }

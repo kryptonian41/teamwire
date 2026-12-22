@@ -67,7 +67,7 @@ pub(crate) fn run(args: &ExportArgs, global: &Global, wiring: &Wiring) -> ExitCo
     ExitCode::SUCCESS
 }
 
-/// Every event, message with its deliveries, ask, member, completion, waiver and
+/// Every event, message with its deliveries, ask, progress update, member, completion, waiver and
 /// announcement, one JSON object per line. A row that cannot be read is
 /// skipped and returned, so the caller can name it: the rest of the record
 /// is still worth having (STO-15).
@@ -156,6 +156,21 @@ fn records(tx: &ReadTx<'_>, source: &str) -> Result<(Vec<Record>, Vec<BadRow>), 
             a.asked_at,
             Some(a.display_id.to_string()),
             json!({ "ask": a }),
+        ));
+    }
+    // The same holds for the lead's progress updates (ADR 0072).
+    let updates = if member {
+        Vec::new()
+    } else {
+        keep(&mut skipped, tx.progress(u32::MAX)?)
+    };
+    for p in updates {
+        out.push(record(
+            p.ulid.to_string(),
+            "progress",
+            p.saved_at,
+            None,
+            json!({ "progress": p }),
         ));
     }
     let members = keep(&mut skipped, tx.members()?);

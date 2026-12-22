@@ -7,7 +7,7 @@ import { Empty, RefChips, StateChip } from "./components.tsx";
 import { attentionItems, rankAttention, teamKey } from "./model/attention.ts";
 import { livenessInfo, membersByCategory, sortTeams, type TeamModel } from "./model/teams.ts";
 import { href } from "./model/route.ts";
-import { afkChip } from "./model/status.ts";
+import { afkChip, freshnessText } from "./model/status.ts";
 
 export function Overview({ teams, asks, asksProblem, actions, loaded, neverPolled }: { teams: TeamModel[]; asks: readonly Ask[]; asksProblem: string | null; actions: boolean; loaded: boolean; neverPolled: boolean }) {
   const [search, setSearch] = useState("");
@@ -80,6 +80,11 @@ function TeamRow({ team, flag }: { team: TeamModel; flag: string }) {
           <StateChip word={lead.label} category={lead.category} />
         </div>
         <p className="sub">{facts.join(" · ")}</p>
+        {s.progress && (
+          <p className="tnow">
+            {s.progress.now} <span className="sub">({freshnessText(s.progress)})</span>
+          </p>
+        )}
         <RefChips refs={s.refs} />
       </div>
       <div className="strip">

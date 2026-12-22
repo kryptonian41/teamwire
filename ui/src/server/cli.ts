@@ -15,6 +15,7 @@ import {
   LogView,
   MetricsView,
   NAME_RE,
+  ProgressList,
   ROLE_NAME_RE,
   StatusAll,
   TEAM_NAME_RE,
@@ -36,6 +37,8 @@ export type CliCall =
   | { cmd: "factsShow"; repo: string; id: string }
   | { cmd: "metrics" }
   | { cmd: "metricsTeam"; team: string }
+  /** Every progress update of one team, newest first (teamwire ADR 0072). */
+  | { cmd: "progress"; team: string }
   | { cmd: "decisionsTeam"; team: string }
   /** Searches every team and archive. `text` is 1 to 200 characters and never starts with `-`. */
   | { cmd: "decisionsGrep"; text: string }
@@ -135,6 +138,8 @@ export function buildArgs(call: CliCall, home?: string): string[] {
       return [...prefix, "metrics", "--json"];
     case "metricsTeam":
       return [...prefix, "metrics", name("team", call.team), "--json"];
+    case "progress":
+      return [...prefix, "progress", name("team", call.team), "--all", "--json"];
     case "decisionsTeam":
       return [...prefix, "decisions", name("team", call.team), "--json"];
     case "decisionsGrep":
@@ -223,6 +228,8 @@ function schemaFor(call: CliCall): z.ZodType | null | "action" {
     case "factsShow":
     case "factsList":
       return FactsView;
+    case "progress":
+      return ProgressList;
     case "decisionsTeam":
     case "decisionsGrep":
     case "decisionsRef":
@@ -252,6 +259,7 @@ export interface CliOutput {
   eventsArchive: z.infer<typeof EventsView>;
   metrics: z.infer<typeof MetricsView>;
   metricsTeam: z.infer<typeof MetricsView>;
+  progress: z.infer<typeof ProgressList>;
   decisionsTeam: z.infer<typeof DecisionsView>;
   decisionsGrep: z.infer<typeof DecisionsView>;
   decisionsRef: z.infer<typeof DecisionsView>;

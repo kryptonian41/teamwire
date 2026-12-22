@@ -33,8 +33,8 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use teamwire_core::{
-    Actor, DeliveryState, DisplayId, Liveness, MessageType, Pid, Recipient, ReportState, Role,
-    SessionId, TeamName, TeamState, TicketRef, Timestamp,
+    Actor, DeliveryState, DisplayId, Liveness, MessageType, Pid, Progress, Recipient, ReportState,
+    Role, SessionId, TeamName, TeamState, TicketRef, Timestamp,
 };
 
 pub use lease::{WatchError, start, stop};
@@ -195,6 +195,16 @@ pub struct AfkView {
     pub decisions: u32,
 }
 
+/// One progress update of the lead, with how far behind it may be (ADR 0072).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProgressView {
+    #[serde(flatten)]
+    pub update: Progress,
+    pub age_s: u64,
+    /// The member results recorded after it was saved.
+    pub results_since: u32,
+}
+
 /// `teamwire status <team>` and `team_status`. Read-only.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StatusView {
@@ -207,6 +217,9 @@ pub struct StatusView {
     pub watch: WatchView,
     /// Set only for an AFK team.
     pub afk: Option<AfkView>,
+    /// The lead's newest progress update; `None` before the first one, and in
+    /// what a member reads.
+    pub progress: Option<ProgressView>,
     pub members: Vec<MemberView>,
     /// The last five messages.
     pub messages: Vec<MessageView>,
@@ -219,4 +232,4 @@ pub struct StatusView {
     pub errors: Vec<String>,
 }
 
-pub use status::status_with;
+pub use status::{progress_view, status_with};

@@ -44,6 +44,8 @@ const ADDED_COLUMNS: [&[(&str, &str)]; SCHEMA_VERSION as usize] = [
     // Version 15 adds the table `asks`. `ReadTx::asks` reads a database
     // without it as one with no asks, so no view stands in for it.
     &[],
+    // Version 16 adds the table `progress`, read the same way.
+    &[],
 ];
 
 /// Shows the columns that a database at version `db` lacks as NULL, on a

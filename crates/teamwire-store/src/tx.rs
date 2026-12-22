@@ -31,6 +31,7 @@ use crate::error::StoreError;
 ///   `finish_completion_delivery_with`, `deliver_completion_via_watch`,
 ///   `interrupt_stale_delivery`, `mark_result_received`.
 /// - ask: `open_ask`, `answer_ask`, `withdraw_ask`.
+/// - progress: `save_progress`.
 /// - verify and watch: `insert_verify_record`, `insert_waiver`,
 ///   `take_watch_lease`, `release_watch_lease`.
 /// - `record_event` writes any other event, `record_store_error` a
@@ -69,6 +70,7 @@ pub struct Tx<'a> {
 ///   `sent_to_since`, `inbox` (bodies with a hash flag), `unanswered_questions`,
 ///   `counter`, `counters`, `counter_floors`.
 /// - ask: `asks`, `ask`.
+/// - progress: `progress`, `results_since`.
 /// - delivery and completion: `delivery`, `deliveries_of`, `deliveries_for`,
 ///   `deliveries_in_states`; `completion`, `completions`, `completions_of`,
 ///   `latest_completion`, `completions_in_states`.

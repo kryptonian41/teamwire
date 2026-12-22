@@ -280,6 +280,7 @@ export type DecisionQuery = { grep: string } | { ref: string };
  * | `GET /api/metrics` | `MetricsView` for every live team and archive |
  * | `GET /api/teams/:team/timeline?after=SEQ` | `EventsView` from `teamwire events <team> [--after SEQ] --json`. `after` is optional, a non-negative integer |
  * | `GET /api/archives/:dir/timeline` | `EventsView` from `teamwire events <team> --archive <dir> --json`, the team taken from the archive entry |
+ * | `GET /api/teams/:team/progress` | `ProgressList` from `teamwire progress <team> --all --json` |
  * | `GET /api/teams/:team/decisions` | `DecisionsView` from `teamwire decisions <team> --json` |
  * | `GET /api/decisions?grep=TEXT` | `DecisionsView` from `teamwire decisions --grep TEXT --json`, across all teams. TEXT is 1 to 200 characters and does not start with `-` |
  * | `GET /api/decisions?ref=PROVIDER:ID` | `DecisionsView` from `teamwire decisions --ref=PROVIDER:ID --json`. Exactly one of `grep` and `ref` |
@@ -312,6 +313,7 @@ export const api = {
   teamTimeline: (team: string, after?: number) =>
     after === undefined ? `/api/teams/${team}/timeline` : `/api/teams/${team}/timeline?after=${after}`,
   archiveTimeline: (dir: string) => `/api/archives/${dir}/timeline`,
+  teamProgress: (team: string) => `/api/teams/${team}/progress`,
   teamDecisions: (team: string) => `/api/teams/${team}/decisions`,
   decisions: (q: DecisionQuery) =>
     "grep" in q ? `/api/decisions?grep=${encodeURIComponent(q.grep)}` : `/api/decisions?ref=${encodeURIComponent(q.ref)}`,

@@ -3,10 +3,11 @@
 use std::path::Path;
 use std::process::ExitCode;
 
-use teamwire_core::{Config, Liveness, Recipient, Role, TeamName};
+use teamwire_core::{Config, Liveness, Recipient, Role, TeamName, one_line};
 use teamwire_store::{Ctx, NO_DATABASE_HINT, Store, StoreError};
 use teamwire_watch::{ContextView, StatusView, UndeliveredResult, WatchState};
 
+use crate::cmd::progress::freshness;
 use crate::cmd::shared::{REFUSED, STORE, carries_member_identity, fail, home_or_refuse, say};
 use crate::cmd::teams::refs_suffix;
 use crate::wiring::Wiring;
@@ -40,7 +41,7 @@ fn liveness_text(liveness: Liveness) -> String {
     }
 }
 
-fn minutes(seconds: u64) -> String {
+pub(crate) fn minutes(seconds: u64) -> String {
     if seconds >= 3600 {
         format!("{}h{:02}m", seconds / 3600, (seconds % 3600) / 60)
     } else if seconds >= 60 {
@@ -134,6 +135,13 @@ fn render(view: &StatusView, role: Option<&Role>) -> String {
                 afk.decisions
             )
         });
+    }
+    if let Some(progress) = &view.progress {
+        out.push(format!(
+            "now: {} ({})",
+            one_line(&progress.update.now, 300),
+            freshness(progress)
+        ));
     }
     if let Some(lead) = &view.lead {
         let session = lead.session_id.as_ref().map_or("none", |s| s.as_str());
@@ -318,10 +326,12 @@ pub(crate) fn run(args: &StatusArgs, global: &Global, wiring: &Wiring) -> ExitCo
 }
 
 /// The lead's session id is the one value a member needs to speak as the
-/// lead, so a caller inside a member's session never sees it.
+/// lead, and the progress update is the lead's view of members' work
+/// (ADR 0072), so a caller inside a member's session never sees either.
 fn hide_lead_from_members(view: &mut StatusView) {
     if carries_member_identity() {
         view.lead = None;
+        view.progress = None;
     }
 }
 

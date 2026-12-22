@@ -1304,3 +1304,68 @@ fn of_two_answers_at_once_one_is_refused_and_named_the_other() {
         );
     }
 }
+
+/// `teamwire progress` end to end (ADR 0072): the lead saves, any session but
+/// a member's reads, and `status` shows the newest update with its age.
+#[test]
+fn a_lead_saves_progress_and_a_member_never_reads_it() {
+    const BOSS: Identity = Identity::Lead("boss-1");
+    let rig = Rig::new();
+    let read = ["progress", "alpha"];
+    assert_eq!(
+        text(&rig.run(&read, &BOSS).stdout),
+        "no progress update yet\n"
+    );
+    let save = |goal: Option<&'static str>, now: &'static str| {
+        let mut args = vec!["progress", "alpha", "--now", now];
+        args.extend(["--changed", "the fix is in", "--next", "the review"]);
+        args.extend(goal.iter().flat_map(|g| ["--goal", *g]));
+        args
+    };
+    for other in [BOSS, Identity::Nobody, Identity::Member("api")] {
+        let out = rig.run(&save(Some("ship it"), "building"), &other);
+        assert_eq!(out.status.code(), Some(1), "{}", text(&out.stderr));
+    }
+    for half in [
+        &["progress", "alpha", "--now", "x"][..],
+        &["progress", "alpha", "--goal", "x"],
+        &save(None, "a first update with no goal"),
+    ] {
+        assert_eq!(rig.run(half, &LEAD).status.code(), Some(3), "{half:?}");
+    }
+    for args in [save(Some("ship it"), "building"), save(None, "in review")] {
+        let out = rig.run(&args, &LEAD);
+        assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
+    }
+
+    let newest = text(&rig.run(&read, &BOSS).stdout);
+    assert!(
+        newest.contains("Now:      in review") && newest.contains("Goal:     ship it"),
+        "{newest}"
+    );
+    assert!(!newest.contains("building"), "{newest}");
+    let all = rig.run(&["progress", "alpha", "--all", "--json"], &BOSS);
+    let all: Value = serde_json::from_slice(&all.stdout).unwrap();
+    assert_eq!(
+        all.pointer("/progress/0/now"),
+        Some(&Value::from("in review"))
+    );
+    assert_eq!(
+        all.pointer("/progress/1/now"),
+        Some(&Value::from("building"))
+    );
+    assert_eq!(all.pointer("/progress/0/results_since"), Some(&0.into()));
+
+    let status = |who: &Identity| text(&rig.run(&["status", "alpha"], who).stdout);
+    let shown = status(&BOSS);
+    assert!(
+        shown.contains("now: in review (saved ") && shown.contains("0 results since)"),
+        "{shown}"
+    );
+    let member = Identity::Member("api");
+    assert!(!status(&member).contains("in review"));
+    assert_eq!(rig.run(&read, &member).status.code(), Some(1));
+    let export = |who: &Identity| text(&rig.run(&["export", "alpha"], who).stdout);
+    assert!(export(&BOSS).contains("teamwire.progress\""));
+    assert!(!export(&member).contains("in review"));
+}

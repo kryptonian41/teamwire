@@ -11,6 +11,7 @@ mod ask;
 mod evidence;
 mod facts;
 mod install;
+mod progress;
 
 pub(crate) use ask::{AnswerArgs, AskArgs, AsksArgs};
 pub(crate) use evidence::{
@@ -22,6 +23,7 @@ pub(crate) use facts::{
     FactsReasonArgs, FactsRetireArgs, FactsShowArgs, FactsUpdateArgs, RevisionFlags, WriteFlags,
 };
 pub(crate) use install::InstallArgs;
+pub(crate) use progress::ProgressArgs;
 
 #[derive(Parser)]
 #[command(
@@ -95,6 +97,8 @@ pub(crate) enum Command {
     Asks(AsksArgs),
     /// Store the user's answer to one ask and type it to the team's lead
     Answer(AnswerArgs),
+    /// Save where the team's work stands (lead), or print the newest update
+    Progress(ProgressArgs),
     /// The "Decisions I made" blocks of members' reports. Reads only.
     Decisions(DecisionsArgs),
     /// The fact sheet: graded facts and dated decisions, kept across teams.

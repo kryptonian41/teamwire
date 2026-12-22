@@ -1304,7 +1304,7 @@ metric-export writes `claim_metric_export` (whose `up_to: Option<u64>` limit sto
 `release_metric_claim`. The list is in the `Tx` doc comment
 (`crates/teamwire-store/src/tx.rs`).
 
-The schema is version 15: `crates/teamwire-store/src/schema/v1.sql` to `v15.sql`,
+The schema is version 16: `crates/teamwire-store/src/schema/v1.sql` to `v16.sql`,
 applied in order. Version 2 adds `team.closing_pid_started_at` and
 `metric_export.claimed_by_started_at`: the start time of the pid beside
 each, NULL when the platform could not read it (ADR 0002 decision 8).
@@ -1344,7 +1344,10 @@ store at version 14 makes an older binary refuse the team with exit 6. Version 1
 (`src/schema/v15.sql`) adds the table `asks` and rebuilds `events` the same way with three
 more types, `ask.opened`, `ask.answered` and `ask.withdrawn` (ADR 0071). `Tx::open_ask`,
 `answer_ask` and `withdraw_ask` write it, `ReadTx::asks` and `ask` read it, and `asks` finds
-none in a database that a read-only open left at an older version. The
+none in a database that a read-only open left at an older version. Version 16
+(`src/schema/v16.sql`) adds the table `progress` and nothing else (ADR 0072). `Tx::save_progress`
+writes it, `ReadTx::progress` reads it newest first, and `ReadTx::results_since` counts the
+completions after a time. The
 tables and columns are those in
 `ARCHITECTURE.md`, "Data model". Constraints
 that carry integrity:

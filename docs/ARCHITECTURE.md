@@ -125,7 +125,7 @@ All state for a team sits in `$TEAMWIRE_HOME/teams/<team>/`:
 | `$TEAMWIRE_HOME/locks/worktree-<sha256>.lock` | launch, close, reopen | An empty file, made if missing and never deleted. The hash names a repository's git common directory. Launch, close and reopen hold the kernel's `flock` on it, through `Platform::lock_file`, around each `git worktree add`, `remove` and `prune` they run in that repository, waiting at most 300 s. The lock ends with the holder's open file, so a killed holder leaves nothing held |
 | `$TEAMWIRE_HOME/locks/user-key.lock` | `teamwire user-key` | An empty file, made if missing and never deleted. A run holds the kernel's `flock` on it, through `Platform::lock_file`, from its first look at `user.key` to its write, so two runs at once agree on one key. The wait has no limit. The lock ends with the holder's open file, so a killed run holds nothing (ADR 0040) |
 
-The database tables (schema version 15; exact DDL is owned by the store
+The database tables (schema version 16; exact DDL is owned by the store
 crate and listed in `docs/api/core.md`):
 
 | Table | One row per | Key columns |
@@ -135,6 +135,7 @@ crate and listed in `docs/api/core.md`):
 | `messages` | message | `ulid`, `display_id` (unique), `sender` (`lead`, `user`, `user-relay` for a manager that relays the user's answer to an ask, a role, or `role@team` / `lead@team` for another team's agent), `client_key` (unique with sender), `seq` (unique with sender), `type`, `re`, `commit_sha`, `body`, `body_sha256`, `created_at` |
 | `deliveries` | message and recipient | `recipient` (as `sender`), `state` (`pending`, `handed_off`, `unconfirmed`, `undelivered`, `acked`), `attempts`, `route`, `error_code`, `error_detail`, `reminded_at`, `acked_at` |
 | `asks` | question the lead has for the user (ADR 0071) | `ulid`, `display_id` (unique, `a001`), `text`, `recommend`, `blocks`, `link`, `asked_at`, `state` (`open`, `answered`, `withdrawn`), `answer` (the user's words, or why it was withdrawn), `closed_at`, `answered_by` (`user`, `lead`, `manager`), `answer_session` |
+| `progress` | update the lead saved on where the work stands (ADR 0072), never changed | `seq`, `ulid`, `goal`, `now_text`, `changed`, `next_text`, `saved_at` |
 | `completions` | completion | `ulid`, `role`, `generation`, `n` (unique with role), `status`, `summary`, `final_message`, `final_source`, `report_state` (`pending`, `delivering`, `delivered`, `undelivered`, `unconfirmed`), `delivering_since`, `route`, `reason`, `reason_detail`, `result_sha256` |
 | `verify_records` | verify run per member | `role`, `head_sha`, `verdict`, `exit_code`, `seconds`, `flags`, `log_sha256` |
 | `waivers` | waived flag | `role`, `flag_id`, `head_sha`, `reason` |

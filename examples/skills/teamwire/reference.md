@@ -428,6 +428,27 @@ was wrong or out of date, do not stretch the answer. Open a new ask.
 
 A close refuses while an ask is open. An AFK run opens none.
 
+## Progress
+
+Each full update you write in chat is also saved, so the user finds it on the
+dashboard, their manager session can read it, and the next lead starts from it
+(ADR 0072):
+
+```bash
+teamwire progress <team> --goal "<end state>" --now "<where the work stands>" \
+  --changed "<since the last update, and your own choices>" --next "<what happens now>"
+teamwire progress <team>          # the newest one, with its age
+teamwire progress <team> --all    # every one, newest first
+```
+
+Give `--goal` the first time and when it changes. Otherwise the last one
+holds. Each text is at most 300 characters. When you lead several teams, save
+one update per team. What needs the user is an ask, not a part of the update.
+An AFK run saves updates too: they are the history the user reads on return.
+
+Every reader sees how many member results arrived after your update. When that
+is 3 or more and the state changed, save a new one.
+
 ## Verify flags
 
 Verify runs each `check` itself and records the real exit code. It flags

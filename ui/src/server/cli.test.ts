@@ -65,6 +65,7 @@ describe("buildArgs", () => {
     [{ cmd: "eventsArchive", team: "alpha", archive: "alpha-2026-10-07-153012-2" }, ["events", "alpha", "--archive", "alpha-2026-10-07-153012-2", "--json"]],
     [{ cmd: "metrics" }, ["metrics", "--json"]],
     [{ cmd: "metricsTeam", team: "alpha" }, ["metrics", "alpha", "--json"]],
+    [{ cmd: "progress", team: "alpha" }, ["progress", "alpha", "--all", "--json"]],
     [{ cmd: "decisionsTeam", team: "alpha" }, ["decisions", "alpha", "--json"]],
     [{ cmd: "decisionsGrep", text: "rounding rule" }, ["decisions", "--grep", "rounding rule", "--json"]],
     [{ cmd: "decisionsRef", ref: "linear:GKA-580" }, ["decisions", "--ref=linear:GKA-580", "--json"]],
@@ -176,6 +177,7 @@ describe("buildArgs for decisions and team metrics", () => {
   test("refuses a bad team name", () => {
     for (const team of ["../x", "a-b", "Alpha", "", "-x"]) {
       expect(() => buildArgs({ cmd: "decisionsTeam", team })).toThrow();
+      expect(() => buildArgs({ cmd: "progress", team })).toThrow();
       expect(() => buildArgs({ cmd: "metricsTeam", team })).toThrow();
     }
   });

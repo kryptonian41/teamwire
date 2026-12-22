@@ -174,6 +174,14 @@ Each one has a test named in `docs/failure-modes.md`.
 | ASK-4 | MUST | `teamwire asks` lists the open asks of every team that is not closed, writes nothing, and refuses a member's session. | ADR 0071 decision 9; cli `a_lead_asks_and_a_manager_session_lists_and_answers` |
 | ASK-5 | MUST | A whole-team close refuses while an ask is open, unless `--abandon` gives a reason. | ADR 0071 decision 8; `crates/teamwire-close/tests/outcome.rs` `an_open_ask_stops_the_close_until_it_is_withdrawn_or_abandoned` |
 
+### Progress updates (PRG)
+
+| ID | Level | Requirement | Source |
+| --- | --- | --- | --- |
+| PRG-1 | MUST | The lead saves where the work stands with `teamwire progress`. Only the team's recorded lead session may. A save adds a row, and no row changes. | ADR 0072 decisions 1, 3; `crates/teamwire-msg/tests/progress.rs` `an_older_update_stays_and_the_goal_holds_until_a_new_one` |
+| PRG-2 | MUST | Every place that shows an update shows its age and the number of member results recorded after it. | ADR 0072 decision 5; `crates/teamwire-watch/tests/status.rs` `the_newest_update_shows_its_age_and_the_results_after_it` |
+| PRG-3 | MUST | A member's session never reads an update: `teamwire progress` refuses it, and `status`, `team_status` and `export` leave it out. | ADR 0072 decision 6; cli `a_lead_saves_progress_and_a_member_never_reads_it` |
+
 ### Watch and status (WAT)
 
 | Id | Level | Requirement | Source |

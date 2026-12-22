@@ -4,7 +4,6 @@ This skill was written for Claude Code. These changes hold in every section.
 
 - **Start pi in a herdr or tmux pane**, with teamwire's lead package loaded.
   `teamwire install --harness pi` adds the package, and pi loads it at start.
-  Without it, a launch of a new team refuses with `lead_setup_missing`.
 - **Your tools** are `mcp__teamwire__team_send`, `mcp__teamwire__team_resend`,
   `mcp__teamwire__team_status`, `mcp__teamwire__team_members`,
   `mcp__teamwire__team_log`, `mcp__teamwire__team_teams`,

@@ -59,7 +59,7 @@ pub(crate) fn run(args: &AskArgs, global: &Global, wiring: &Wiring) -> ExitCode 
     }
 }
 
-fn prove_the_lead(ctx: &mut Ctx<'_>) -> Result<(), AskError> {
+pub(crate) fn prove_the_lead(ctx: &mut Ctx<'_>) -> Result<(), AskError> {
     match prove_actor_logged(ctx, &caller_env(Some("lead".to_owned()))) {
         Ok(Actor::Lead) => Ok(()),
         Ok(_) => Err(SendError::Refused(Refusal::Identity).into()),

@@ -364,6 +364,7 @@ Next:      <what happens now>
 
 Ask each question in full once, below the update. Then keep only its line
 until the user answers. A message the user typed gets a normal answer.
+Save each full update with `teamwire progress` ("Progress" in `reference.md`).
 
 ### Messages
 

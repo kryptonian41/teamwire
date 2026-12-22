@@ -27,6 +27,7 @@ mod member;
 mod message;
 mod older;
 mod places;
+mod progress;
 mod received;
 mod reopen;
 mod restore;
@@ -60,6 +61,7 @@ pub use message::{InboxEntry, MessageFilter, NewMessage, SentRecord, StoredMessa
 pub use places::{
     TeamDb, archive_name_ok, newest_archive, restore_lock_path, restoring_dir, team_databases,
 };
+pub use progress::NewProgress;
 pub use received::ReceivedMessage;
 pub use reopen::RunOptions;
 pub use restore::ClosedBranch;
@@ -73,7 +75,7 @@ pub use verify::{NewVerifyRecord, VerifyRow, Waiver};
 pub use watch::{Announcement, LeaseOutcome, WatchLease};
 
 /// The schema version this binary writes.
-pub const SCHEMA_VERSION: u32 = 15;
+pub const SCHEMA_VERSION: u32 = 16;
 
 /// The DDL of schema version 1.
 pub const SCHEMA_V1_SQL: &str = include_str!("schema/v1.sql");
@@ -139,6 +141,9 @@ pub const SCHEMA_V14_SQL: &str = include_str!("schema/v14.sql");
 /// rebuilt with the three ask types in its type list (ADR 0071).
 pub const SCHEMA_V15_SQL: &str = include_str!("schema/v15.sql");
 
+/// The DDL that takes version 15 to 16: the `progress` table (ADR 0072).
+pub const SCHEMA_V16_SQL: &str = include_str!("schema/v16.sql");
+
 #[cfg(test)]
 mod tests {
     use teamwire_core::{
@@ -146,8 +151,9 @@ mod tests {
         MessageType, Mode, ReportState, Route,
     };
 
-    const TABLES: [&str; 13] = [
+    const TABLES: [&str; 14] = [
         "asks",
+        "progress",
         "team",
         "members",
         "messages",

@@ -5,19 +5,19 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use teamwire_core::{
-    DeliveryErrorCode, DeliveryState, Liveness, Member, MemberState, Recipient, ReportState, Role,
-    SessionId, Timestamp, one_line,
+    DeliveryErrorCode, DeliveryState, Liveness, Member, MemberState, Progress, Recipient,
+    ReportState, Role, SessionId, Timestamp, one_line,
 };
 use teamwire_deliver::{AttemptHistory, watch_lease_is_dead};
 use teamwire_store::{
-    CompletionRecord, Ctx, Party, ReadTx, StoreError, WRITER_VERSION, database_path,
+    CompletionRecord, Ctx, Listing, Party, ReadTx, StoreError, WRITER_VERSION, database_path,
 };
 
 use crate::observe::{Activity, Listings, Seen, observe};
 use crate::text::result_path;
 use crate::{
-    HeldDelivery, LeadView, MemberView, MessageView, StatusView, StuckDelivery, UNREAD_AFTER,
-    UnansweredQuestion, UndeliveredResult, UnreadDelivery, WatchState, WatchView,
+    HeldDelivery, LeadView, MemberView, MessageView, ProgressView, StatusView, StuckDelivery,
+    UNREAD_AFTER, UnansweredQuestion, UndeliveredResult, UnreadDelivery, WatchState, WatchView,
 };
 
 /// The longest message excerpt status shows.
@@ -45,6 +45,19 @@ fn seconds(span: Duration) -> u64 {
     span.as_secs()
 }
 
+/// `update` with its age at `now` and the results recorded after it.
+pub fn progress_view(
+    tx: &ReadTx<'_>,
+    update: Progress,
+    now: Timestamp,
+) -> Result<ProgressView, StoreError> {
+    Ok(ProgressView {
+        age_s: seconds(now.saturating_since(update.saved_at)),
+        results_since: tx.results_since(update.saved_at)?,
+        update,
+    })
+}
+
 fn read_rows(tx: &ReadTx<'_>, ctx: &Ctx<'_>, now: Timestamp) -> Result<Rows, StoreError> {
     let mut view = StatusView::default();
     let Some(team) = tx.team()? else {
@@ -66,6 +79,18 @@ fn read_rows(tx: &ReadTx<'_>, ctx: &Ctx<'_>, now: Timestamp) -> Result<Rows, Sto
     view.afk = team
         .afk_budget_ends_at
         .map(|ends| crate::afk::view(&team_dir, ends, now));
+    match tx.progress(1)? {
+        Listing { bad, .. } if !bad.is_empty() => view
+            .errors
+            .push("the newest progress update could not be read".to_owned()),
+        Listing { items, .. } => {
+            view.progress = items
+                .into_iter()
+                .next()
+                .map(|p| progress_view(tx, p, now))
+                .transpose()?;
+        }
+    }
     view.lead = Some(LeadView {
         session_id: team.lead_session.clone(),
         liveness: Liveness::Unknown,

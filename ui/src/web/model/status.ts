@@ -2,7 +2,7 @@
 // worked example in the brief is a test.
 
 import { AFK_FILE_NAMES, type AfkFileName, type FileRef } from "../../shared/api.ts";
-import type { AfkView, LogDelivery, LogMessage, MemberView, RosterMember, StatusView, TicketRef } from "../../shared/teamwire.ts";
+import type { AfkView, LogDelivery, LogMessage, MemberView, ProgressUpdate, RosterMember, StatusView, TicketRef } from "../../shared/teamwire.ts";
 
 /** Seconds as `4 s`, `12 min` or `1 h 12 min`. */
 export function spanText(seconds: number): string {
@@ -35,6 +35,10 @@ export function afkLine(afk: AfkView, timeZone?: string): string {
   const decisions = plural(afk.decisions, "decision");
   return afk.spent ? `AFK budget spent at ${ends} · ${decisions}` : `AFK run · ${spanText(afk.seconds_left)} left · ends ${ends} · ${decisions}`;
 }
+
+/** How far behind a progress update may be: `saved 40 min ago, 2 results since`. */
+export const freshnessText = (p: Pick<ProgressUpdate, "age_s" | "results_since">): string =>
+  `saved ${spanText(p.age_s)} ago, ${plural(p.results_since, "result")} since`;
 
 /** The short chip on an Overview card. */
 export function afkChip(afk: AfkView): string {

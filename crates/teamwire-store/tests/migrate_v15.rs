@@ -105,8 +105,8 @@ fn a_version_14_store_migrates_keeps_every_event_and_takes_the_ask_events() {
     assert_eq!(before.len(), 3);
 
     let store = Store::open(home.path(), &team()).unwrap();
-    assert_eq!(SCHEMA_VERSION, 15);
-    assert_eq!(store.schema_version().unwrap(), 15);
+    assert_eq!(SCHEMA_VERSION, 16);
+    assert_eq!(store.schema_version().unwrap(), 16);
     let asks = store.read(|tx| tx.asks()?.all_or_corrupt()).unwrap();
     assert!(asks.is_empty());
     drop(store);

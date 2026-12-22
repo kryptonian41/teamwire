@@ -152,12 +152,12 @@ const RAW_PLAN_REVIEWER: &str = "INSERT INTO members (role, title, kind, mode, h
 /// `member.woken` event type (ADR 0043), version 12 the three dialog event
 /// types (ADR 0052), version 13 the `reconciler` kind with the `quiet`
 /// and `set_label` columns of `members`, version 14 the `team.restored`
-/// and `member.worktree_readded` event types (ADR 0065), and version 15 the
-/// `asks` table with its three event types (ADR 0071), so a store opened
-/// here ends at version 15.
+/// and `member.worktree_readded` event types (ADR 0065), version 15 the
+/// `asks` table with its three event types (ADR 0071), and version 16 the
+/// `progress` table (ADR 0072), so a store opened here ends at version 16.
 #[test]
-fn this_build_is_at_schema_version_15() {
-    assert_eq!(SCHEMA_VERSION, 15);
+fn this_build_is_at_schema_version_16() {
+    assert_eq!(SCHEMA_VERSION, 16);
 }
 
 #[test]

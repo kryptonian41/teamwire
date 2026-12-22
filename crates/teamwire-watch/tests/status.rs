@@ -712,3 +712,38 @@ fn status_role_shows_the_current_tool_and_its_duration() {
         "a blocked member is not working"
     );
 }
+
+/// ADR 0072: a reader sees how far behind the lead's newest update may be.
+#[test]
+fn the_newest_update_shows_its_age_and_the_results_after_it() {
+    let mut bed = busy_team();
+    assert_eq!(status_of(&bed, None).progress, None);
+    let save = |bed: &mut Bed, now: &str| {
+        let at = bed.clock.now();
+        let new = teamwire_store::NewProgress {
+            goal: "ship".to_owned(),
+            now: now.to_owned(),
+            changed: "started".to_owned(),
+            next: "review".to_owned(),
+        };
+        assert!(bed.store.write(|tx| tx.save_progress(at, &new)).unwrap());
+    };
+    bed.complete("api", CompletionStatus::Done);
+    bed.age(std::time::Duration::from_secs(5));
+    save(&mut bed, "building");
+    let fresh = status_of(&bed, None).progress.unwrap();
+    assert_eq!((fresh.age_s, fresh.results_since), (0, 0));
+
+    bed.age(std::time::Duration::from_secs(60));
+    bed.complete("web", CompletionStatus::Done);
+    let behind = status_of(&bed, None).progress.unwrap();
+    assert_eq!((behind.age_s, behind.results_since), (60, 1));
+
+    bed.age(std::time::Duration::from_secs(1));
+    save(&mut bed, "in review");
+    let newest = status_of(&bed, None).progress.unwrap();
+    assert_eq!(
+        (newest.update.now.as_str(), newest.results_since),
+        ("in review", 0)
+    );
+}

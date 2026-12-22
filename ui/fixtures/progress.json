@@ -1,0 +1,34 @@
+{
+  "progress": [
+    {
+      "ulid": "01KD30000000000000000PRG03",
+      "goal": "Refunds work end to end, with a ledger entry for each",
+      "now": "The refund endpoint is built; the screen is late",
+      "changed": "The fraud check found refunds above the captured amount, and I sent it to the member that owns the endpoint",
+      "next": "Review the diff once the screen is done",
+      "saved_at": "2026-10-13T06:35:00.000Z",
+      "age_s": 2400,
+      "results_since": 2
+    },
+    {
+      "ulid": "01KD30000000000000000PRG02",
+      "goal": "Refunds work end to end, with a ledger entry for each",
+      "now": "Five members are building",
+      "changed": "The plan review found two files with no owner, and both have one now",
+      "next": "Wait for the ledger entries",
+      "saved_at": "2026-10-13T06:05:00.000Z",
+      "age_s": 4200,
+      "results_since": 3
+    },
+    {
+      "ulid": "01KD30000000000000000PRG01",
+      "goal": "Refunds work end to end",
+      "now": "The plan is in review",
+      "changed": "The work is split over five members",
+      "next": "Launch the builders",
+      "saved_at": "2026-10-13T05:40:00.000Z",
+      "age_s": 5700,
+      "results_since": 4
+    }
+  ]
+}

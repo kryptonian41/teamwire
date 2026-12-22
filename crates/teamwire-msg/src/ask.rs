@@ -88,7 +88,7 @@ pub fn prove_answerer(ctx: &Ctx<'_>, env: &CallerEnv) -> Result<Answerer, Refusa
 }
 
 /// `text` trimmed, or why it cannot be stored.
-fn checked(what: &str, text: &str, max: usize) -> Result<String, AskError> {
+pub(crate) fn checked(what: &str, text: &str, max: usize) -> Result<String, AskError> {
     let text = text.trim();
     let got = text.chars().count();
     if text.is_empty() {

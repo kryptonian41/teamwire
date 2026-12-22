@@ -31,9 +31,11 @@ pub(crate) fn run(
         "team_status" => {
             let mut view = teamwire_watch::status_with(ctx, None);
             // The lead session id is what a member would need to speak as the
-            // lead, so a member's view of the team leaves it out.
+            // lead, and the progress update is the lead's view of members'
+            // work (ADR 0072), so a member's view leaves both out.
             if matches!(actor, Actor::Member(_)) {
                 view.lead = None;
+                view.progress = None;
             }
             // The text names each member, as the structured view does: a
             // model that reads only the text must see who is in which

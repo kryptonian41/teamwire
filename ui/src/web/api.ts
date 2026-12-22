@@ -29,12 +29,15 @@ import {
   LogView as LogViewSchema,
   MetricsView as MetricsViewSchema,
   AsksView,
+  ProgressList as ProgressListSchema,
   StatusAll,
   TeamsList,
   type EventsView,
+  type ProgressList,
 } from "../shared/teamwire.ts";
 import statusFixture from "../../fixtures/status.json";
 import teamsFixture from "../../fixtures/teams.json";
+import progressFixture from "../../fixtures/progress.json";
 import asksFixture from "../../fixtures/asks.json";
 import eventsFixture from "../../fixtures/events.json";
 import logFixture from "../../fixtures/log.json";
@@ -82,6 +85,7 @@ export interface ApiClient {
   /** Rows after `after` when given, else every row, oldest first. */
   teamTimeline(team: string, after?: number): Promise<EventsView>;
   archiveTimeline(dir: string): Promise<EventsView>;
+  teamProgress(team: string): Promise<ProgressList>;
   teamDecisions(team: string): Promise<DecisionsView>;
   /** Across every team and archive. */
   searchDecisions(query: DecisionQuery): Promise<DecisionsView>;
@@ -162,6 +166,7 @@ export const httpClient: ApiClient = {
   metrics: async () => MetricsViewSchema.parse(await getJson(api.metrics())),
   teamTimeline: async (team, after) => EventsViewSchema.parse(await getJson(api.teamTimeline(team, after))),
   archiveTimeline: async (dir) => EventsViewSchema.parse(await getJson(api.archiveTimeline(dir))),
+  teamProgress: async (team) => ProgressListSchema.parse(await getJson(api.teamProgress(team))),
   teamDecisions: async (team) => DecisionsViewSchema.parse(await getJson(api.teamDecisions(team))),
   searchDecisions: async (q) => DecisionsViewSchema.parse(await getJson(api.decisions(q))),
   teamMetrics: async (team) => MetricsViewSchema.parse(await getJson(api.teamMetrics(team))),
@@ -183,6 +188,7 @@ export const MOCK_INTERVAL_MS = 5000;
 const baseStatus = StatusAll.parse(statusFixture);
 const baseTeams = TeamsList.parse(teamsFixture).teams;
 const baseAsks = AsksView.parse(asksFixture).asks;
+const baseProgress = ProgressListSchema.parse(progressFixture);
 const baseLog = LogViewSchema.parse(logFixture);
 const baseEvents = EventsViewSchema.parse(eventsFixture);
 const baseMetrics = MetricsViewSchema.parse(metricsFixture);
@@ -272,6 +278,7 @@ export const mockClient: ApiClient = {
       : { team, source: "live", archive: null, last_seq: 0, events: [], errors: [] },
   // Every mock archive shows the one fixture timeline.
   archiveTimeline: async (dir) => ({ ...baseEvents, source: "archive", archive: dir }),
+  teamProgress: async (team) => (team === "payments" ? baseProgress : { progress: [] }),
   teamDecisions: async (team) => ({ ...baseDecisions, teams: baseDecisions.teams.filter((t) => t.team === team) }),
   searchDecisions: mockSearchDecisions,
   teamMetrics: async (team) => ({ ...baseMetrics, metrics: baseMetrics.metrics.filter((m) => m.labels.some(([k, v]) => k === "team" && v === team)) }),

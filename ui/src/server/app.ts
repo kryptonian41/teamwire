@@ -128,6 +128,7 @@ export function createApp(deps: AppDeps): App {
       }
       return cliResponse(await deps.run(raw === null ? { cmd: "events", team } : { cmd: "events", team, after: Number(raw) }));
     }
+    if (what === "progress" && rest.length === 1) return cliResponse(await deps.run({ cmd: "progress", team }));
     if (what === "decisions" && rest.length === 1) return cliResponse(await deps.run({ cmd: "decisionsTeam", team }));
     if (what === "metrics" && rest.length === 1) return await teamMetrics(team);
     if (what === "files" && rest.length === 1) return json(await listFiles(dir));

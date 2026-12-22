@@ -37,7 +37,7 @@ covers the Rust code. Its cargo commands and gates do not cover this folder.
   at start, and `teamwire user-key` worked). Off, every action route answers
   404 and the page shows no action control. The server runs `teamwire` with
   exactly these argument forms and no others: `status --json`, `status <team> --role <role> --json`,
-  `teams --json`, `asks --json`, `log <team> --json`, `metrics --json`, `metrics <team> --json`,
+  `teams --json`, `asks --json`, `progress <team> --all --json`, `log <team> --json`, `metrics --json`, `metrics <team> --json`,
   `events <team> [--after <seq>] --json`, `events <team> --archive <dir> --json`,
   `decisions <team> --json`, `decisions --grep <text> --json`,
   `decisions --ref=<provider>:<id> --json`,

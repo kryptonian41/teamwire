@@ -315,7 +315,16 @@ async fn done_records_a_completion_and_refuses_an_unknown_status() {
 
 #[tokio::test]
 async fn status_members_and_log_read_the_team() {
-    let (_rig, api, web) = two_members().await;
+    let (mut rig, api, web) = two_members().await;
+    let new = teamwire_store::NewProgress {
+        goal: "ship".to_owned(),
+        now: "in review".to_owned(),
+        changed: "built".to_owned(),
+        next: "merge".to_owned(),
+    };
+    let at = teamwire_core::Timestamp::from_unix_millis(1_790_000_000_000).unwrap();
+    let saved = rig.store.write(|tx| tx.save_progress(at, &new)).unwrap();
+    assert!(saved);
     call(
         &api,
         "team_send",
@@ -328,6 +337,11 @@ async fn status_members_and_log_read_the_team() {
     assert_eq!(out["members"].as_array().unwrap().len(), 2);
     // The lead session id is what a member would need to speak as the lead.
     assert!(out["lead"].is_null(), "{out}");
+    // The lead's update is its view of members' work (ADR 0072).
+    assert!(out["progress"].is_null(), "{out}");
+    let lead = rig.client(McpCaller::Lead).await;
+    let status = call(&lead, "team_status", json!({"team": "alpha"})).await;
+    assert_eq!(ok(&status)["progress"]["now"], "in review");
     let members = call(&api, "team_members", json!({})).await;
     let out = ok(&members);
     let entry = &out["members"][0];

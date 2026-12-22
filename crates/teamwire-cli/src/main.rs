@@ -49,6 +49,7 @@ mod cmd {
     pub(crate) mod models;
     pub(crate) mod pr_watch;
     pub(crate) mod preset;
+    pub(crate) mod progress;
     pub(crate) mod received;
     pub(crate) mod reopen;
     pub(crate) mod resend;
@@ -78,9 +79,9 @@ pub(crate) use args::{
     FactsCheckArgs, FactsCommand, FactsListArgs, FactsReasonArgs, FactsRetireArgs, FactsShowArgs,
     FactsUpdateArgs, Global, HandoffArgs, HookArgs, HookCommand, HookTarget, InboxArgs,
     InstallArgs, LaunchArgs, LeadArgs, LogArgs, McpArgs, MembersArgs, MetricsArgs, MetricsCommand,
-    ModelsArgs, PrWatchArgs, PresetArgs, ReceivedArgs, ReopenArgs, ResendArgs, RevisionFlags,
-    SendArgs, SpeckitArgs, SpeckitCommand, SpeckitDraftArgs, StatusArgs, TeamsArgs, UninstallArgs,
-    VerifyArgs, WatchArgs, WriteFlags,
+    ModelsArgs, PrWatchArgs, PresetArgs, ProgressArgs, ReceivedArgs, ReopenArgs, ResendArgs,
+    RevisionFlags, SendArgs, SpeckitArgs, SpeckitCommand, SpeckitDraftArgs, StatusArgs, TeamsArgs,
+    UninstallArgs, VerifyArgs, WatchArgs, WriteFlags,
 };
 
 fn main() -> ExitCode {
@@ -119,6 +120,7 @@ fn main() -> ExitCode {
         Command::Ask(a) => cmd::ask::run(a, global, &wiring),
         Command::Asks(a) => cmd::asks::run(a, global, &wiring),
         Command::Answer(a) => cmd::answer::run(a, global, &wiring),
+        Command::Progress(a) => cmd::progress::run(a, global, &wiring),
         Command::Decisions(a) => cmd::decisions::run(a, global, &wiring),
         Command::Facts(a) => cmd::facts::run(a, global, &wiring),
         Command::Lead(a) => cmd::lead::run(a, global, &wiring),

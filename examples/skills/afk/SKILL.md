@@ -168,6 +168,9 @@ this in the report, so the user can see which checks the run skipped.
 
 ## 6. While the team works
 
+- Save an update with `teamwire progress` when a stage ends or the plan
+  changes ("Progress" in the teamwire skill's `reference.md`). The user reads
+  them on return.
 - Answer a member's question in the turn it arrives. When the plan answers
   it, point at the line. When a scout knows the area, tell the member to ask
   that scout. Otherwise decide, and add a `D` entry. Never leave a question

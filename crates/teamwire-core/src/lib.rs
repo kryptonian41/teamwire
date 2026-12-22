@@ -31,6 +31,7 @@ pub mod message;
 pub mod models;
 pub mod names;
 pub mod platform;
+pub mod progress;
 pub mod registry;
 pub mod sanitize;
 pub mod screen;
@@ -88,6 +89,7 @@ pub use platform::{
     Clock, Command, FileLock, HoldInfo, Platform, PlatformError, PlatformErrorCode, ReleaseOutcome,
     RunOutput, SleepHold,
 };
+pub use progress::{PROGRESS_MAX, Progress};
 pub use registry::{Registry, RegistryError};
 pub use sanitize::{OneLine, one_line};
 pub use secret::{RedactedEnv, is_secret_name};

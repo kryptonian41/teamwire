@@ -5,6 +5,7 @@
     "state": "open",
     "lead": { "session_id": "11111111-2222-4333-8444-555555555555", "liveness": { "alive": "working" } },
     "watch": { "state": "running", "pid": 4242, "heartbeat_age_s": 12 },
+    "progress": {"ulid": "01KD30000000000000000PRG03", "goal": "Refunds work end to end, with a ledger entry for each", "now": "The refund endpoint is built; the screen is late", "changed": "The fraud check found refunds above the captured amount, and I sent it to the member that owns the endpoint", "next": "Review the diff once the screen is done", "saved_at": "2026-10-13T06:35:00.000Z", "age_s": 2400, "results_since": 2},
     "members": [
       { "role": "api", "title": "Build refund endpoint", "state": "working", "generation": 1, "age_s": 1240, "started_by": "0.4.0", "older_build": false, "deadline_s": 3600, "result": null, "branch": "payments/api", "resume_command": null },
       { "role": "ledger", "title": "Write ledger entries", "state": "done(done)", "generation": 2, "age_s": 610, "started_by": "0.4.0", "older_build": false, "deadline_s": 3600, "result": "delivered", "branch": "payments/ledger", "resume_command": null, "context": { "tokens": 450000, "window": 1000000, "pct": 45, "handoff_at": 400000 } },

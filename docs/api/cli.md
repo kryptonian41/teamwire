@@ -27,7 +27,7 @@ These refuse a caller that carries a member identity (`TEAMWIRE_TOKEN`,
 an empty variable counts as unset for every command) with
 `refused.identity`, exit 1, before opening the store: `launch` (any, with or
 without `--add`; only `--dry-run` is allowed, because it creates nothing),
-`reopen`, `handoff` (except `--guide`), `afk start`, `received`, `ask`, `asks`, `watch` (with or without `--once`,
+`reopen`, `handoff` (except `--guide`), `afk start`, `received`, `ask`, `asks`, `progress`, `watch` (with or without `--once`,
 because a single poll takes the lease and uses up announcement keys the lead's
 watch would then never print), `close` (except `--dry-run`),
 `amend`, `ui`, `dialog show`, `dialog answer` and `verify --waive`. `dialog answer`
@@ -1267,6 +1267,29 @@ is printed as `send` prints it. The exit code is `send`'s: 4 or 5 means the
 answer is stored and the line did not surely arrive. Do not answer again: the
 lead's hook lists it, also after a sender that died, from 60 seconds on. A closed ask is refused with `refused.ask_closed`, exit
 1, and the first answer is printed.
+
+### `teamwire progress <team> --now T --changed T --next T [--goal T]`
+
+Saves where the team's work stands (ADR 0072) and prints `saved`. The caller
+is the team's recorded lead session; any other is refused with
+`refused.identity`. Each text is 1 to 300 characters. Without `--goal`, the
+last goal holds; the first update of a team needs one, exit 3. A team that is
+not open takes none. No update is ever changed.
+
+### `teamwire progress <team> [--all] [--json]`
+
+The newest update, or with `--all` every update, newest first. Reads only. It
+needs no proof, but a member's session is refused with `refused.identity`.
+Each prints its time, its age, the number of member results recorded since,
+and its four texts. With none, it prints `no progress update yet`.
+
+`--json` prints `{"progress": [...]}`. Each has `ulid`, `goal`, `now`,
+`changed`, `next`, `saved_at`, `age_s` and `results_since`. Exit 6 when an
+update could not be read; the rest is still printed.
+
+`teamwire status <team>` prints the newest one's `now` with the same age and
+count, and its `--json` has the same object as `progress`, or `null` with no
+update and in a member's session.
 
 ### `teamwire log <team> [--role ROLE] [--json]`
 
