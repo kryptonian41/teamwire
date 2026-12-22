@@ -28,6 +28,8 @@ export const TEAM_NAME_RE = /^[a-z][a-z0-9]{0,11}$/;
 export const ROLE_NAME_RE = /^[a-z][a-z0-9_]{0,15}$/;
 
 export const DISPLAY_ID_RE = /^m[0-9]+$/;
+/** Ask ids, such as `a003`. */
+export const ASK_ID_RE = /^a[0-9]{3,9}$/;
 
 /**
  * A sender or recipient: `lead`, a role, or `<role>@<team>` / `lead@<team>`
@@ -309,6 +311,28 @@ export const DecisionTeam = z.object({
   members: z.array(DecisionMember),
 });
 
+/**
+ * One open question a lead has for the user (teamwire ADR 0071). The page
+ * reads open ones only, so the answer's fields are left out.
+ */
+export const Ask = z.object({
+  team: z.string(),
+  title: z.string(),
+  age_s: count,
+  /** `a001`, within the team. */
+  display_id: z.string(),
+  text: z.string(),
+  /** What the lead recommends. */
+  recommend: z.string(),
+  /** What waits for the answer. */
+  blocks: z.string(),
+  /** A URL or a path, as the lead wrote it. */
+  link: z.string().nullable(),
+});
+
+/** `teamwire asks --json`, oldest first. */
+export const AsksView = z.object({ asks: z.array(Ask) });
+
 /** `teamwire decisions [<team>] [--ref REF] [--grep TEXT] --json`, oldest team first. */
 export const DecisionsView = z.object({
   teams: z.array(DecisionTeam),
@@ -368,6 +392,7 @@ export const EventsView = z.object({
   errors: z.array(z.string()),
 });
 
+export type Ask = z.infer<typeof Ask>;
 export type TeamState = z.infer<typeof TeamState>;
 export type PlaceState = z.infer<typeof PlaceState>;
 export type ReportState = z.infer<typeof ReportState>;

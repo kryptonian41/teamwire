@@ -1,0 +1,24 @@
+{
+  "asks": [
+    {
+      "team": "payments", "title": "Refund flow rewrite", "age_s": 5400,
+      "ulid": "01K5ASK0000000000000000001", "display_id": "a001",
+      "text": "Can refunds over 500 dollars skip the manual review step?",
+      "recommend": "no: keep the review until the fraud rules are checked",
+      "blocks": "the refund endpoint's acceptance test",
+      "link": "https://example.com/payments/pull/12",
+      "asked_at": "2026-10-08T09:00:00.000Z", "state": "open",
+      "answer": null, "closed_at": null, "answered_by": null, "answer_session": null
+    },
+    {
+      "team": "docs", "title": "Docs refresh", "age_s": 300,
+      "ulid": "01K5ASK0000000000000000002", "display_id": "a002",
+      "text": "Merge the docs branch now?",
+      "recommend": "yes, the reviewer found nothing",
+      "blocks": "closing the team",
+      "link": "/tmp/docs/report.md",
+      "asked_at": "2026-10-08T10:25:00.000Z", "state": "open",
+      "answer": null, "closed_at": null, "answered_by": null, "answer_session": null
+    }
+  ]
+}

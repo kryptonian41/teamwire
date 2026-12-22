@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { Icon, ListSearch } from "./Navigation.tsx";
+import type { Ask } from "../shared/teamwire.ts";
+import { Asks } from "./Asks.tsx";
 import { Attention } from "./Attention.tsx";
 import { Empty, RefChips, StateChip } from "./components.tsx";
 import { attentionItems, rankAttention, teamKey } from "./model/attention.ts";
@@ -7,7 +9,7 @@ import { livenessInfo, membersByCategory, sortTeams, type TeamModel } from "./mo
 import { href } from "./model/route.ts";
 import { afkChip } from "./model/status.ts";
 
-export function Overview({ teams, loaded, neverPolled }: { teams: TeamModel[]; loaded: boolean; neverPolled: boolean }) {
+export function Overview({ teams, asks, actions, loaded, neverPolled }: { teams: TeamModel[]; asks: readonly Ask[]; actions: boolean; loaded: boolean; neverPolled: boolean }) {
   const [search, setSearch] = useState("");
   if (!loaded) return <Empty title="Waiting for the first poll…" />;
   // An empty list from a failed poll says nothing about the home.
@@ -41,6 +43,8 @@ export function Overview({ teams, loaded, neverPolled }: { teams: TeamModel[]; l
         </div>
         <ListSearch label="Search teams or roles" value={search} onChange={setSearch} />
       </div>
+      {/* Every open question shows whatever the search says: a team waits on each. */}
+      <Asks asks={asks} actions={actions} showTeam />
       {sorted.length === 0 ? (
         <Empty title="No matching teams">Try another team name or member role.</Empty>
       ) : (

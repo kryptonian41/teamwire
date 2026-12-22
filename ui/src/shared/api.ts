@@ -11,7 +11,7 @@
 
 import { z } from "zod";
 import { memoryParams, type MemoryQuery } from "./memory.ts";
-import { ROLE_NAME_RE, type DecisionsView, type EventsView, type LogView, type MetricsView, type StatusView, type TeamEntry } from "./teamwire.ts";
+import { ASK_ID_RE, ROLE_NAME_RE, type Ask, type DecisionsView, type EventsView, type LogView, type MetricsView, type StatusView, type TeamEntry } from "./teamwire.ts";
 
 /** Default port. The server binds 127.0.0.1 only. */
 export const DEFAULT_PORT = 7878;
@@ -51,7 +51,7 @@ export interface Problem {
 
 /**
  * What the server knows about every team after one poll. One poll runs
- * `teamwire status --json` and `teamwire teams --json`.
+ * `teamwire status --json`, `teamwire teams --json` and `teamwire asks --json`.
  */
 export interface Snapshot {
   /** ISO time at which this poll finished, whether it worked or failed. */
@@ -75,6 +75,11 @@ export interface Snapshot {
   status: StatusView[];
   /** `teamwire teams --json`: the rosters, including removed members. */
   teams: TeamEntry[];
+  /**
+   * `teamwire asks --json`: each open question a lead has for the user. After
+   * a failed read these are the last ones read, and `problems` says so.
+   */
+  asks: Ask[];
   problems: Problem[];
   /** True when the server started with `TW_UI_ACTIONS=1` and read the user key. The page shows no action control otherwise. */
   actions: boolean;
@@ -193,6 +198,15 @@ export const SendBody = z.strictObject({
   text: MessageText,
 });
 
+/** teamwire's own cap on an answer to an ask. */
+export const MAX_ANSWER_CHARS = 2000;
+
+/** `POST /api/teams/:team/actions/answer`: the user's answer to one ask. */
+export const AnswerBody = z.strictObject({
+  id: z.string().regex(ASK_ID_RE),
+  text: MessageText.refine((t) => t.trim() !== "" && [...t].length <= MAX_ANSWER_CHARS, `at most ${MAX_ANSWER_CHARS} characters, not blank`),
+});
+
 /** Only Teamwire resolves the role to a host and pane. */
 export const FocusBody = z.strictObject({ role: z.string().regex(ROLE_NAME_RE) });
 
@@ -233,6 +247,7 @@ export interface ActionResult {
 }
 
 export type SendBody = z.infer<typeof SendBody>;
+export type AnswerBody = z.infer<typeof AnswerBody>;
 export type CloseMemberBody = z.infer<typeof CloseMemberBody>;
 export type CloseTeamBody = z.infer<typeof CloseTeamBody>;
 
@@ -268,6 +283,7 @@ export type DecisionQuery = { grep: string } | { ref: string };
  * | `GET /api/decisions?ref=PROVIDER:ID` | `DecisionsView` from `teamwire decisions --ref=PROVIDER:ID --json`. Exactly one of `grep` and `ref` |
  * | `GET /api/teams/:team/metrics` | `MetricsView` from `teamwire metrics <team> --json`, cached 60 s per team |
  * | `POST /api/teams/:team/actions/send` | `ActionResult`. Body `SendBody`. Only with actions on |
+ * | `POST /api/teams/:team/actions/answer` | `ActionResult`. Body `AnswerBody`. Only with actions on |
  * | `POST /api/teams/:team/actions/focus` | `ActionResult`. Body `FocusBody`. Only with actions on |
  * | `POST /api/teams/:team/actions/close-member` | `ActionResult`. Body `CloseMemberBody`. Only with actions on |
  * | `POST /api/teams/:team/actions/close-team` | `ActionResult`. Body `CloseTeamBody`. Only with actions on |
@@ -298,5 +314,5 @@ export const api = {
   decisions: (q: DecisionQuery) =>
     "grep" in q ? `/api/decisions?grep=${encodeURIComponent(q.grep)}` : `/api/decisions?ref=${encodeURIComponent(q.ref)}`,
   teamMetrics: (team: string) => `/api/teams/${team}/metrics`,
-  action: (team: string, name: "focus" | "send" | "close-member" | "close-team") => `/api/teams/${team}/actions/${name}`,
+  action: (team: string, name: "focus" | "send" | "answer" | "close-member" | "close-team") => `/api/teams/${team}/actions/${name}`,
 } as const;

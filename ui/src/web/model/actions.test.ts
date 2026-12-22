@@ -4,7 +4,7 @@ import { StatusAll, TeamsList } from "../../shared/teamwire.ts";
 import status from "../../../fixtures/status.json";
 import teams from "../../../fixtures/teams.json";
 import { joinTeam } from "./teams.ts";
-import { canClose, canCloseTeam, canMessage, canReprompt, closeOutcome, closeRisks, leadNoteLines, replyPrefix, replyTarget, sendOutcome } from "./actions.ts";
+import { answerOutcome, canClose, canCloseTeam, canMessage, canReprompt, closeOutcome, closeRisks, leadNoteLines, replyPrefix, replyTarget, sendOutcome } from "./actions.ts";
 
 const r = (exit: number | null, stderr = "", stdout = ""): ActionResult => ({ exit, stdout, stderr, leadNotes: [] });
 
@@ -150,4 +150,15 @@ describe("canReprompt", () => {
     expect(canReprompt("reconciler", "started", false)).toBe(false);
     expect(canReprompt("investigator", "started", true)).toBe(false);
   });
+});
+
+test("an answer that is stored but not surely typed reads as saved, never as failed", () => {
+  const r = (exit: number | null, stderr = "") => answerOutcome({ exit, stdout: "", stderr, leadNotes: [] }, "alpha");
+  expect(r(0)).toEqual({ ok: true, text: "answered, and sent to the lead" });
+  for (const exit of [4, 5]) {
+    expect(r(exit).ok).toBe(true);
+    expect(r(exit).text).toStartWith("answer saved");
+  }
+  expect(r(1, "refused.ask_closed: a001 is already answered: no")).toEqual({ ok: false, text: "refused: refused.ask_closed: a001 is already answered: no" });
+  expect(r(null).text).toContain("teamwire asks alpha --all");
 });

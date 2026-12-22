@@ -4,8 +4,9 @@ import { createPoller } from "./poller.ts";
 
 const team = { name: "a", title: "A", state: "open", members: [] } as const;
 
-function fakeRunner(script: { status: () => Promise<any>; teams: () => Promise<any> }): Runner {
-  return ((call: { cmd: "status" | "teams" }) => script[call.cmd]()) as unknown as Runner;
+function fakeRunner(script: { status: () => Promise<any>; teams: () => Promise<any>; asks?: () => Promise<any> }): Runner {
+  const all = { asks: () => ok({ asks: [] }), ...script };
+  return ((call: { cmd: "status" | "teams" | "asks" }) => all[call.cmd]()) as unknown as Runner;
 }
 const ok = (data: unknown) => Promise.resolve({ ok: true, data, problems: [] });
 const bad = (detail: string) => Promise.resolve({ ok: false, problems: [{ code: "cli_failed", detail }] });
@@ -26,6 +27,21 @@ describe("poller", () => {
     expect(s?.durationMs).toBe(10);
     expect(seen).toHaveLength(1);
     expect(p.latest()).toBe(s);
+  });
+
+  test("a failed asks read keeps the last asks and names the problem, and the teams stay fresh", async () => {
+    const ask = { team: "a", display_id: "a001" };
+    let fail = false;
+    const p = createPoller({
+      run: fakeRunner({ status: () => ok([]), teams: () => ok({ teams: [team] }), asks: () => (fail ? bad("no such command") : ok({ asks: [ask] })) }),
+      intervalMs: 5000,
+    });
+    expect((await p.poll())?.asks).toHaveLength(1);
+    fail = true;
+    const s = await p.poll();
+    expect(s?.asks).toHaveLength(1);
+    expect(s?.stale).toBe(false);
+    expect(s?.problems.map((x) => x.detail)).toEqual(["no such command"]);
   });
 
   test("the snapshot says whether actions are on, and off by default", async () => {

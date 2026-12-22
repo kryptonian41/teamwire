@@ -7,6 +7,7 @@ import { CloseMemberDialog, CloseTeamDialog, FocusButton, MessageButton } from "
 import { REFRESH_MS, useClient, useLoad, useNow, useTimeline } from "./hooks.ts";
 import { MemberTable } from "./MemberTable.tsx";
 import { MessageSection } from "./Messages.tsx";
+import { Asks } from "./Asks.tsx";
 import { NeedsLook } from "./NeedsLook.tsx";
 import { href, TABS, type Tab } from "./model/route.ts";
 import { afkLine, refText, watchLine } from "./model/status.ts";
@@ -168,6 +169,7 @@ export function TeamDetail({
           {s.afk && <AfkFiles id={name} files={files.data ?? []} load={(n) => client.teamFile(name, "afk", n)} />}
           <h2>Members <span className="count">{team.members.length}</span></h2>
           <MemberTable team={team} tab={tab} rows={timeline.rows} actions={snapshot.actions} />
+          <Asks asks={snapshot.asks.filter((a) => a.team === name)} actions={snapshot.actions} showTeam={false} />
           <NeedsLook team={team} actions={snapshot.actions} />
           {removedRows.length > 0 && (
             <details>

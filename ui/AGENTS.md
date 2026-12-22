@@ -2,7 +2,7 @@
 
 A web dashboard for teamwire teams. It only reads, unless the server starts
 with `TW_UI_ACTIONS=1`: then it can also message members and the lead as the
-human user (teamwire ADR 0040), focus a live pane, and close one member or a whole team. A Bun server runs the
+human user (teamwire ADR 0040), answer a lead's question (ADR 0071), focus a live pane, and close one member or a whole team. A Bun server runs the
 `teamwire` CLI with `--json`, reads `facts.db` directly for the Memory page
 (ADR 0069), and a React page shows every team, its members, their messages,
 closed teams' archives and the fact sheet. This folder sits inside
@@ -37,7 +37,7 @@ covers the Rust code. Its cargo commands and gates do not cover this folder.
   at start, and `teamwire user-key` worked). Off, every action route answers
   404 and the page shows no action control. The server runs `teamwire` with
   exactly these argument forms and no others: `status --json`, `status <team> --role <role> --json`,
-  `teams --json`, `log <team> --json`, `metrics --json`, `metrics <team> --json`,
+  `teams --json`, `asks --json`, `log <team> --json`, `metrics --json`, `metrics <team> --json`,
   `events <team> [--after <seq>] --json`, `events <team> --archive <dir> --json`,
   `decisions <team> --json`, `decisions --grep <text> --json`,
   `decisions --ref=<provider>:<id> --json`,
@@ -49,6 +49,7 @@ covers the Rust code. Its cargo commands and gates do not cover this folder.
   for the entries asked about; for `facts show`, the checkout the page's row named. Also allowed:
   `version`, and, only while actions are on,
   `send <team> --from user --to <role|lead> --type <reprompt|note> --text=<text>`,
+  `answer <team> <ask-id> --text=<text>`,
   `focus <team> --role <role|lead> --foreground`,
   `close <team> --role <role> [--stop] [--unverified] --dry-run`, the same
   without `--dry-run`, `close <team> --dry-run`, `close <team>` and
@@ -58,8 +59,9 @@ covers the Rust code. Its cargo commands and gates do not cover this folder.
   - In the write forms a team matches `^[a-z][a-z0-9]{0,11}$` and a role
     `^[a-z][a-z0-9_]{0,15}$`. A text is 1 to 4000 characters with no NUL,
     in one item `--text=<text>`, so a text that starts with `-` cannot read
-    as a flag.
-  - Time limits: `send` and every `--dry-run` 60 s, a real close 15 minutes,
+    as a flag. An answer is at most 2000 characters and not blank, and an
+    ask id matches `^a[0-9]{3,9}$`.
+  - Time limits: `send`, `answer` and every `--dry-run` 60 s, a real close 15 minutes,
     every other call 10 s (`status` and decisions searches 30 s).
   - Every action route takes POST only and needs the token cookie, a
     present `Origin` that is ours, `content-type: application/json` and a
@@ -81,7 +83,7 @@ covers the Rust code. Its cargo commands and gates do not cover this folder.
 - Remove `TEAMWIRE_TOKEN`, `TEAMWIRE_TOKEN_FILE`, `TEAMWIRE_ROLE`, `TEAMWIRE_TEAM`
   and `TEAMWIRE_USER_KEY` from the environment of every `teamwire` call. With
   the first four set, teamwire treats the caller as a member and hides the
-  lead's details. Only `send` gets `TEAMWIRE_USER_KEY` back, set to the key
+  lead's details. Only `send` and `answer` get `TEAMWIRE_USER_KEY` back, set to the key
   the server read at start. The key never appears in a response, a log line
   or an error.
 - The one database the server opens is `$TEAMWIRE_HOME/facts/facts.db`,

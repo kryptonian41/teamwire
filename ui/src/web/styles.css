@@ -210,6 +210,15 @@ p.note.error {
 .lede { margin: var(--s2) 0 0; color: var(--muted); font-size: var(--t-body); max-width: 62ch; }
 .page-head + section > h2:first-child { margin-top: var(--s4); }
 
+/* The leads' questions for the user, above everything that only informs. */
+.asks { margin-bottom: var(--s4); }
+.asks ul { list-style: none; margin: 0; padding: 0; background: var(--surface); border-radius: var(--r-lg); }
+.asks li { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: var(--s2) var(--s3); padding: 12px var(--s3); }
+.asks li + li { border-top: 1px solid var(--line); }
+.ask-body { flex: 1 1 32ch; min-width: 0; max-width: 80ch; }
+.ask-body p { margin: 0 0 var(--s1); overflow-wrap: anywhere; }
+.ask-text { font-weight: 600; white-space: pre-line; overflow-wrap: anywhere; }
+
 /* The alert queue groups each team’s rows under its title. */
 .queue { list-style: none; margin: 0; padding: 0; background: var(--surface); border-radius: var(--r-lg); overflow: hidden; }
 .queue > li + li { border-top: 1px solid var(--line); }

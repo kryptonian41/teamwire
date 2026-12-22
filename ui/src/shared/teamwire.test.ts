@@ -227,6 +227,7 @@ describe.if(process.env.TW_UI_LIVE === "1")("real teamwire output", () => {
   const run = createRunner({ bin: "teamwire" });
   test("status --json", async () => expect((await run({ cmd: "status" })).ok).toBe(true));
   test("teams --json", async () => expect((await run({ cmd: "teams" })).ok).toBe(true));
+  test("asks --json", async () => expect((await run({ cmd: "asks" })).ok).toBe(true));
   test("metrics --json", async () => expect((await run({ cmd: "metrics" })).ok).toBe(true));
   test("decisions --json, for a team, a search text and a ref", async () => {
     const list = await run({ cmd: "teams" });

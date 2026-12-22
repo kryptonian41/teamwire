@@ -56,6 +56,32 @@ export function sendOutcome(r: ActionResult, team: string): Outcome {
   }
 }
 
+/**
+ * The page text for an answer to an ask, by exit code. teamwire stores the
+ * answer before it types it, so 4 and 5 mean it is saved: answering again
+ * would be refused, and the lead's hook shows it to the lead.
+ */
+export function answerOutcome(r: ActionResult, team: string): Outcome {
+  const cli = cliText(r);
+  switch (r.exit) {
+    case null:
+      return { ok: false, text: `outcome unknown: check \`teamwire asks ${team} --all\`` };
+    case 0:
+      return { ok: true, text: "answered, and sent to the lead" };
+    case 1:
+      return { ok: false, text: `refused: ${cli}` };
+    case 3:
+      return { ok: false, text: `teamwire refused the arguments (a bug in the dashboard): ${cli}` };
+    case 4:
+    case 5:
+      return { ok: true, text: "answer saved. It may not have reached the lead's pane yet; the lead sees it at its next step." };
+    case 6:
+      return { ok: false, text: `store error: ${cli}` };
+    default:
+      return { ok: false, text: `teamwire answer exited ${r.exit}: ${cli}` };
+  }
+}
+
 /** Plan D11: a reply note starts with the question's id. */
 export const replyPrefix = (questionId: string) => `re ${questionId}: `;
 

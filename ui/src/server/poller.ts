@@ -33,8 +33,9 @@ export function createPoller(deps: PollerDeps): Poller {
       const started = now();
       const status = await deps.run({ cmd: "status" });
       const teams = await deps.run({ cmd: "teams" });
+      const asks = await deps.run({ cmd: "asks" });
       const finished = now();
-      const problems: Problem[] = [...status.problems, ...teams.problems];
+      const problems: Problem[] = [...status.problems, ...teams.problems, ...asks.problems];
       // A part that failed keeps its last good data, so one slow command does
       // not blank the page.
       const stale = !status.ok || !teams.ok;
@@ -47,6 +48,9 @@ export function createPoller(deps: PollerDeps): Poller {
         lastGoodAt,
         status: status.ok ? status.data : (latest?.status ?? []),
         teams: teams.ok ? teams.data.teams : (latest?.teams ?? []),
+        // A teamwire from before asks refuses the command. The teams on the
+        // page are still fresh then, so it does not count as stale.
+        asks: asks.ok ? asks.data.asks : (latest?.asks ?? []),
         problems,
         actions: deps.actions ?? false,
       };

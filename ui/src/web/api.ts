@@ -8,6 +8,7 @@ import {
   type ActionResult,
   type CloseMemberBody,
   type CloseTeamBody,
+  type AnswerBody,
   type SendBody,
   FILE_KINDS,
   type ArchiveEntry,
@@ -27,12 +28,14 @@ import {
   EventsView as EventsViewSchema,
   LogView as LogViewSchema,
   MetricsView as MetricsViewSchema,
+  AsksView,
   StatusAll,
   TeamsList,
   type EventsView,
 } from "../shared/teamwire.ts";
 import statusFixture from "../../fixtures/status.json";
 import teamsFixture from "../../fixtures/teams.json";
+import asksFixture from "../../fixtures/asks.json";
 import eventsFixture from "../../fixtures/events.json";
 import logFixture from "../../fixtures/log.json";
 import metricsFixture from "../../fixtures/metrics.json";
@@ -87,6 +90,8 @@ export interface ApiClient {
   /** The write actions. The server answers 404 unless it runs with actions on. */
   focus(team: string, role: string): Promise<ActionResult>;
   send(team: string, body: SendBody): Promise<ActionResult>;
+  /** The user's answer to one ask. */
+  answer(team: string, body: AnswerBody): Promise<ActionResult>;
   closeMember(team: string, body: CloseMemberBody): Promise<ActionResult>;
   closeTeam(team: string, body: CloseTeamBody): Promise<ActionResult>;
 }
@@ -162,6 +167,7 @@ export const httpClient: ApiClient = {
   teamMetrics: async (team) => MetricsViewSchema.parse(await getJson(api.teamMetrics(team))),
   focus: (team, role) => postJson(api.action(team, "focus"), { role }),
   send: (team, body) => postJson(api.action(team, "send"), body),
+  answer: (team, body) => postJson(api.action(team, "answer"), body),
   closeMember: (team, body) => postJson(api.action(team, "close-member"), body),
   closeTeam: (team, body) => postJson(api.action(team, "close-team"), body),
 };
@@ -176,6 +182,7 @@ export const MOCK_INTERVAL_MS = 5000;
 
 const baseStatus = StatusAll.parse(statusFixture);
 const baseTeams = TeamsList.parse(teamsFixture).teams;
+const baseAsks = AsksView.parse(asksFixture).asks;
 const baseLog = LogViewSchema.parse(logFixture);
 const baseEvents = EventsViewSchema.parse(eventsFixture);
 const baseMetrics = MetricsViewSchema.parse(metricsFixture);
@@ -195,6 +202,7 @@ export function mockSnapshot(elapsedS: number, now = new Date()): Snapshot {
       members: t.members.map((m) => ({ ...m, age_s: m.age_s + elapsedS })),
     })),
     teams: baseTeams,
+    asks: baseAsks.map((a) => ({ ...a, age_s: a.age_s + elapsedS })),
     problems: [],
     // Mock mode never runs an action, so it shows none.
     actions: false,
@@ -268,6 +276,7 @@ export const mockClient: ApiClient = {
   teamMetrics: async (team) => ({ ...baseMetrics, metrics: baseMetrics.metrics.filter((m) => m.labels.some(([k, v]) => k === "team" && v === team)) }),
   focus: mockAction,
   send: mockAction,
+  answer: mockAction,
   closeMember: mockAction,
   closeTeam: mockAction,
 };

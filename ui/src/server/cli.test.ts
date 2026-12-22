@@ -79,11 +79,19 @@ describe("buildArgs", () => {
     [{ cmd: "closeTeam", team: "alpha", dryRun: true }, ["close", "alpha", "--dry-run"]],
     [{ cmd: "closeTeam", team: "alpha", dryRun: false }, ["close", "alpha"]],
     [{ cmd: "userKey" }, ["user-key"]],
+    [{ cmd: "asks" }, ["asks", "--json"]],
+    [{ cmd: "answer", team: "alpha", id: "a003", text: "--no, stop" }, ["answer", "alpha", "a003", "--text=--no, stop"]],
   ];
   for (const [call, args] of cases) {
     test(`${call.cmd} without home`, () => expect(buildArgs(call)).toEqual(args));
     test(`${call.cmd} with home`, () => expect(buildArgs(call, "/h")).toEqual(["--home", "/h", ...args]));
   }
+  test("refuses a bad ask id and a bad answer text", () => {
+    const answer = (over: object) => ({ cmd: "answer", team: "alpha", id: "a003", text: "yes", ...over }) as CliCall;
+    for (const over of [{ id: "m003" }, { id: "a3" }, { id: "--all" }, { text: "" }, { text: "  " }, { text: "x".repeat(2001) }, { text: "a\0b" }, { team: "A-b" }]) {
+      expect(() => buildArgs(answer(over))).toThrow();
+    }
+  });
   test("refuses bad names", () => {
     expect(() => buildArgs({ cmd: "log", team: "../x" })).toThrow();
     expect(() => buildArgs({ cmd: "statusRole", team: "ok", role: "-x" })).toThrow();
@@ -389,7 +397,7 @@ describe("runner", () => {
     expect(out).toContain('"leak": ""');
   });
 
-  test("only send gets the user key, and the server's own TEAMWIRE_USER_KEY never passes", async () => {
+  test("only send and answer get the user key, and the server's own TEAMWIRE_USER_KEY never passes", async () => {
     process.env.TEAMWIRE_USER_KEY = "from-the-server-env";
     const withKey = createRunner({ bin: fake, userKey: "k1" });
     const seen = async (call: CliCall, run = withKey) => {
@@ -402,6 +410,8 @@ describe("runner", () => {
       expect(await seen({ cmd: "closeMember", team: "alpha", role: "impl", stop: false, unverified: false, dryRun: true })).toBe("[]");
       expect(await seen({ cmd: "userKey" })).toBe("[]");
       expect(await seen({ cmd: "teams" })).toBe("[]");
+      expect(await seen({ cmd: "asks" })).toBe("[]");
+      expect(await seen({ cmd: "answer", team: "alpha", id: "a001", text: "yes" })).toBe("[k1]");
       expect(await seen({ cmd: "send", team: "alpha", to: "impl", type: "note", text: "hi" }, make())).toBe("[]");
     } finally {
       delete process.env.TEAMWIRE_USER_KEY;

@@ -6,8 +6,10 @@ import { access, stat } from "node:fs/promises";
 import { delimiter, isAbsolute, resolve } from "node:path";
 import { FactId, FactsListArgs, FactsView, ReadContext } from "../shared/memory.ts";
 import type { z } from "zod";
-import { MessageText, type Problem } from "../shared/api.ts";
+import { AnswerBody, MessageText, type Problem } from "../shared/api.ts";
 import {
+  ASK_ID_RE,
+  AsksView,
   DecisionsView,
   EventsView,
   LogView,
@@ -24,6 +26,8 @@ export type CliCall =
   | { cmd: "status" }
   | { cmd: "statusRole"; team: string; role: string }
   | { cmd: "teams" }
+  /** The open questions the leads have for the user, of every team (teamwire ADR 0071). */
+  | { cmd: "asks" }
   | { cmd: "log"; team: string }
   | { cmd: "events"; team: string; after?: number }
   | { cmd: "eventsArchive"; team: string; archive: string }
@@ -41,6 +45,8 @@ export type CliCall =
   // The write forms, used only while actions are on (TW_UI_ACTIONS=1).
   /** Sends as the human user (ADR 0040). `to` is a role or `lead`. */
   | { cmd: "send"; team: string; to: string; type: "reprompt" | "note"; text: string }
+  /** Answers one ask as the human user. */
+  | { cmd: "answer"; team: string; id: string; text: string }
   | { cmd: "focus"; team: string; role: string }
   | { cmd: "closeMember"; team: string; role: string; stop: boolean; unverified: boolean; dryRun: boolean }
   | { cmd: "closeTeam"; team: string; dryRun: boolean }
@@ -59,7 +65,7 @@ export interface CliConfig {
   bin: string;
   /** Passed as `--home DIR` before the command when set. */
   home?: string | undefined;
-  /** The user key, passed as `TEAMWIRE_USER_KEY` to `send` and to nothing else. */
+  /** The user key, passed as `TEAMWIRE_USER_KEY` to `send` and `answer` and to nothing else. */
   userKey?: string | undefined;
 }
 
@@ -70,7 +76,7 @@ export type CliResult<T> =
 /** `status` asks Claude Code and herdr about every member, so it is slow. */
 export const STATUS_TIMEOUT_MS = 30_000;
 export const DEFAULT_TIMEOUT_MS = 10_000;
-/** `send` and every `--dry-run` (plan D12). */
+/** `send`, `answer` and every `--dry-run` (plan D12). */
 export const ACTION_TIMEOUT_MS = 60_000;
 /** A real close waits for members and removes worktrees (plan D12). */
 export const CLOSE_TIMEOUT_MS = 15 * 60_000;
@@ -80,7 +86,7 @@ const REF_RE = /^[a-z][a-z0-9_]{0,15}:[^\s\p{Cc}]{1,200}$/u;
 /** A search text is one printable line, so it cannot hold a newline or a NUL (which `spawn` would refuse). */
 const GREP_RE = /^[^\p{Cc}]{1,200}$/u;
 
-/** Removed from every call. The user key is added back for `send` only. */
+/** Removed from every call. The user key is added back for `send` and `answer` only. */
 const IDENTITY_VARS = ["TEAMWIRE_TOKEN", "TEAMWIRE_TOKEN_FILE", "TEAMWIRE_ROLE", "TEAMWIRE_TEAM", "TEAMWIRE_USER_KEY"];
 
 /** The archive directory names `teamwire events --archive` accepts for `team`. */
@@ -100,6 +106,8 @@ export function buildArgs(call: CliCall, home?: string): string[] {
       return [...prefix, "status", name("team", call.team), "--role", name("role", call.role), "--json"];
     case "teams":
       return [...prefix, "teams", "--json"];
+    case "asks":
+      return [...prefix, "asks", "--json"];
     case "log":
       return [...prefix, "log", name("team", call.team), "--json"];
     case "events": {
@@ -147,6 +155,11 @@ export function buildArgs(call: CliCall, home?: string): string[] {
       // `--text=` keeps a text that starts with a dash, such as "- stop", from reading as a flag.
       return [...prefix, "send", strict("team", TEAM_NAME_RE, call.team), "--from", "user", "--to", strict("role", ROLE_NAME_RE, call.to), "--type", call.type, `--text=${call.text}`];
     }
+    case "answer": {
+      if (!ASK_ID_RE.test(call.id)) throw new Error("bad ask id");
+      if (!AnswerBody.shape.text.safeParse(call.text).success) throw new Error("bad answer text");
+      return [...prefix, "answer", strict("team", TEAM_NAME_RE, call.team), call.id, `--text=${call.text}`];
+    }
     case "closeMember":
       return [
         ...prefix,
@@ -179,6 +192,7 @@ export function timeoutFor(call: CliCall): number {
     case "decisionsRef":
       return STATUS_TIMEOUT_MS;
     case "send":
+    case "answer":
       return ACTION_TIMEOUT_MS;
     case "closeMember":
     case "closeTeam":
@@ -196,6 +210,8 @@ function schemaFor(call: CliCall): z.ZodType | null | "action" {
       return StatusView;
     case "teams":
       return TeamsList;
+    case "asks":
+      return AsksView;
     case "log":
       return LogView;
     case "events":
@@ -216,6 +232,7 @@ function schemaFor(call: CliCall): z.ZodType | null | "action" {
       return null;
     case "focus":
     case "send":
+    case "answer":
     case "closeMember":
     case "closeTeam":
       return "action";
@@ -229,6 +246,7 @@ export interface CliOutput {
   status: z.infer<typeof StatusAll>;
   statusRole: z.infer<typeof StatusView>;
   teams: z.infer<typeof TeamsList>;
+  asks: z.infer<typeof AsksView>;
   log: z.infer<typeof LogView>;
   events: z.infer<typeof EventsView>;
   eventsArchive: z.infer<typeof EventsView>;
@@ -241,6 +259,7 @@ export interface CliOutput {
   userKey: string;
   focus: ActionOutput;
   send: ActionOutput;
+  answer: ActionOutput;
   closeMember: ActionOutput;
   closeTeam: ActionOutput;
 }
@@ -334,7 +353,7 @@ export function createRunner(config: CliConfig, opts: { timeoutMs?: number } = {
     const limit = opts.timeoutMs ?? timeoutFor(call);
     let proc: Bun.Subprocess<"ignore", "pipe", "pipe">;
     try {
-      const env = cleanEnv(call.cmd === "send" ? config.userKey : undefined);
+      const env = cleanEnv(call.cmd === "send" || call.cmd === "answer" ? config.userKey : undefined);
       let bin = config.bin;
       if (cwd) {
         if (env.PATH !== undefined) env.PATH = env.PATH.split(delimiter).map((p) => resolve(p)).join(delimiter);

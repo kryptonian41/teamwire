@@ -40,6 +40,8 @@ function setup(opts: { keepaliveMs?: number; metricsTtlMs?: number; now?: () => 
         return ok([]);
       case "teams":
         return ok({ teams: [] });
+      case "asks":
+        return ok({ asks: [] });
       case "metrics":
         return ok({ metrics: [], errors: [] });
       case "metricsTeam":
@@ -112,7 +114,7 @@ describe("access", () => {
   });
 });
 
-const ACTION_PATHS = ["/api/teams/alpha/actions/focus", "/api/teams/alpha/actions/send", "/api/teams/alpha/actions/close-member", "/api/teams/alpha/actions/close-team"];
+const ACTION_PATHS = ["/api/teams/alpha/actions/focus", "/api/teams/alpha/actions/send", "/api/teams/alpha/actions/answer", "/api/teams/alpha/actions/close-member", "/api/teams/alpha/actions/close-team"];
 
 describe("actions off (the default)", () => {
   test("every action route is 404 for every method, and no command runs", async () => {
@@ -222,6 +224,24 @@ describe("the write check on action routes", () => {
 });
 
 const out = (exit: number, stdout = "", stderr = "") => ok({ exit, stdout, stderr });
+
+describe("answer action", () => {
+  const path = "/api/teams/alpha/actions/answer";
+  test("runs one answer and returns the exit code as it is", async () => {
+    const { app, calls } = setup({ actions: true, act: () => out(4, "a003 answered by the user", "NOT DELIVERED to lead: no_live_process") });
+    const res = await post(app, path, { id: "a003", text: "yes, go" });
+    expect(await res.json()).toEqual({ exit: 4, stdout: "a003 answered by the user", stderr: "NOT DELIVERED to lead: no_live_process", leadNotes: [] });
+    expect(calls).toEqual([{ cmd: "answer", team: "alpha", id: "a003", text: "yes, go" }]);
+  });
+  test("400 for a body the schema refuses, and 404 for an unknown team", async () => {
+    const { app, calls } = setup({ actions: true });
+    for (const body of [{}, { id: "m003", text: "yes" }, { id: "a003", text: " " }, { id: "a003", text: "x".repeat(2001) }, { id: "a003", text: "yes", by: "lead" }]) {
+      expect((await post(app, path, body)).status).toBe(400);
+    }
+    expect((await post(app, "/api/teams/nope/actions/answer", { id: "a003", text: "yes" })).status).toBe(404);
+    expect(calls).toHaveLength(0);
+  });
+});
 
 describe("focus action", () => {
   const path = "/api/teams/alpha/actions/focus";
