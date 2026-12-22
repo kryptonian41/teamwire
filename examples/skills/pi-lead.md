@@ -10,7 +10,7 @@ This skill was written for Claude Code. These changes hold in every section.
   `mcp__teamwire__team_log`, `mcp__teamwire__team_teams`,
   `mcp__teamwire__team_decisions`, `mcp__teamwire__team_facts` and
   `mcp__teamwire__team_fact`. They are already
-  loaded. There is no ToolSearch step.
+  loaded.
 - **The watch.** pi has no Monitor tool. Wherever this skill says to start
   `teamwire watch <team>` with Monitor, call the `teamwire_watch` tool with
   the team's name. Each line reaches you as a message from teamwire once
@@ -24,9 +24,6 @@ This skill was written for Claude Code. These changes hold in every section.
   (no watch is running: call the teamwire_watch tool with team <team>)
   no watch is running: start one with the teamwire_watch tool (team <team>)
   ```
-
-  The first comes from launch, the second from your Stop hook, the third
-  ends a member's result line, and the fourth follows a reprompt.
 - **Pull requests.** Wherever this skill runs `teamwire pr-watch` with
   Monitor, call the `teamwire_pr_watch` tool with `repo` (`OWNER/REPO`),
   `prs` (the numbers) and an optional `interval` in seconds. Its lines
@@ -35,7 +32,7 @@ This skill was written for Claude Code. These changes hold in every section.
 - **When the watch ends.** Quitting pi, `/reload`, `/new` and `/resume`
   stop this session's watches. After `/new` or `/resume`, run
   `teamwire lead --adopt <team>`, then call `teamwire_watch` again.
-- **This skill** is `teamwire`, and you load it with `/skill:teamwire`.
+- **This skill** loads with `/skill:teamwire`.
   The promptwire skill loads with `/skill:promptwire`.
 - **Setup.** "Setting up a machine" in `reference.md` describes Claude
   Code. `teamwire install --harness pi` writes the package to

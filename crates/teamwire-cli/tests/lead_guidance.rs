@@ -1295,3 +1295,30 @@ fn a_lead_is_told_to_record_its_questions_for_the_user() {
         ],
     );
 }
+
+/// Most of a lead's turns answer an event and not the user. A full report for
+/// each one buries the state of the work, so the main skill keeps a routine
+/// event to one line and gives the full update a fixed shape.
+#[test]
+fn a_routine_event_gets_one_line_and_a_full_update_has_one_shape() {
+    let running = section(
+        &example("skills/teamwire/SKILL.md"),
+        "## While the team runs",
+    );
+    let told = section(&running, "### What you tell the user");
+    assert_has(
+        "\"What you tell the user\"",
+        &told,
+        &[
+            "**A routine event gets one line**",
+            "a stage ends, the plan or the expected result changes, work is stuck, you need the user, or the work is finished",
+            "Goal:",
+            "Now:",
+            "Changed:",
+            "Need you:",
+            "Next:",
+            "Ask each question in full once",
+            "A message the user typed gets a normal answer",
+        ],
+    );
+}

@@ -16,8 +16,7 @@ Spec-kit's `specs/` folder is a product file a member commits. Give a
 change the user asks for mid-run to the member that owns the file, or a new
 member; do it yourself only when the user says so.
 
-For one standalone task, prompt a fresh agent in a split pane instead. For a
-run the user will not be present for, use `/teamwire:afk`. State lives in
+For a run the user will not be present for, use `/teamwire:afk`. State lives in
 `$TEAMWIRE_HOME` (default `~/.teamwire`). Agent names are `tw_<team>_<role>`,
 with no hyphen. A watch line starts `[teamwire:<team> HH:MM:SSZ]`, a message
 `[teamwire:<team> msg <id> <type> from <sender>]`, and any other line, a
@@ -25,7 +24,7 @@ result among them, `[teamwire:<team>]`.
 
 ## Files beside this skill
 
-This file is the order of work. Read a file beside it only when its trigger
+Read a file beside it only when its trigger
 fires, and then only the section the pointer names.
 
 | File | Read it when |
@@ -158,8 +157,7 @@ class is `cross_cutting` or `concurrency_data_loss`, with the picks and money `s
 
 Sort the questions before you ask them. A blocking question decides the scope, the acceptance criteria, the implementation, safety or an approval that a wave needs: settle it before that wave launches. A later-stage choice, such as a reviewer set, the pull requests or the merge order, blocks only its own stage: mark it open in the plan, ask it when that stage comes, and launch the waves it does not block. Never record a deferred choice as consent, and never fill it with a default the user did not give.
 
-Record each answer with `teamwire facts add --kind decision --decided-by user`
-(flags in "Facts" in `reference.md`). With no user present,
+Record each answer with `teamwire facts add --kind decision --decided-by user`. With no user present,
 put each question under "Open questions you must not answer" and list them
 in your final report.
 
@@ -215,7 +213,7 @@ Claude Code is not working when launch says `harness claude-code is not on
 PATH`, or its session shows a login dialog or the usage limit. A running
 member cannot change its harness: replace it under a new role name.
 
-For a set of readers on several model families, follow `sets.md`.
+For readers on several model families, follow `sets.md`.
 
 ## Skills and plugins in members
 
@@ -257,7 +255,7 @@ A script the snippet calls gets no argument on its own, so pass it:
 
 ## Write the brief as a file
 
-State the end state, not the steps. Put anything longer than a paragraph in a `task_file`. Put the whole brief, the shared parts too, in each `task_file`.
+State the end state, not the steps. Put the whole brief, the shared parts too, in each `task_file`.
 Members write reports only to the report file launch names, and temporary
 files to `$TEAMWIRE_SCRATCH`, never in the repository or in `/tmp`.
 Give every brief these sections:
@@ -292,8 +290,7 @@ Check three things first: you run in your own herdr or tmux pane;
 and Claude Code trusts each member's folder. Launch answers only the plain
 folder-trust prompt, which is not proof that the folder is safe: its hooks
 and MCP servers run with the member's rights. Read the folder's `.claude/` and `.mcp.json` before you launch members into it for the first time.
-Its refusals, the stronger trust prompt and a `refused.identity` among
-them, are in "Launch" in `reference.md`.
+Its refusals are in "Launch" in `reference.md`.
 
 ```bash
 teamwire launch --dry-run --spec team.json    # validate; touches nothing
@@ -324,7 +321,6 @@ teamwire watch <team>
 hook holds your stop once. A healthy wave wakes you twice: `WATCHING` and `TEAM-COMPLETE`. A line
 printed before your last `--add` or reprompt is old. Restart an expired watch at once, unless it printed
 `TEAM-COMPLETE` and no wave is due; start a new one after a later `--add`.
-A line you do not know is in "Watch lines" in `reference.md`.
 
 Answer a `BLOCKED <role> permission` line first, in the turn it arrives,
 with `teamwire dialog answer`. Never replace or close a member whose dialog is pending
@@ -339,9 +335,7 @@ before you act on `SILENT` or `TEAM-STALLED`.
 ```
 
 Read the result file, never the terminal. teamwire rewrites
-`outbox/<role>.md`, so never aim a task there. A member's Stop hook holds its
-delivery once when its report lacks the **Decisions I made** list or a
-progress line per commit. A member's "tests pass" is a
+`outbox/<role>.md`, so never aim a task there. A member's "tests pass" is a
 claim, not evidence. A generation succeeded only when `teamwire status` shows the member's result in that generation with the status you need.
 A message count, a clean `teamwire verify` or a `SKIPPED` check is not task success.
 An answer in chat or a finding is not a result either. A result from an
@@ -352,6 +346,24 @@ nothing" case held. Verify's `no-commits` flag is then expected: waive it with t
 A `blocked` result whose summary starts with `N questions for the parent.`, or `1 question for the parent.`, after an optional `handoff: `, is a question round, not a failure.
 That holds for a member of any kind. A question round does not end the watch, and `TEAM-COMPLETE`
 cannot print until you reprompt the member or remove it.
+
+### What you tell the user
+
+The user reads your chat to learn where things stand. **A routine event gets
+one line**: what happened and what you did. The report holds the
+detail. Write a full update only when a stage ends, the plan or the expected
+result changes, work is stuck, you need the user, or the work is finished:
+
+```
+Goal:      <end state>
+Now:       <one line per team>
+Changed:   <since the last update, and your own choices>
+Need you:  <each open question, with your recommendation>
+Next:      <what happens now>
+```
+
+Ask each question in full once, below the update. Then keep only its line
+until the user answers. A message the user typed gets a normal answer.
 
 ### Messages
 
@@ -502,7 +514,7 @@ That round is one reviewer, or one reviewer set and its reconciler.
 5. **Open the pull requests once the user agrees.** Reprompt each owner, or
    the integrator, to push and open its pull request, and watch them with
    `teamwire pr-watch -R OWNER/REPO -i 45 3453` under `Monitor` and
-   `timeout_ms: 1800000`. A pi lead calls the `teamwire_pr_watch` tool, and
+   `timeout_ms: 1800000`. A pi lead calls `teamwire_pr_watch`, and
    each line is steered into its session. Read a `DONE` line's merge state
    before anyone merges ("Pull request lines" in `reference.md`).
 6. **Run one more round on the pull request.** Send each owner its share of
@@ -539,7 +551,7 @@ teamwire close <team> --abandon "<why>"                         # close on purpo
 teamwire close <team>              # only when you need no particular result
 ```
 
-`--abandon` records its reason. The two flags do not combine, and both are
+The two flags do not combine, and both are
 for a whole-team close. `--expect` refuses unless the member's newest result is in that generation
 with that status; `skipped` and `clean` are not results. A refused reprompt starts no generation,
 so an expectation of the generation you meant to start fails.
