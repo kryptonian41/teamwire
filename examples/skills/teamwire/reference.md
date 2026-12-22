@@ -438,7 +438,7 @@ dashboard, their manager session can read it, and the next lead starts from it
 teamwire progress <team> --goal "<end state>" --now "<where the work stands>" \
   --changed "<since the last update, and your own choices>" --next "<what happens now>"
 teamwire progress <team>          # the newest one, with its age
-teamwire progress <team> --all    # every one, newest first
+teamwire progress <team> --all    # every one, newest first; a closed team too
 ```
 
 Give `--goal` the first time and when it changes. Otherwise the last one

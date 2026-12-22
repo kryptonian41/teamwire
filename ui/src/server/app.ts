@@ -165,10 +165,11 @@ export function createApp(deps: AppDeps): App {
       if (!dir) return notFound(`no archive named ${dirName}`);
       return fileResponse(dir, kind, name);
     }
-    if (rest.length === 2 && dirName && what === "timeline") {
+    if (rest.length === 2 && dirName && (what === "timeline" || what === "progress")) {
       const archive = await archiveDir(deps.home, dirName);
       const parsed = parseArchiveName(dirName);
       if (!archive || !parsed) return notFound(`no archive named ${dirName}`);
+      if (what === "progress") return cliResponse(await deps.run({ cmd: "progressArchive", team: parsed.team, archive: dirName }));
       return cliResponse(await deps.run({ cmd: "eventsArchive", team: parsed.team, archive: dirName }));
     }
     return notFound("no such route");

@@ -10,7 +10,7 @@ use teamwire_core::{
 };
 use teamwire_deliver::{AttemptHistory, watch_lease_is_dead};
 use teamwire_store::{
-    CompletionRecord, Ctx, Listing, Party, ReadTx, StoreError, WRITER_VERSION, database_path,
+    CompletionRecord, Ctx, Party, ReadTx, StoreError, WRITER_VERSION, database_path,
 };
 
 use crate::observe::{Activity, Listings, Seen, observe};
@@ -79,18 +79,18 @@ fn read_rows(tx: &ReadTx<'_>, ctx: &Ctx<'_>, now: Timestamp) -> Result<Rows, Sto
     view.afk = team
         .afk_budget_ends_at
         .map(|ends| crate::afk::view(&team_dir, ends, now));
-    match tx.progress(1)? {
-        Listing { bad, .. } if !bad.is_empty() => view
-            .errors
-            .push("the newest progress update could not be read".to_owned()),
-        Listing { items, .. } => {
-            view.progress = items
-                .into_iter()
-                .next()
-                .map(|p| progress_view(tx, p, now))
-                .transpose()?;
-        }
+    let mut updates = tx.progress(1)?;
+    if !updates.bad.is_empty() {
+        view.errors
+            .push("the newest progress update could not be read; an older one may show".to_owned());
+        updates = tx.progress(u32::MAX)?;
     }
+    view.progress = updates
+        .items
+        .into_iter()
+        .next()
+        .map(|p| progress_view(tx, p, now))
+        .transpose()?;
     view.lead = Some(LeadView {
         session_id: team.lead_session.clone(),
         liveness: Liveness::Unknown,

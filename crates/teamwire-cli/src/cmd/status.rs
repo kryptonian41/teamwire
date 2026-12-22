@@ -8,7 +8,7 @@ use teamwire_store::{Ctx, NO_DATABASE_HINT, Store, StoreError};
 use teamwire_watch::{ContextView, StatusView, UndeliveredResult, WatchState};
 
 use crate::cmd::progress::freshness;
-use crate::cmd::shared::{REFUSED, STORE, carries_member_identity, fail, home_or_refuse, say};
+use crate::cmd::shared::{REFUSED, STORE, caller_env, claims_member, fail, home_or_refuse, say};
 use crate::cmd::teams::refs_suffix;
 use crate::wiring::Wiring;
 use crate::{Global, StatusArgs, USAGE};
@@ -329,7 +329,7 @@ pub(crate) fn run(args: &StatusArgs, global: &Global, wiring: &Wiring) -> ExitCo
 /// lead, and the progress update is the lead's view of members' work
 /// (ADR 0072), so a caller inside a member's session never sees either.
 fn hide_lead_from_members(view: &mut StatusView) {
-    if carries_member_identity() {
+    if claims_member(&caller_env(None)) {
         view.lead = None;
         view.progress = None;
     }

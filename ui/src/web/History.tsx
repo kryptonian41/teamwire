@@ -9,6 +9,7 @@ import { FileView } from "./FileView.tsx";
 import { useClient, useLoad, useTimeline } from "./hooks.ts";
 import { groupArchives, groupFilesByRole } from "./model/history.ts";
 import { removalText } from "./model/memberEvents.ts";
+import { ArchiveProgress } from "./Progress.tsx";
 import { Timeline } from "./Timeline.tsx";
 import { href } from "./model/route.ts";
 import { buildDetail, knownRoles, type DetailSource } from "./model/detail.ts";
@@ -135,6 +136,7 @@ export function Archive({ dir, member }: { dir: string; member: string | null })
       )}
       {entry && (
         <>
+          <ArchiveProgress key={`progress ${dir}`} dir={dir} />
           <ArchiveMemory key={dir} dir={dir} />
           <h2>Members</h2>
           <DataTable

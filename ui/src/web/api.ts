@@ -84,6 +84,7 @@ export interface ApiClient {
   metrics(): Promise<MetricsView>;
   /** Rows after `after` when given, else every row, oldest first. */
   teamTimeline(team: string, after?: number): Promise<EventsView>;
+  archiveProgress(dir: string): Promise<ProgressList>;
   archiveTimeline(dir: string): Promise<EventsView>;
   teamProgress(team: string): Promise<ProgressList>;
   teamDecisions(team: string): Promise<DecisionsView>;
@@ -165,6 +166,7 @@ export const httpClient: ApiClient = {
   archiveFile: async (dir, kind, name) => (await getJson(api.archiveFile(dir, kind, name))) as FileText,
   metrics: async () => MetricsViewSchema.parse(await getJson(api.metrics())),
   teamTimeline: async (team, after) => EventsViewSchema.parse(await getJson(api.teamTimeline(team, after))),
+  archiveProgress: async (dir) => ProgressListSchema.parse(await getJson(api.archiveProgress(dir))),
   archiveTimeline: async (dir) => EventsViewSchema.parse(await getJson(api.archiveTimeline(dir))),
   teamProgress: async (team) => ProgressListSchema.parse(await getJson(api.teamProgress(team))),
   teamDecisions: async (team) => DecisionsViewSchema.parse(await getJson(api.teamDecisions(team))),
@@ -277,6 +279,7 @@ export const mockClient: ApiClient = {
       ? { ...baseEvents, events: baseEvents.events.filter((e) => e.seq > after) }
       : { team, source: "live", archive: null, last_seq: 0, events: [], errors: [] },
   // Every mock archive shows the one fixture timeline.
+  archiveProgress: async () => baseProgress,
   archiveTimeline: async (dir) => ({ ...baseEvents, source: "archive", archive: dir }),
   teamProgress: async (team) => (team === "payments" ? baseProgress : { progress: [] }),
   teamDecisions: async (team) => ({ ...baseDecisions, teams: baseDecisions.teams.filter((t) => t.team === team) }),

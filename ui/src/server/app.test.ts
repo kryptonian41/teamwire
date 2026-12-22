@@ -47,6 +47,7 @@ function setup(opts: { keepaliveMs?: number; metricsTtlMs?: number; now?: () => 
       case "metricsTeam":
         return ok({ metrics: [{ name: "teamwire.member.tokens", unit: "{token}", labels: [["team", call.team]], value: 1 }], errors: [] });
       case "progress":
+      case "progressArchive":
         return ok({ progress: [] });
       case "decisionsTeam":
         return ok({ teams: [{ team: call.team, title: "t", created_at: "x", live: true, members: [] }], errors: [] });
@@ -545,6 +546,13 @@ describe("timeline routes", () => {
     const res = await get("/api/archives/alpha-2026-10-07/timeline");
     expect(res.status).toBe(200);
     expect(calls).toEqual([{ cmd: "eventsArchive", team: "alpha", archive: "alpha-2026-10-07" }]);
+  });
+  test("an archive's progress updates run the CLI for a listed archive only", async () => {
+    const { get, calls } = setup();
+    expect((await get("/api/archives/alpha-2026-10-07/progress")).status).toBe(200);
+    expect(calls).toEqual([{ cmd: "progressArchive", team: "alpha", archive: "alpha-2026-10-07" }]);
+    expect((await get("/api/archives/nope-2026-01-01/progress")).status).toBe(404);
+    expect(calls).toHaveLength(1);
   });
   test("archive: 404 for a name that is not listed, and no CLI call for a refused name", async () => {
     const { get, calls } = setup();

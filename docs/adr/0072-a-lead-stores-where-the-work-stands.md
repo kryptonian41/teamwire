@@ -42,6 +42,10 @@ or the dashboard cannot read it. The evidence is in
    nothing about a member, a message or the team, and its row already holds
    its time. A read-only open of an older database finds no updates.
 
+8. **A closed team's updates stay readable.** `teamwire progress` reads the
+   newest archive when no live store is left, and the dashboard's archive page
+   shows them. An away run ends with a close, so its user reads them there.
+
 ## Consequences
 
 - A lead that saves nothing leaves an old update in place. The age and the

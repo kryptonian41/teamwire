@@ -39,6 +39,7 @@ export type CliCall =
   | { cmd: "metricsTeam"; team: string }
   /** Every progress update of one team, newest first (teamwire ADR 0072). */
   | { cmd: "progress"; team: string }
+  | { cmd: "progressArchive"; team: string; archive: string }
   | { cmd: "decisionsTeam"; team: string }
   /** Searches every team and archive. `text` is 1 to 200 characters and never starts with `-`. */
   | { cmd: "decisionsGrep"; text: string }
@@ -140,6 +141,11 @@ export function buildArgs(call: CliCall, home?: string): string[] {
       return [...prefix, "metrics", name("team", call.team), "--json"];
     case "progress":
       return [...prefix, "progress", name("team", call.team), "--all", "--json"];
+    case "progressArchive": {
+      const team = name("team", call.team);
+      if (!archiveNameRe(team).test(call.archive)) throw new Error("bad archive name");
+      return [...prefix, "progress", team, "--archive", call.archive, "--all", "--json"];
+    }
     case "decisionsTeam":
       return [...prefix, "decisions", name("team", call.team), "--json"];
     case "decisionsGrep":
@@ -229,6 +235,7 @@ function schemaFor(call: CliCall): z.ZodType | null | "action" {
     case "factsList":
       return FactsView;
     case "progress":
+    case "progressArchive":
       return ProgressList;
     case "decisionsTeam":
     case "decisionsGrep":
@@ -260,6 +267,7 @@ export interface CliOutput {
   metrics: z.infer<typeof MetricsView>;
   metricsTeam: z.infer<typeof MetricsView>;
   progress: z.infer<typeof ProgressList>;
+  progressArchive: z.infer<typeof ProgressList>;
   decisionsTeam: z.infer<typeof DecisionsView>;
   decisionsGrep: z.infer<typeof DecisionsView>;
   decisionsRef: z.infer<typeof DecisionsView>;
@@ -319,6 +327,8 @@ function cleanEnv(userKey?: string): Record<string, string> {
 const commandName = (call: CliCall): string =>
   call.cmd === "eventsArchive"
     ? "events"
+    : call.cmd === "progressArchive"
+    ? "progress"
     : call.cmd === "metricsTeam"
       ? "metrics"
       : call.cmd.startsWith("decisions")

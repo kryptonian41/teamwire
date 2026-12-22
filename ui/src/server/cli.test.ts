@@ -65,6 +65,7 @@ describe("buildArgs", () => {
     [{ cmd: "eventsArchive", team: "alpha", archive: "alpha-2026-10-07-153012-2" }, ["events", "alpha", "--archive", "alpha-2026-10-07-153012-2", "--json"]],
     [{ cmd: "metrics" }, ["metrics", "--json"]],
     [{ cmd: "metricsTeam", team: "alpha" }, ["metrics", "alpha", "--json"]],
+    [{ cmd: "progressArchive", team: "alpha", archive: "alpha-2026-10-07" }, ["progress", "alpha", "--archive", "alpha-2026-10-07", "--all", "--json"]],
     [{ cmd: "progress", team: "alpha" }, ["progress", "alpha", "--all", "--json"]],
     [{ cmd: "decisionsTeam", team: "alpha" }, ["decisions", "alpha", "--json"]],
     [{ cmd: "decisionsGrep", text: "rounding rule" }, ["decisions", "--grep", "rounding rule", "--json"]],
@@ -272,7 +273,10 @@ describe("buildArgs for events", () => {
       "xalpha-2026-10-07",
       "",
     ];
-    for (const archive of bad) expect(() => buildArgs({ cmd: "eventsArchive", team: "alpha", archive })).toThrow();
+    for (const archive of bad) {
+      expect(() => buildArgs({ cmd: "eventsArchive", team: "alpha", archive })).toThrow();
+      expect(() => buildArgs({ cmd: "progressArchive", team: "alpha", archive })).toThrow();
+    }
   });
 });
 

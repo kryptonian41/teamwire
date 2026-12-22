@@ -279,6 +279,7 @@ export type DecisionQuery = { grep: string } | { ref: string };
  * | `GET /api/archives/:dir/file/:kind/:name` | `FileText` |
  * | `GET /api/metrics` | `MetricsView` for every live team and archive |
  * | `GET /api/teams/:team/timeline?after=SEQ` | `EventsView` from `teamwire events <team> [--after SEQ] --json`. `after` is optional, a non-negative integer |
+ * | `GET /api/archives/:dir/progress` | `ProgressList` from `teamwire progress <team> --archive <dir> --all --json` |
  * | `GET /api/archives/:dir/timeline` | `EventsView` from `teamwire events <team> --archive <dir> --json`, the team taken from the archive entry |
  * | `GET /api/teams/:team/progress` | `ProgressList` from `teamwire progress <team> --all --json` |
  * | `GET /api/teams/:team/decisions` | `DecisionsView` from `teamwire decisions <team> --json` |
@@ -312,6 +313,7 @@ export const api = {
   metrics: () => "/api/metrics",
   teamTimeline: (team: string, after?: number) =>
     after === undefined ? `/api/teams/${team}/timeline` : `/api/teams/${team}/timeline?after=${after}`,
+  archiveProgress: (dir: string) => `/api/archives/${dir}/progress`,
   archiveTimeline: (dir: string) => `/api/archives/${dir}/timeline`,
   teamProgress: (team: string) => `/api/teams/${team}/progress`,
   teamDecisions: (team: string) => `/api/teams/${team}/decisions`,

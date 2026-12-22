@@ -45,6 +45,28 @@ function Earlier({ team, newest }: { team: string; newest: ProgressUpdate }) {
   return <EarlierList updates={all.data.progress.filter((u) => u.ulid !== newest.ulid)} />;
 }
 
+/** A closed team's updates, on its archive page. An archive from before teamwire kept them has none. */
+export function ArchiveProgress({ dir }: { dir: string }) {
+  const client = useClient();
+  const all = useLoad(() => client.archiveProgress(dir), dir);
+  if (all.error) return <ErrorNote>Progress updates: {all.error}</ErrorNote>;
+  return all.data ? <ArchiveUpdates updates={all.data.progress} /> : null;
+}
+
+export function ArchiveUpdates({ updates }: { updates: readonly ProgressUpdate[] }) {
+  const [last, ...earlier] = updates;
+  if (!last) return null;
+  return (
+    <section className="progress" aria-labelledby="progress-h">
+      <h2 id="progress-h">Where things stood at the end</h2>
+      <div className="progress-box">
+        <Fields update={last} />
+        <EarlierList updates={earlier} />
+      </div>
+    </section>
+  );
+}
+
 export function EarlierList({ updates }: { updates: readonly ProgressUpdate[] }) {
   if (updates.length === 0) return null;
   return (

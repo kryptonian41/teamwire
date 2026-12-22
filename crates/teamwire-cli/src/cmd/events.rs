@@ -35,12 +35,12 @@ struct Row {
 }
 
 /// Where the rows come from.
-struct Source {
-    db: PathBuf,
+pub(crate) struct Source {
+    pub(crate) db: PathBuf,
     /// The archive's directory name; `None` for a live store.
-    archive: Option<String>,
+    pub(crate) archive: Option<String>,
     /// An archive copied without its `SHA256SUMS` may be cut short.
-    unchecked: bool,
+    pub(crate) unchecked: bool,
 }
 
 pub(crate) fn run(args: &EventsArgs, global: &Global, _wiring: &crate::wiring::Wiring) -> ExitCode {
@@ -134,7 +134,8 @@ fn dialog_column(kind: &str, data: &Value) -> Option<String> {
     }
 }
 
-fn locate(
+/// The live store, the named archive, or for a closed team its newest one.
+pub(crate) fn locate(
     home: &Path,
     team: &TeamName,
     archive: Option<&str>,

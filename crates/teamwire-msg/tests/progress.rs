@@ -68,3 +68,20 @@ fn an_empty_or_long_text_is_refused_and_nothing_is_stored() {
     save_progress(&mut rig.ctx(), &input(Some("ship it"), &longest)).unwrap();
     assert_eq!(saved(&rig, 9).len(), 1);
 }
+
+#[test]
+fn a_damaged_newest_update_does_not_lose_the_goal() {
+    let mut rig = Rig::new();
+    save_progress(&mut rig.ctx(), &input(Some("ship it"), "building")).unwrap();
+    save_progress(&mut rig.ctx(), &input(None, "in review")).unwrap();
+    rig.store
+        .write(|tx| {
+            tx.connection()
+                .execute("UPDATE progress SET ulid = 'bad' WHERE seq = 2", [])?;
+            Ok(())
+        })
+        .unwrap();
+    save_progress(&mut rig.ctx(), &input(None, "merging")).unwrap();
+    let newest = saved(&rig, 1);
+    assert_eq!(newest.first().unwrap().goal, "ship it");
+}

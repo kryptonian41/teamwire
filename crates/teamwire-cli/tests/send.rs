@@ -1364,8 +1364,47 @@ fn a_lead_saves_progress_and_a_member_never_reads_it() {
     );
     let member = Identity::Member("api");
     assert!(!status(&member).contains("in review"));
+    // A token file that cannot be read still marks a member's session.
+    for args in [&["status", "alpha"][..], &["export", "alpha"], &read] {
+        let mut lost = rig.command(args, &BOSS);
+        lost.env("TEAMWIRE_TOKEN_FILE", "/nonexistent/token");
+        let out = text(&lost.output().unwrap().stdout);
+        assert!(!out.contains("in review"), "{args:?}: {out}");
+    }
     assert_eq!(rig.run(&read, &member).status.code(), Some(1));
     let export = |who: &Identity| text(&rig.run(&["export", "alpha"], who).stdout);
     assert!(export(&BOSS).contains("teamwire.progress\""));
     assert!(!export(&member).contains("in review"));
+
+    let dash = rig.run(&save(None, "-3 tests left"), &LEAD);
+    assert_eq!(dash.status.code(), Some(0), "{}", text(&dash.stderr));
+
+    // Close moves the database into the archive, and the history stays readable.
+    let live = rig.home.path().join("teams/alpha");
+    let archive = rig.home.path().join("archive/alpha-2026-12-22");
+    std::fs::create_dir_all(archive.parent().unwrap()).unwrap();
+    std::fs::rename(&live, &archive).unwrap();
+    // Only an archive with its checksum file counts as complete.
+    std::fs::write(archive.join("SHA256SUMS"), b"").unwrap();
+    let closed = text(&rig.run(&["progress", "alpha", "--all"], &BOSS).stdout);
+    assert!(
+        closed.contains("from archive alpha-2026-12-22")
+            && closed.contains("building")
+            && closed.contains("-3 tests left"),
+        "{closed}"
+    );
+    let named = [
+        "progress",
+        "alpha",
+        "--archive",
+        "alpha-2026-12-22",
+        "--json",
+    ];
+    let named: Value = serde_json::from_slice(&rig.run(&named, &BOSS).stdout).unwrap();
+    assert_eq!(
+        named.pointer("/progress/0/now"),
+        Some(&Value::from("-3 tests left"))
+    );
+    let wrong = ["progress", "alpha", "--archive", "../teams"];
+    assert_eq!(rig.run(&wrong, &BOSS).status.code(), Some(1));
 }

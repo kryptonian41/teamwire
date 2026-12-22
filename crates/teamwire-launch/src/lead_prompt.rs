@@ -52,6 +52,7 @@ pub(crate) fn first_prompt(caps: &HarnessCaps, p: &FirstPrompt<'_>) -> String {
     let status: Vec<String> = names
         .iter()
         .map(|n| format!("`teamwire status {n}`"))
+        .chain(names.iter().map(|n| format!("`teamwire progress {n}`")))
         .chain(["`teamwire lead --missed`".to_owned()])
         .collect();
     let watches: Vec<String> = p

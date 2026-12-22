@@ -8,7 +8,7 @@ use teamwire_core::{EventType, TeamName, Timestamp};
 use teamwire_store::{BadRow, Listing, MessageFilter, ReadTx, Store, StoreError, database_path};
 
 use crate::cmd::shared::{
-    REFUSED, STORE, carries_member_identity, fail, home_or_refuse, say, warn,
+    REFUSED, STORE, caller_env, claims_member, fail, home_or_refuse, say, warn,
 };
 use crate::wiring::Wiring;
 use crate::{ExportArgs, Global, USAGE};
@@ -106,7 +106,7 @@ fn records(tx: &ReadTx<'_>, source: &str) -> Result<(Vec<Record>, Vec<BadRow>), 
         };
     // The lead session id is what a member would need to speak as the lead,
     // so an export taken from a member's session leaves it out everywhere.
-    let member = carries_member_identity();
+    let member = claims_member(&caller_env(None));
     let mut out = Vec::new();
     for mut e in keep(&mut skipped, tx.events_after(0, None, None)?) {
         if member && e.kind == EventType::TeamLeadAdopted {

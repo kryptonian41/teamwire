@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { mockClient, mockSnapshot } from "./api.ts";
 import { ClientContext } from "./hooks.ts";
 import { joinAll } from "./model/teams.ts";
-import { EarlierList, Progress } from "./Progress.tsx";
+import { ArchiveUpdates, EarlierList, Progress } from "./Progress.tsx";
 import { TeamDetail } from "./TeamDetail.tsx";
 
 const newest = mockSnapshot(0).status.find((t) => t.team === "payments")!.progress!;
@@ -23,6 +23,14 @@ test("earlier updates list every one but the newest, and none means no list", as
   expect(html).toContain(`Earlier updates (${all.length - 1})`);
   expect(html).toContain(all[1]!.now);
   expect(renderToStaticMarkup(<EarlierList updates={[]} />)).toBe("");
+});
+
+test("a closed team shows its last update and the ones before it", async () => {
+  const all = (await mockClient.archiveProgress("ads-2026-10-07")).progress;
+  const html = renderToStaticMarkup(<ArchiveUpdates updates={all} />);
+  expect(html).toContain("Where things stood at the end");
+  for (const u of all) expect(html).toContain(u.now);
+  expect(renderToStaticMarkup(<ArchiveUpdates updates={[]} />)).toBe("");
 });
 
 test("the team page puts the update and the open questions above the members", () => {

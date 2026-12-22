@@ -30,7 +30,9 @@ pub fn save_progress(ctx: &mut Ctx<'_>, input: &ProgressInput) -> Result<(), Ask
     let next = field("--next", &input.next)?;
     let at = ctx.clock.now();
     let saved = ctx.store.write(|tx| {
-        let last = tx.reader().progress(1)?.items.into_iter().next();
+        // Every row, so that a damaged newest one does not hide the last goal.
+        let saved = tx.reader().progress(u32::MAX)?;
+        let last = saved.items.into_iter().next();
         let Some(goal) = goal.or(last.map(|p| p.goal)) else {
             return Ok(None);
         };
@@ -46,7 +48,7 @@ pub fn save_progress(ctx: &mut Ctx<'_>, input: &ProgressInput) -> Result<(), Ask
         Some(true) => Ok(()),
         Some(false) => Err(SendError::Refused(Refusal::TeamClosed).into()),
         None => Err(AskError::Invalid(
-            "the first update of a team needs --goal".to_owned(),
+            "--goal is needed: this team has no saved goal".to_owned(),
         )),
     }
 }

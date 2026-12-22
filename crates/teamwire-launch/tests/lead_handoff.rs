@@ -357,8 +357,8 @@ fn the_first_prompt_points_at_the_document_and_names_each_team() {
              off because its context was full. You now lead these teams: alpha, beta. Load the \
              fake teamwire skill. Team beta is an away run: load the teamwire:afk skill too, and \
              follow its section on taking over a run. Then read {} in full. It assumes no prior \
-             conversation. Then run `teamwire status alpha`, `teamwire status beta` and \
-             `teamwire lead --missed`. Start a watch for each team that has working members \
+             conversation. Then run `teamwire status alpha`, `teamwire status beta`, \
+             `teamwire progress alpha`, `teamwire progress beta` and `teamwire lead --missed`. Start a watch for each team that has working members \
              (`teamwire watch alpha`; `teamwire watch beta`). If the watch is refused because \
              another watch holds the team, wait 15 seconds and try once more. Then carry on from \
              the document's Next section. Do not plan the work again, and do not ask the user \
