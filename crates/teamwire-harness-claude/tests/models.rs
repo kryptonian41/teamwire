@@ -6,7 +6,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use teamwire_core::{
-    CatalogSource, Harness, HarnessError, ModelCatalog, ModelFamily, ModelInfo, RunOutput,
+    CatalogSource, Harness, HarnessError, ModelCatalog, ModelFamily, ModelInfo, PlatformError,
+    PlatformErrorCode, RunOutput,
 };
 use teamwire_fakes::FakePlatform;
 use teamwire_harness_claude::{ClaudeCode, ClaudeConfig};
@@ -37,15 +38,24 @@ fn catalog() -> Result<ModelCatalog, HarnessError> {
     adapter().models(WAIT)
 }
 
-/// The catalog when `claude` exits 0 and prints `stdout`.
-fn printed(stdout: &str) -> ModelCatalog {
-    let platform = Arc::new(FakePlatform::new());
-    platform.queue_run(Ok(RunOutput {
-        exit_code: 0,
+fn output(code: i32, stdout: &str, timed_out: bool) -> RunOutput {
+    RunOutput {
+        exit_code: code,
         stdout: stdout.as_bytes().to_vec(),
         stderr: Vec::new(),
-        timed_out: false,
-    }));
+        timed_out,
+    }
+}
+
+/// The catalog when `claude` exits 0 and prints `stdout`.
+fn printed(stdout: &str) -> ModelCatalog {
+    ran(Ok(output(0, stdout, false)))
+}
+
+/// The catalog when running `claude` ends as `result`.
+fn ran(result: Result<RunOutput, PlatformError>) -> ModelCatalog {
+    let platform = Arc::new(FakePlatform::new());
+    platform.queue_run(result);
     adapter_on(platform)
         .models(WAIT)
         .unwrap_or_else(|e| unreachable!("a list always comes back: {e}"))
@@ -75,6 +85,7 @@ fn info(id: &str, aliases: &[&str], context: Option<u64>, thinking: bool) -> Mod
 fn the_recorded_reply_lists_each_model_once_with_its_alias() {
     let catalog = printed(REPLY);
     assert_eq!(catalog.source, CatalogSource::Listed);
+    assert_eq!(catalog.fallback, None);
     let million = Some(1_000_000);
     let small = Some(200_000);
     assert_eq!(
@@ -157,6 +168,128 @@ fn the_reply_is_found_among_other_lines() {
     assert_eq!(catalog.source, CatalogSource::Listed);
     assert!(catalog.find("wrong").is_none());
     assert!(catalog.find("claude-opus-5-6").is_some());
+}
+
+#[test]
+fn the_request_runs_no_hook_and_leaves_no_session() {
+    let platform = Arc::new(FakePlatform::new());
+    platform.queue_run(Ok(output(0, REPLY, false)));
+    adapter_on(Arc::clone(&platform)).models(WAIT).unwrap();
+
+    let runs = platform.runs();
+    assert_eq!(runs.len(), 1);
+    let (command, timeout) = runs.first().unwrap();
+    assert_eq!(command.program, "claude");
+    assert_eq!(
+        command.args,
+        [
+            "-p",
+            "--input-format",
+            "stream-json",
+            "--output-format",
+            "stream-json",
+            "--verbose",
+            "--safe-mode",
+            "--no-session-persistence",
+            "--strict-mcp-config",
+        ]
+    );
+    assert_eq!(*timeout, WAIT);
+    // One control request, and no user message, so no model runs.
+    let stdin = String::from_utf8(command.stdin.clone().unwrap()).unwrap();
+    assert_eq!(stdin.lines().count(), 1, "{stdin}");
+    let line: serde_json::Value = serde_json::from_str(&stdin).unwrap();
+    assert_eq!(
+        line,
+        serde_json::json!({
+            "type": "control_request",
+            "request_id": "teamwire-models",
+            "request": { "subtype": "initialize" },
+        })
+    );
+}
+
+// ---- no list from the program ----
+
+/// Asserts that `catalog` is the built-in list and that its reason holds
+/// `why`.
+fn assert_fell_back(catalog: &ModelCatalog, why: &str) {
+    assert_eq!(catalog.source, CatalogSource::Builtin, "{why}");
+    assert!(catalog.find("claude-sonnet-4-5").is_some(), "{why}");
+    let reason = catalog.fallback.as_deref().unwrap_or_default();
+    assert!(reason.contains(why), "{why:?} is not in {reason:?}");
+}
+
+#[test]
+fn a_program_that_cannot_start_falls_back_with_the_reason() {
+    let missing = PlatformError::new(PlatformErrorCode::NotFound, "claude: not found");
+    assert_fell_back(&ran(Err(missing)), "claude: not found");
+}
+
+#[test]
+fn a_failed_run_falls_back_even_with_a_reply_on_stdout() {
+    assert_fell_back(&ran(Ok(output(3, REPLY, false))), "exited 3");
+}
+
+#[test]
+fn a_timeout_falls_back_and_names_the_wait() {
+    let out = output(RunOutput::TIMEOUT_EXIT, REPLY, true);
+    assert_fell_back(&ran(Ok(out)), "no answer within 7s");
+}
+
+#[test]
+fn output_without_a_model_list_falls_back_with_its_own_reason() {
+    let error = r#"{"type":"control_response","response":{"subtype":"error","request_id":"teamwire-models","error":"no"}}"#;
+    let no_list = r#"{"type":"control_response","response":{"subtype":"success","request_id":"teamwire-models","response":{}}}"#;
+    for (stdout, why) in [
+        (String::new(), "printed no reply"),
+        ("not json\n[1]\n".to_owned(), "printed no reply"),
+        (error.to_owned(), "refused"),
+        (no_list.to_owned(), "no model list"),
+        (reply("[]"), "names no model"),
+        (reply(r#"[{"value":"default"}]"#), "names no model"),
+        (reply(r#"{"opus":"claude-opus-5-6"}"#), "shape"),
+        (reply(r#"["claude-opus-5-6"]"#), "shape"),
+        (reply(r#"[{"resolvedModel":"claude-opus-5-6"}]"#), "shape"),
+        (reply(r#"[{"value":" "}]"#), "shape"),
+        (reply(r#"[{"value":"opus","resolvedModel":""}]"#), "shape"),
+        (
+            reply(r#"[{"value":"opus","supportsEffort":"yes"}]"#),
+            "shape",
+        ),
+    ] {
+        assert_fell_back(&printed(&stdout), why);
+    }
+}
+
+/// The reply holds account details, so no reason may quote what the program
+/// printed, on either stream.
+#[test]
+fn no_reason_quotes_what_the_program_printed() {
+    let secret = "someone@example.com";
+    let error = format!(
+        r#"{{"type":"control_response","response":{{"subtype":"error","request_id":"teamwire-models","error":"{secret}"}}}}"#
+    );
+    let mut failed = output(1, secret, false);
+    failed.stderr = secret.as_bytes().to_vec();
+    for result in [
+        failed,
+        output(0, secret, false),
+        output(0, &error, false),
+        output(0, &reply(&format!(r#"["{secret}"]"#)), false),
+        output(
+            0,
+            &reply(&format!(
+                r#"[{{"value":"opus","supportsEffort":"{secret}"}}]"#
+            )),
+            false,
+        ),
+        output(RunOutput::TIMEOUT_EXIT, secret, true),
+    ] {
+        let reason = ran(Ok(result)).fallback.unwrap_or_default();
+        assert!(!reason.is_empty());
+        assert!(!reason.contains(secret), "{reason}");
+    }
 }
 
 // ---- the built-in list ----

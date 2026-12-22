@@ -34,6 +34,7 @@ fn row(provider: Option<&str>, id: &str, aliases: &[&str]) -> ModelInfo {
 fn builtin() -> ModelCatalog {
     ModelCatalog {
         source: CatalogSource::Builtin,
+        fallback: None,
         models: vec![row(None, "claude-sonnet-5-5", &["sonnet"])],
         efforts: vec!["low".into(), "medium".into(), "high".into()],
     }
@@ -69,6 +70,7 @@ fn real_pi(bedrock: bool) -> ModelCatalog {
     }
     ModelCatalog {
         source: CatalogSource::Listed,
+        fallback: None,
         models,
         efforts: ["off", "minimal", "low", "medium", "high", "xhigh", "max"]
             .map(String::from)

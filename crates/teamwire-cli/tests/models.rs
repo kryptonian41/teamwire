@@ -42,6 +42,7 @@ fn model(provider: Option<&str>, id: &str, aliases: &[&str], context: Option<u64
 fn catalog() -> ModelCatalog {
     ModelCatalog {
         source: CatalogSource::Listed,
+        fallback: None,
         models: vec![
             model(
                 Some("claude-bridge"),
@@ -413,6 +414,7 @@ fn the_family_column_is_the_harness_s_own_answer() {
 fn a_builtin_list_says_a_model_may_be_out_of_reach() {
     let builtin = ModelCatalog {
         source: CatalogSource::Builtin,
+        fallback: None,
         models: Vec::new(),
         ..catalog()
     };

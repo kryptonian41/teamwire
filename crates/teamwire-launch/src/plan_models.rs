@@ -178,6 +178,7 @@ mod tests {
     fn a_name_matches_an_id_an_alias_a_provider_form_and_a_thinking_suffix() {
         let catalog = ModelCatalog {
             source: CatalogSource::Listed,
+            fallback: None,
             models: vec![
                 row(Some("claude-bridge"), "claude-opus-5-5", &["opus"]),
                 row(Some("amazon-bedrock"), "claude-opus-5-5", &["opus"]),

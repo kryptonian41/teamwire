@@ -44,6 +44,7 @@ pub(crate) fn list(
     });
     Ok(ModelCatalog {
         source: CatalogSource::Listed,
+        fallback: None,
         models,
         efforts: EFFORTS.map(str::to_owned).to_vec(),
     })

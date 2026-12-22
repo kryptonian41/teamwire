@@ -184,9 +184,11 @@ pub trait Harness: Send + Sync {
         Ok(None)
     }
     /// The models this harness can start a member on, and the effort levels
-    /// it takes. A harness whose program lists its models asks the program,
-    /// within `timeout`, so the list holds only what this machine can reach;
-    /// any other carries a fixed list. The default is `Unsupported`.
+    /// it takes. A harness asks its program, within `timeout`, so the list
+    /// holds only what this machine can reach. When the program gives no
+    /// list, a harness that carries a fixed one returns it, with the reason
+    /// in `ModelCatalog::fallback`; any other returns the error. The default
+    /// is `Unsupported`.
     fn models(&self, _timeout: Duration) -> Result<ModelCatalog, HarnessError> {
         Err(HarnessError::unsupported())
     }

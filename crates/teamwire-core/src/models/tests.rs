@@ -11,6 +11,7 @@ fn task_class_round_trips_through_its_string() {
 fn find_matches_an_id_or_an_alias() {
     let catalog = ModelCatalog {
         source: CatalogSource::Builtin,
+        fallback: None,
         models: vec![ModelInfo {
             id: "claude-sonnet-5-5".into(),
             aliases: vec!["sonnet".into()],
@@ -81,10 +82,19 @@ fn row(provider: Option<&str>, id: &str, aliases: &[&str]) -> ModelInfo {
     }
 }
 
+/// JSON written before the list carried a reason still reads.
+#[test]
+fn a_catalog_without_a_fallback_field_reads_as_none() {
+    let old = r#"{"source":"builtin","models":[],"efforts":["low"]}"#;
+    let catalog: ModelCatalog = serde_json::from_str(old).unwrap();
+    assert_eq!(catalog.fallback, None);
+}
+
 /// Rows spelled as pi 1.5.0 lists them on this project's machine.
 fn pi_rows() -> ModelCatalog {
     ModelCatalog {
         source: CatalogSource::Listed,
+        fallback: None,
         models: vec![
             row(Some("amazon-bedrock"), "anthropic.claude-opus-4-6-v1", &[]),
             row(Some("amazon-bedrock"), "us.anthropic.claude-opus-5-5", &[]),
@@ -172,6 +182,7 @@ fn a_provider_prefix_limits_the_match_to_that_provider() {
 fn a_list_without_providers_matches_only_an_id_or_an_alias() {
     let catalog = ModelCatalog {
         source: CatalogSource::Builtin,
+        fallback: None,
         models: vec![row(None, "claude-sonnet-5-5", &["sonnet"])],
         efforts: Vec::new(),
     };
@@ -202,6 +213,7 @@ fn same_model_finds_a_vendor_name_under_every_spelling() {
 fn dotted_rows() -> ModelCatalog {
     ModelCatalog {
         source: CatalogSource::Listed,
+        fallback: None,
         models: vec![
             row(Some("openrouter"), "anthropic/claude-opus-5.5", &[]),
             row(Some("openrouter"), "anthropic/claude-opus-5.5:batch", &[]),

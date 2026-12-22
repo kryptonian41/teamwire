@@ -90,21 +90,57 @@ struct Row {
     supports_effort: Option<bool>,
 }
 
-/// The list the `claude` program reports, or why there is none.
-pub(crate) fn list(
+impl Row {
+    /// Whether every name the row gives is one `--model` could take.
+    fn is_named(&self) -> bool {
+        let named = |name: &str| !name.trim().is_empty();
+        named(&self.value) && self.resolved_model.as_deref().is_none_or(named)
+    }
+}
+
+/// The list the `claude` program reports, else the built-in one with the
+/// reason.
+pub(crate) fn catalog(
     platform: &dyn Platform,
     claude_bin: &str,
     timeout: Duration,
-) -> Result<ModelCatalog, String> {
+) -> ModelCatalog {
+    let (source, fallback, models) = match listed(platform, claude_bin, timeout) {
+        Ok(models) => (CatalogSource::Listed, None, models),
+        Err(why) => (CatalogSource::Builtin, Some(why), builtin()),
+    };
+    ModelCatalog {
+        source,
+        fallback,
+        models,
+        efforts: EFFORTS.map(str::to_owned).to_vec(),
+    }
+}
+
+/// The models the program reports, or why there are none. The reason never
+/// quotes the program's output, on either stream.
+fn listed(
+    platform: &dyn Platform,
+    claude_bin: &str,
+    timeout: Duration,
+) -> Result<Vec<ModelInfo>, String> {
     let out = platform
         .run(&request(claude_bin), timeout)
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| format!("`claude` did not run: {e}"))?;
+    if out.timed_out {
+        return Err(format!("`claude` gave no answer within {timeout:?}"));
+    }
+    if out.exit_code != 0 {
+        return Err(format!(
+            "`claude` exited {} when asked for its models",
+            out.exit_code
+        ));
+    }
     let models = merged(rows(&String::from_utf8_lossy(&out.stdout))?);
-    Ok(ModelCatalog {
-        source: CatalogSource::Listed,
-        models,
-        efforts: efforts(),
-    })
+    if models.is_empty() {
+        return Err("the reply of `claude` names no model".to_owned());
+    }
+    Ok(models)
 }
 
 /// The command that asks for the list. `--safe-mode` keeps the user's
@@ -140,14 +176,18 @@ fn rows(stdout: &str) -> Result<Vec<Row>, String> {
             doc.get("type").and_then(Value::as_str) == Some("control_response")
                 && doc.pointer("/response/request_id").and_then(Value::as_str) == Some(REQUEST_ID)
         })
-        .ok_or("it printed no reply to the request for its models")?;
+        .ok_or("`claude` printed no reply to the request for its models")?;
+    if reply.pointer("/response/subtype").and_then(Value::as_str) == Some("error") {
+        return Err("`claude` refused the request for its models".to_owned());
+    }
     let models = reply
         .pointer("/response/response/models")
-        .ok_or("its reply holds no model list")?;
+        .ok_or("the reply of `claude` holds no model list")?;
     // serde's own message can quote the value it could not read.
-    let rows = Vec::<Row>::deserialize(models)
-        .map_err(|_| "its model list has a shape teamwire does not know")?;
-    Ok(rows)
+    Vec::<Row>::deserialize(models)
+        .ok()
+        .filter(|rows| rows.iter().all(Row::is_named))
+        .ok_or_else(|| "the model list of `claude` has a shape teamwire does not know".to_owned())
 }
 
 /// One entry per model id, in the order the rows first name it. Several rows
@@ -182,24 +222,16 @@ fn merged(rows: Vec<Row>) -> Vec<ModelInfo> {
     models
 }
 
-fn efforts() -> Vec<String> {
-    EFFORTS.map(str::to_owned).to_vec()
-}
-
 /// The fixed list, for when the program gives none.
-pub(crate) fn builtin() -> ModelCatalog {
-    ModelCatalog {
-        source: CatalogSource::Builtin,
-        models: MODELS
-            .iter()
-            .map(|(id, alias, context, thinking)| ModelInfo {
-                id: (*id).to_owned(),
-                aliases: alias.iter().map(|a| (*a).to_owned()).collect(),
-                provider: None,
-                context_tokens: Some(*context),
-                thinking: *thinking,
-            })
-            .collect(),
-        efforts: efforts(),
-    }
+fn builtin() -> Vec<ModelInfo> {
+    MODELS
+        .iter()
+        .map(|(id, alias, context, thinking)| ModelInfo {
+            id: (*id).to_owned(),
+            aliases: alias.iter().map(|a| (*a).to_owned()).collect(),
+            provider: None,
+            context_tokens: Some(*context),
+            thinking: *thinking,
+        })
+        .collect()
 }

@@ -42,11 +42,11 @@ string_enum! {
     /// Where a harness's model list came from.
     pub enum CatalogSource {
         /// The harness program printed the list, so it holds only the models
-        /// the program can reach on this machine (pi's `--list-models`).
+        /// the program can reach on this machine.
         Listed => "listed",
-        /// The harness program has no list command, so the adapter carries a
-        /// fixed list from the harness's documentation. A model on it may
-        /// still be out of reach for this account.
+        /// The harness program gave no list, so this is the fixed list its
+        /// adapter carries. `ModelCatalog::fallback` says why. A model on it
+        /// may be out of reach for this account.
         Builtin => "builtin",
     }
 }
@@ -78,6 +78,11 @@ pub struct ModelInfo {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ModelCatalog {
     pub source: CatalogSource,
+    /// Why a `Builtin` list stands in for the harness program's own, as one
+    /// clause for a reader. `None` on a `Listed` list. It never quotes what
+    /// the program printed, which can hold account details.
+    #[serde(default)]
+    pub fallback: Option<String>,
     pub models: Vec<ModelInfo>,
     /// The values the harness accepts in a spec's `effort`, lowest first.
     /// Launch refuses any other value for a member of this harness.
