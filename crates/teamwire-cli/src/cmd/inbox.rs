@@ -31,7 +31,9 @@ pub(crate) fn run(args: &InboxArgs, global: &Global, wiring: &Wiring) -> ExitCod
             )),
             // A proof names a party of its own team only, and the user is
             // never inside a member's session.
-            Actor::User | Actor::Other(_) => Err(SendError::Refused(Refusal::Identity)),
+            Actor::User | Actor::Relay | Actor::Other(_) => {
+                Err(SendError::Refused(Refusal::Identity))
+            }
         }
     });
     match outcome {

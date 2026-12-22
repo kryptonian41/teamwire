@@ -325,6 +325,7 @@ export const EventType = z.enum([
   "member.removed", "member.reprompted", "member.woken", "member.handoff", "member.worktree_readded",
   "member.completed", "member.completion_refused", "member.held",
   "dialog.opened", "dialog.answered", "dialog.closed",
+  "ask.opened", "ask.answered", "ask.withdrawn",
   "message.sent", "message.refused",
   "delivery.handed_off", "delivery.unconfirmed", "delivery.undelivered", "delivery.acked",
   "delivery.reminded", "delivery.resent", "delivery.reentered", "delivery.recipient_stopped",
@@ -340,8 +341,8 @@ export const EventType = z.enum([
  * and are not part of this schema: the page reads each key it needs with
  * its own check and shows the row plainly when a key is missing, because
  * older rows carry fewer keys (for example `usage` on `result.delivering`).
- * A `message.sent` row's `sender_kind` is `lead`, `member` or `user`, and its
- * `role` is null for the user; a `message.refused` row's `sender` may be `user`.
+ * A `message.sent` row's `sender_kind` is `lead`, `member`, `user` or `user_relay`, and
+ * its `role` is null for the last two; a `message.refused` row's `sender` may be `user`.
  */
 export const EventRow = z.object({
   seq: z.number().int().positive(),

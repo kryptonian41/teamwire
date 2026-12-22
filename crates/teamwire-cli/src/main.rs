@@ -17,6 +17,9 @@ mod cmd {
     pub(crate) mod ack;
     pub(crate) mod afk;
     pub(crate) mod amend;
+    pub(crate) mod answer;
+    pub(crate) mod ask;
+    pub(crate) mod asks;
     pub(crate) mod close;
     pub(crate) mod decisions;
     pub(crate) mod dialog;
@@ -68,16 +71,16 @@ mod wiring;
 const USAGE: u8 = 3;
 
 pub(crate) use args::{
-    AckArgs, AfkArgs, AfkCommand, AfkStartArgs, AmendArgs, Cli, CloseArgs, Command, DecisionsArgs,
-    DialogAnswerArgs, DialogArgs, DialogCommand, DialogShowArgs, DoneArgs, EventsArgs,
-    EvidenceApplyArgs, EvidenceArgs, EvidenceCheckArgs, EvidenceCommand, EvidencePullArgs,
-    EvidenceRefreshArgs, ExportArgs, FactsAcceptArgs, FactsAddArgs, FactsArgs, FactsCheckArgs,
-    FactsCommand, FactsListArgs, FactsReasonArgs, FactsRetireArgs, FactsShowArgs, FactsUpdateArgs,
-    Global, HandoffArgs, HookArgs, HookCommand, HookTarget, InboxArgs, InstallArgs, LaunchArgs,
-    LeadArgs, LogArgs, McpArgs, MembersArgs, MetricsArgs, MetricsCommand, ModelsArgs, PrWatchArgs,
-    PresetArgs, ReceivedArgs, ReopenArgs, ResendArgs, RevisionFlags, SendArgs, SpeckitArgs,
-    SpeckitCommand, SpeckitDraftArgs, StatusArgs, TeamsArgs, UninstallArgs, VerifyArgs, WatchArgs,
-    WriteFlags,
+    AckArgs, AfkArgs, AfkCommand, AfkStartArgs, AmendArgs, AnswerArgs, AskArgs, AsksArgs, Cli,
+    CloseArgs, Command, DecisionsArgs, DialogAnswerArgs, DialogArgs, DialogCommand, DialogShowArgs,
+    DoneArgs, EventsArgs, EvidenceApplyArgs, EvidenceArgs, EvidenceCheckArgs, EvidenceCommand,
+    EvidencePullArgs, EvidenceRefreshArgs, ExportArgs, FactsAcceptArgs, FactsAddArgs, FactsArgs,
+    FactsCheckArgs, FactsCommand, FactsListArgs, FactsReasonArgs, FactsRetireArgs, FactsShowArgs,
+    FactsUpdateArgs, Global, HandoffArgs, HookArgs, HookCommand, HookTarget, InboxArgs,
+    InstallArgs, LaunchArgs, LeadArgs, LogArgs, McpArgs, MembersArgs, MetricsArgs, MetricsCommand,
+    ModelsArgs, PrWatchArgs, PresetArgs, ReceivedArgs, ReopenArgs, ResendArgs, RevisionFlags,
+    SendArgs, SpeckitArgs, SpeckitCommand, SpeckitDraftArgs, StatusArgs, TeamsArgs, UninstallArgs,
+    VerifyArgs, WatchArgs, WriteFlags,
 };
 
 fn main() -> ExitCode {
@@ -113,6 +116,9 @@ fn main() -> ExitCode {
         Command::Resend(a) => cmd::resend::run(a, global, &wiring),
         Command::Received(a) => cmd::received::run(a, global, &wiring),
         Command::Log(a) => cmd::log::run(a, global, &wiring),
+        Command::Ask(a) => cmd::ask::run(a, global, &wiring),
+        Command::Asks(a) => cmd::asks::run(a, global, &wiring),
+        Command::Answer(a) => cmd::answer::run(a, global, &wiring),
         Command::Decisions(a) => cmd::decisions::run(a, global, &wiring),
         Command::Facts(a) => cmd::facts::run(a, global, &wiring),
         Command::Lead(a) => cmd::lead::run(a, global, &wiring),

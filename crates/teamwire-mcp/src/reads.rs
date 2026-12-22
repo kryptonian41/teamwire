@@ -129,7 +129,7 @@ pub(crate) fn run(
                     Actor::Member(role) => decisions_reader(tx, role)?,
                     Actor::Lead => Some(DecisionsReader::Lead),
                     Actor::User => Some(DecisionsReader::User),
-                    Actor::Other(_) => None,
+                    Actor::Relay | Actor::Other(_) => None,
                 };
                 Ok((tx.team()?, tx.members()?.items, reader))
             })?;

@@ -81,6 +81,24 @@ test("a restored team and a worktree added again are labelled", () => {
   }
 });
 
+test("an ask is labelled by its id and who brought the answer", () => {
+  // teamwire ADR 0070: the lead's stored questions for the user.
+  const rows = describeRows([
+    ev("ask.opened", null, { ask: "a001" }, null, 1),
+    ev("ask.answered", null, { ask: "a001", by: "manager" }, null, 2),
+    ev("ask.answered", null, { ask: "a002", by: "lead" }, null, 3),
+    ev("ask.answered", null, { ask: "a003", by: "user" }, null, 4),
+    ev("ask.withdrawn", null, { ask: "a004", by: null }, null, 5),
+  ]);
+  expect(rows.map((r) => [r.label, r.details])).toEqual([
+    ["a001: the lead asks the user", null],
+    ["a001 answered", "by the user, through a manager session"],
+    ["a002 answered", "by the user, in the lead's chat"],
+    ["a003 answered", "by the user"],
+    ["a004 withdrawn by the lead", null],
+  ]);
+});
+
 test("a result row names the completion before it", () => {
   expect(line(38).label).toBe("ledger's result #2 being delivered");
   expect(line(21).label).toBe("ledger's result #1 being delivered");

@@ -83,6 +83,7 @@ fn event_types_are_the_names_in_core_md() {
         member.worktree_readded \
         member.completed member.completion_refused member.held \
         dialog.opened dialog.answered dialog.closed \
+        ask.opened ask.answered ask.withdrawn \
         message.sent message.refused \
         delivery.handed_off delivery.unconfirmed delivery.undelivered delivery.acked delivery.reminded delivery.resent \
         delivery.reentered delivery.recipient_stopped \

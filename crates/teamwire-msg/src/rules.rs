@@ -126,6 +126,7 @@ fn snapshot(ctx: &Ctx<'_>, re: Option<&DisplayId>) -> Result<Snapshot, SendError
 enum SenderKind<'a> {
     Lead,
     User,
+    Relay,
     Member(&'a Member),
 }
 
@@ -136,6 +137,7 @@ fn check_sender<'a>(snap: &'a Snapshot, actor: &Actor) -> Result<SenderKind<'a>,
     match actor {
         Actor::Lead => Ok(SenderKind::Lead),
         Actor::User => Ok(SenderKind::User),
+        Actor::Relay => Ok(SenderKind::Relay),
         // A caller is proven in its own team, never as another team's agent.
         Actor::Other(_) => Err(Refusal::Identity.into()),
         Actor::Member(role) => {
@@ -157,6 +159,8 @@ fn check_type(sender: SenderKind<'_>, kind: MessageType) -> Result<(), SendError
     let allowed = match (sender, kind) {
         (SenderKind::Member(m), _) => m.may_send(kind),
         (SenderKind::User, _) => matches!(kind, MessageType::Reprompt | MessageType::Note),
+        // Only the line that carries an answer to the lead (ADR 0070).
+        (SenderKind::Relay, _) => kind == MessageType::Note,
         // A notice names a commit in the sender's checkout, and the lead has
         // no checkout on record to look it up in (MSG-2).
         (SenderKind::Lead, MessageType::Notice) => false,
@@ -194,6 +198,9 @@ fn check_recipients(snap: &Snapshot, actor: &Actor, req: &SendRequest) -> Result
         ));
     }
     let from_user = *actor == Actor::User;
+    if *actor == Actor::Relay && req.to != [Recipient::Lead] {
+        return Err(Refusal::RecipientNotAllowed.into());
+    }
     for to in &req.to {
         if to.as_str() == actor.as_str() {
             return Err(Refusal::SelfMessage.into());
@@ -332,6 +339,11 @@ fn earlier(now: Timestamp, ms: i64) -> Timestamp {
 /// identical body to the same recipient within 10 minutes is refused unless
 /// the earlier copy was never delivered (MSG-14, ADR 0003 point 12).
 fn check_rate_and_repeat(ctx: &Ctx<'_>, req: &SendRequest) -> Result<(), SendError> {
+    // Each ask is answered once, so a manager that passes on the user's
+    // answers to many asks in one go is no burst (ADR 0070).
+    if req.actor == Actor::Relay {
+        return Ok(());
+    }
     let now = ctx.clock.now();
     for to in &req.to {
         let found = ctx

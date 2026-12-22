@@ -27,7 +27,7 @@ These refuse a caller that carries a member identity (`TEAMWIRE_TOKEN`,
 an empty variable counts as unset for every command) with
 `refused.identity`, exit 1, before opening the store: `launch` (any, with or
 without `--add`; only `--dry-run` is allowed, because it creates nothing),
-`reopen`, `handoff` (except `--guide`), `afk start`, `received`, `watch` (with or without `--once`,
+`reopen`, `handoff` (except `--guide`), `afk start`, `received`, `ask`, `asks`, `watch` (with or without `--once`,
 because a single poll takes the lease and uses up announcement keys the lead's
 watch would then never print), `close` (except `--dry-run`),
 `amend`, `ui`, `dialog show`, `dialog answer` and `verify --waive`. `dialog answer`
@@ -1225,6 +1225,48 @@ the lead, from its file, after the typing failed or stalled (ADR 0024, ADR
 
 A caller that carries a member identity is refused with `refused.identity`,
 exit 1.
+
+### `teamwire ask <team> --text T --recommend R --blocks B [--link URL]` and `--withdraw ID --reason WHY`
+
+Stores a question the lead has for the user (ADR 0070) and prints its id, such
+as `a003`. Only the team's recorded lead session may run it. `--text` holds at
+most 800 characters, and the other three at most 300 each. An open ask with
+the same text is not stored twice: its id is printed again.
+
+`--withdraw` closes an open ask that no longer matters and prints
+`<id> withdrawn`. Exit 0, 1 on a refusal (`refused.identity`,
+`refused.team_closed`, `refused.unknown_ask`, `refused.ask_closed`), 3 on a
+missing or too long text, 6 when the store could not be written.
+
+### `teamwire asks [<team>] [--all] [--json]`
+
+The open asks of every team that is not closed, or of one team, oldest first.
+`--all` adds the answered and withdrawn ones. Reads only. It needs no proof,
+so a manager session or the user's shell can run it, but a member's session is
+refused with `refused.identity`. Each ask prints its team, id, state, age in
+minutes and question, then its recommendation, what it blocks, its link and
+its answer. With none, it prints `no open asks`.
+
+`--json` prints `{"asks": [...]}`. Each has `team`, `title`, `age_s`, `ulid`,
+`display_id`, `text`, `recommend`, `blocks`, `link`, `asked_at`, `state`,
+`answer`, `closed_at`, `answered_by` and `answer_session`. Exit 6 when a team
+or an ask could not be read; the rest is still printed, and stderr names what
+is missing.
+
+### `teamwire answer <team> <ID> --text T`
+
+Stores the user's answer to one ask, at most 2000 characters. The caller is
+the user when `TEAMWIRE_USER_KEY` holds the user key, the lead when it is the
+team's lead session, and otherwise a manager, which is any other interactive
+harness session. A member, a wrong key and a caller with no harness session
+are refused with `refused.identity`.
+
+Prints `<id> answered by ...`. An answer from the user or a manager is also
+typed to the lead as a `note`, from `user` or `user-relay`, and the delivery
+is printed as `send` prints it. The exit code is `send`'s: 4 or 5 means the
+answer is stored and the line did not surely arrive. Do not answer again: the
+lead's hook lists it. A closed ask is refused with `refused.ask_closed`, exit
+1, and the first answer is printed.
 
 ### `teamwire log <team> [--role ROLE] [--json]`
 

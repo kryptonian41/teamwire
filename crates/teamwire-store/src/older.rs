@@ -41,6 +41,9 @@ const ADDED_COLUMNS: [&[(&str, &str)]; SCHEMA_VERSION as usize] = [
     &[("members", "quiet"), ("members", "set_label")],
     // Version 14 rebuilds `events` with two more types and adds no column.
     &[],
+    // Version 15 adds the table `asks`. `ReadTx::asks` reads a database
+    // without it as one with no asks, so no view stands in for it.
+    &[],
 ];
 
 /// Shows the columns that a database at version `db` lacks as NULL, on a

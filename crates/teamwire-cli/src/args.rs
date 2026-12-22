@@ -7,10 +7,12 @@ use std::time::Duration;
 
 use clap::{ArgGroup, Args, Parser, Subcommand};
 
+mod ask;
 mod evidence;
 mod facts;
 mod install;
 
+pub(crate) use ask::{AnswerArgs, AskArgs, AsksArgs};
 pub(crate) use evidence::{
     EvidenceApplyArgs, EvidenceArgs, EvidenceCheckArgs, EvidenceCommand, EvidencePullArgs,
     EvidenceRefreshArgs,
@@ -87,6 +89,12 @@ pub(crate) enum Command {
     Received(ReceivedArgs),
     /// Every message with its delivery state.
     Log(LogArgs),
+    /// Store a question for the user, or withdraw one (lead)
+    Ask(AskArgs),
+    /// The open questions for the user, of every open team or one. Reads only.
+    Asks(AsksArgs),
+    /// Store the user's answer to one ask and type it to the team's lead
+    Answer(AnswerArgs),
     /// The "Decisions I made" blocks of members' reports. Reads only.
     Decisions(DecisionsArgs),
     /// The fact sheet: graded facts and dated decisions, kept across teams.

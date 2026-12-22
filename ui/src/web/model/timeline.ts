@@ -119,6 +119,7 @@ export function describe(row: EventRow, resultN: number | null = null): { label:
   const who = row.role;
   const m = row.message;
   const to = str(d, "to") ?? who;
+  const ask = str(d, "ask");
   const result = resultN === null ? "result" : `result #${resultN}`;
   switch (row.type) {
     case "team.created":
@@ -142,6 +143,15 @@ export function describe(row: EventRow, resultN: number | null = null): { label:
         details: str(d, "source") === "kept_state" ? "from the state folder close kept" : archive && `from ${archive.split("/").pop() ?? archive}`,
       };
     }
+    // A question the lead has for the user (teamwire ADR 0070).
+    case "ask.opened":
+      return { label: ask && `${ask}: the lead asks the user`, details: null };
+    case "ask.answered": {
+      const by = str(d, "by");
+      return { label: ask && `${ask} answered`, details: by === "manager" ? "by the user, through a manager session" : by === "lead" ? "by the user, in the lead's chat" : by && "by the user" };
+    }
+    case "ask.withdrawn":
+      return { label: ask && `${ask} withdrawn by the lead`, details: null };
     case "member.creating":
       return { label: who && `${who} being created`, details: join([str(d, "kind"), str(d, "mode")]) };
     case "member.started": {

@@ -107,7 +107,7 @@ fn fact_caller(
         let (member, row, first_repo) = ctx.store.read(|tx| {
             let member = match actor {
                 Actor::Member(role) => tx.member(role)?,
-                Actor::Lead | Actor::User | Actor::Other(_) => None,
+                Actor::Lead | Actor::User | Actor::Relay | Actor::Other(_) => None,
             };
             let first_repo = tx.members()?.items.into_iter().find_map(|m| m.repo);
             Ok((member, tx.team()?, first_repo))

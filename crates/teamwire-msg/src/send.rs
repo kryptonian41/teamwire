@@ -403,7 +403,7 @@ fn settle_question(
         Actor::Lead => Recipient::Lead,
         Actor::Member(role) => Recipient::Member(role.clone()),
         Actor::Other(remote) => Recipient::Other(remote.clone()),
-        Actor::User => return Ok(()),
+        Actor::User | Actor::Relay => return Ok(()),
     };
     if tx.reader().delivery(question, &answerer)?.is_some() {
         tx.ack_delivery(at, question, &answerer)?;
@@ -486,7 +486,7 @@ pub fn record_invalid(
     let now = ctx.clock.now();
     let role = match actor {
         Actor::Member(role) => Some(role.clone()),
-        Actor::Lead | Actor::User | Actor::Other(_) => None,
+        Actor::Lead | Actor::User | Actor::Relay | Actor::Other(_) => None,
     };
     let data = json!({
         "code": "invalid_argument",

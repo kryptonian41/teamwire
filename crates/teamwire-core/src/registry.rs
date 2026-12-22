@@ -80,6 +80,15 @@ impl Registry {
         self.harnesses.keys().map(String::as_str).collect()
     }
 
+    /// The caller's own session, read by the first registered harness that
+    /// recognises it, for a caller that no team has on record (ADR 0070).
+    pub fn caller_session(
+        &self,
+        get: &dyn Fn(&str) -> Option<String>,
+    ) -> Option<crate::harness::CallerSession> {
+        self.harnesses.values().find_map(|h| h.caller_session(get))
+    }
+
     /// Every registered harness that has a lead setup, with its id, sorted
     /// by id. Install, uninstall and doctor loop over these (ADR 0031).
     pub fn lead_setups(&self) -> Vec<(&str, &dyn LeadSetup)> {

@@ -30,7 +30,7 @@ pub fn log(ctx: &Ctx<'_>, filter: LogFilter) -> Result<Vec<LogRow>, SendError> {
         limit,
     } = filter;
     let viewer_scope = match viewer {
-        Actor::Lead | Actor::User => None,
+        Actor::Lead | Actor::User | Actor::Relay => None,
         other @ (Actor::Member(_) | Actor::Other(_)) => Some(other),
     };
     let query = MessageFilter {

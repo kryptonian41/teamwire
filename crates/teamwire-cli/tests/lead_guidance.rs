@@ -1262,10 +1262,36 @@ fn the_manager_skill_keeps_the_manager_out_of_the_leads_work() {
             "`teamwire send --from user` is the user's own",
             "Read `lead.session_id` again before each message",
             "Never answer that dialog",
-            "Quote the user's words, say that you relay them",
+            "`teamwire asks` lists each question the leads have for the user",
+            "`teamwire answer <team> <id> --text \"<the user's own words>\"`",
+            "Quote the user's words. Never add an instruction of your own.",
             "the user's approval for that exact question",
+            "Never answer an ask the user did not address",
             "`$TEAMWIRE_HOME/manager/friction-log.md`",
             "## Done when",
+        ],
+    );
+}
+
+/// A lead records each question for the user as an ask (ADR 0070): the main
+/// skill says so where it talks about questions, and the reference holds the
+/// commands and how far an answer reaches.
+#[test]
+fn a_lead_is_told_to_record_its_questions_for_the_user() {
+    assert_has(
+        "the main skill",
+        &example("skills/teamwire/SKILL.md"),
+        &["Record each question for the user with `teamwire ask`"],
+    );
+    assert_has(
+        "\"Asks\"",
+        &section(&example("skills/teamwire/reference.md"), "## Asks"),
+        &[
+            "teamwire answer <team> a001 --text",
+            "--withdraw a001 --reason",
+            "note from user-relay] ANSWER to a001",
+            "the user's approval for the exact question in that ask, for nothing else",
+            "A close refuses while an ask is open. An AFK run opens none.",
         ],
     );
 }

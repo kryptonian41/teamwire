@@ -15,6 +15,7 @@
 //! success.
 
 mod archive;
+mod ask;
 mod completion;
 mod ctx;
 mod delivery;
@@ -43,6 +44,7 @@ pub use archive::{
     ArchiveSums, ArchiveTree, archive_tree, check_archive, check_archive_db, check_archive_files,
     read_archive_sums, sha256_hex, slash_path,
 };
+pub use ask::NewAsk;
 pub use completion::{CompletionRecord, NewCompletion, ResultOutcome};
 pub use ctx::{Ctx, Party};
 pub use delivery::{DeliveryRecord, DeliveryUpdate};
@@ -71,7 +73,7 @@ pub use verify::{NewVerifyRecord, VerifyRow, Waiver};
 pub use watch::{Announcement, LeaseOutcome, WatchLease};
 
 /// The schema version this binary writes.
-pub const SCHEMA_VERSION: u32 = 14;
+pub const SCHEMA_VERSION: u32 = 15;
 
 /// The DDL of schema version 1.
 pub const SCHEMA_V1_SQL: &str = include_str!("schema/v1.sql");
@@ -133,6 +135,10 @@ pub const SCHEMA_V13_SQL: &str = include_str!("schema/v13.sql");
 /// (ADR 0065). Every row is kept.
 pub const SCHEMA_V14_SQL: &str = include_str!("schema/v14.sql");
 
+/// The DDL that takes version 14 to 15: the `asks` table, and `events`
+/// rebuilt with the three ask types in its type list (ADR 0070).
+pub const SCHEMA_V15_SQL: &str = include_str!("schema/v15.sql");
+
 #[cfg(test)]
 mod tests {
     use teamwire_core::{
@@ -140,7 +146,8 @@ mod tests {
         MessageType, Mode, ReportState, Route,
     };
 
-    const TABLES: [&str; 12] = [
+    const TABLES: [&str; 13] = [
+        "asks",
         "team",
         "members",
         "messages",

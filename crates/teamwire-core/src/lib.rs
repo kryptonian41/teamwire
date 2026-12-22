@@ -12,6 +12,7 @@
 
 mod strings;
 
+pub mod ask;
 pub mod completion;
 pub mod config;
 pub mod decisions;
@@ -43,6 +44,7 @@ pub mod tool_run;
 pub mod usage;
 pub mod who;
 
+pub use ask::{ANSWER_MAX, ASK_NOTE_MAX, ASK_TEXT_MAX, AnsweredBy, Ask, AskState};
 pub use completion::{Completion, CompletionStatus, FinalSource, ReportGaps, ReportState};
 pub use config::{Config, OtelConfig};
 pub use decisions::{DecisionsReader, sees_decisions};

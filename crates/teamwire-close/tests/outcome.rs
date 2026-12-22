@@ -677,3 +677,52 @@ fn a_bare_close_refuses_after_a_reprompt_whose_generation_was_undone() {
     let plan = plan_close_with(&rig.ctx(), CloseTarget::Team, &abandon);
     assert!(plan.refusals.is_empty(), "{plan:?}");
 }
+
+/// ADR 0070: a question the user has not answered stops a whole-team close,
+/// in the plan and in the close, until it is closed or `--abandon` says why.
+#[test]
+fn an_open_ask_stops_the_close_until_it_is_withdrawn_or_abandoned() {
+    let open = || {
+        let mut rig = Rig::new();
+        let now = rig.clock.now();
+        rig.store
+            .write(|tx| {
+                tx.open_ask(
+                    now,
+                    &teamwire_store::NewAsk {
+                        text: "Merge it?".to_owned(),
+                        recommend: "yes".to_owned(),
+                        blocks: "the merge".to_owned(),
+                        link: None,
+                    },
+                )
+            })
+            .unwrap();
+        rig
+    };
+    let mut rig = open();
+    let report = close(&mut rig.ctx(), CloseTarget::Team, CloseOpts::default());
+    let refusal = report.refusals.first().unwrap();
+    assert!(
+        refusal.contains("a001 still waits for the user: Merge it?")
+            && refusal.contains("--withdraw a001"),
+        "{refusal}"
+    );
+    assert_eq!(rig.team().state, TeamState::Open);
+
+    let now = rig.clock.now();
+    let id = teamwire_core::DisplayId::parse("a001").unwrap();
+    rig.store
+        .write(|tx| tx.withdraw_ask(now, &id, "not needed"))
+        .unwrap();
+    let report = close(&mut rig.ctx(), CloseTarget::Team, CloseOpts::default());
+    assert!(report.refusals.is_empty(), "{:?}", report.refusals);
+
+    let mut rig = open();
+    let opts = CloseOpts {
+        abandon: Some("the user is away".to_owned()),
+        ..CloseOpts::default()
+    };
+    let report = close(&mut rig.ctx(), CloseTarget::Team, opts);
+    assert!(report.refusals.is_empty(), "{:?}", report.refusals);
+}

@@ -13,8 +13,8 @@ use teamwire_fakes::TestHome;
 use teamwire_store::{
     APPLICATION_ID, SCHEMA_V1_SQL, SCHEMA_V2_SQL, SCHEMA_V3_SQL, SCHEMA_V4_SQL, SCHEMA_V5_SQL,
     SCHEMA_V6_SQL, SCHEMA_V7_SQL, SCHEMA_V8_SQL, SCHEMA_V9_SQL, SCHEMA_V10_SQL, SCHEMA_V11_SQL,
-    SCHEMA_V12_SQL, SCHEMA_V13_SQL, SCHEMA_V14_SQL, SCHEMA_VERSION, Store, StoreError,
-    database_path,
+    SCHEMA_V12_SQL, SCHEMA_V13_SQL, SCHEMA_V14_SQL, SCHEMA_V15_SQL, SCHEMA_VERSION, Store,
+    StoreError, database_path,
 };
 
 fn team() -> TeamName {
@@ -582,11 +582,14 @@ const STEPS: [&str; SCHEMA_VERSION as usize] = [
     SCHEMA_V12_SQL,
     SCHEMA_V13_SQL,
     SCHEMA_V14_SQL,
+    SCHEMA_V15_SQL,
 ];
 
 /// Every column a read sees on a database migrated to the current version,
 /// a read-only open of each older version sees too. A migration that adds a
-/// column without listing it for unmigrated reads fails here.
+/// column without listing it for unmigrated reads fails here. The one table a
+/// later version added, `asks`, is missing before version 15, and its reader
+/// finds no asks there (ADR 0070).
 #[test]
 fn a_read_only_open_of_every_older_version_shows_every_current_column() {
     let reference_home = TestHome::new().unwrap();
@@ -633,6 +636,13 @@ fn a_read_only_open_of_every_older_version_shows_every_current_column() {
         }
         let store = Store::open_read_only(home.path(), &team()).unwrap();
         assert_eq!(store.schema_version().unwrap(), start);
-        assert_eq!(columns(&store), reference, "from version {start}");
+        let expected: Vec<_> = reference
+            .iter()
+            .filter(|(table, _)| start >= 15 || table != "asks")
+            .cloned()
+            .collect();
+        assert_eq!(columns(&store), expected, "from version {start}");
+        let asks = store.read(|tx| tx.asks()?.all_or_corrupt()).unwrap();
+        assert!(asks.is_empty());
     }
 }

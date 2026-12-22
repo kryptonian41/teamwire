@@ -10,6 +10,7 @@
 //! display ids come from counters inside the insert transaction; delivery
 //! states only move forward and `acked` is final.
 
+mod ask;
 mod attempt;
 mod directory;
 mod inbox;
@@ -35,6 +36,7 @@ use teamwire_core::{
 use teamwire_store::StoreError;
 use thiserror::Error;
 
+pub use ask::{AnswerReport, Answerer, AskError, answer, ask, prove_answerer, withdraw};
 pub use directory::{TeamEntry, describe, roster_of, teams};
 pub use inbox::{ack, inbox, inbox_item_text};
 pub use lead::{AdoptReport, adopt_lead};

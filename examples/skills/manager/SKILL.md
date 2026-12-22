@@ -40,16 +40,21 @@ A lead can hand its teams to a fresh session at any time. Read
 A lead the user talks to directly may not need you. When the user limits you
 to some teams, leave the others alone.
 
-## 2. Ask each lead
+## 2. Read the asks, then ask for status
 
-Teamwire has no store for a lead's questions to the user yet, so ask. Send one
-short message that says:
+`teamwire asks` lists each question the leads have for the user, from every
+team, with the lead's recommendation and what it blocks. Read it first, and
+again before each report. For most updates, `teamwire asks`, `teamwire status
+<team>` and the state of the pull requests are enough.
+
+Message a lead only for what those do not show, or when its team has been
+quiet. Send one short message that says:
 
 - you are the manager session the user started, and this only asks for status;
 - not to merge, push, close or start work because of it;
 - to answer, for each team: what is finished, what is pending and on whom,
-  each decision needed from the user with a recommendation, and whether the
-  team can close.
+  and whether the team can close;
+- to record each decision it needs from the user with `teamwire ask`.
 
 How to reach a lead depends on where it runs:
 
@@ -80,9 +85,21 @@ report until the user answers it or drops it.
 
 ## 4. Pass the answers on
 
-Send each lead only the answers for its own teams. Quote the user's words, say
-that you relay them, and name what is still not approved. The answer counts as
-the user's approval for that exact question.
+Run `teamwire answer <team> <id> --text "<the user's own words>"` for each
+ask. It stores the answer and types it to the lead, on any harness. Quote the
+user's words. Never add an instruction of your own. The answer counts as the user's approval for that
+exact question.
+
+One reply from the user can answer several asks, such as "go with your
+recommendations". Answer each ask on its own, with that reply and what it
+means for this ask. Never answer an ask the user did not address.
+
+Exit 4 or 5 means the answer is stored and may not have reached the lead yet.
+The lead's hook lists it, so do not answer again. A refusal that says the ask
+is already answered shows the first answer. Tell the user when it differs.
+
+Send the lead a message of your own only for new work or a question no ask
+covers. Then quote the user, and name what is still not approved.
 
 When a lead replies that the approved work is already done, or that a fact
 behind the question was wrong, stop and bring the user the new question.
@@ -112,7 +129,7 @@ Add one dated line to `$TEAMWIRE_HOME/manager/friction-log.md` (default
 
 - write your own polling loop, or learn late that a team needed the user;
 - lose or rebuild context, or are replaced;
-- find a question for the user that only the lead's chat held;
+- find a question for the user that only the lead's chat held, with no ask;
 - pass on something that turned out wrong.
 
 The user reads this log to decide what teamwire should build next.
@@ -125,7 +142,7 @@ by hand. At about 40% of your context window, tell the user and write
 
 - each team, its lead and how to reach it;
 - each approval that is not carried out yet, in the user's words;
-- each open question, and what you promised the user;
+- what you promised the user, since the open questions are in `teamwire asks`;
 - the text of any unsent draft, word for word;
 - what you are watching.
 

@@ -29,7 +29,8 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use teamwire_core::{
-    CompletionStatus, EventType, Member, MemberState, MessageType, Recipient, Role, TeamName,
+    AskState, CompletionStatus, EventType, Member, MemberState, MessageType, Recipient, Role,
+    TeamName, one_line,
 };
 use teamwire_store::{Ctx, StoreError};
 
@@ -87,7 +88,8 @@ impl fmt::Display for Expected {
 /// - without `--abandon`, a refused newest send by the lead, unless an
 ///   `--expect` names each member it was meant for;
 /// - without `--abandon`, each started member whose newest reprompt from
-///   the lead was refused or started no generation.
+///   the lead was refused or started no generation;
+/// - without `--abandon`, each question for the user that is still open.
 ///
 /// A store that cannot be read refuses, naming the error, since a check
 /// that did not run proves nothing.
@@ -103,10 +105,30 @@ pub(crate) fn outcome_refusals(
             out.extend(unacknowledged(ctx, &team.name, members, &opts.expect)?);
             out.extend(refused_send(ctx, &team.name, members, &opts.expect)?);
             out.extend(unanswered_reprompts(ctx, &team.name, members)?);
+            out.extend(open_asks(ctx, &team.name)?);
         }
         Ok(out)
     })();
     found.unwrap_or_else(|e| vec![format!("the outcome check could not read the store: {e}")])
+}
+
+/// The asks the user has not answered (ADR 0070): a close would archive a
+/// question that nobody will look at again.
+fn open_asks(ctx: &Ctx<'_>, team: &TeamName) -> Result<Vec<String>, StoreError> {
+    let asks = ctx.store.read(|tx| tx.asks()?.all_or_corrupt())?;
+    Ok(asks
+        .iter()
+        .filter(|a| a.state == AskState::Open)
+        .map(|a| {
+            let id = &a.display_id;
+            format!(
+                "{id} still waits for the user: {}. Answer it with teamwire answer {team} {id} \
+                 --text \"<the user's words>\", let the lead drop it with teamwire ask {team} \
+                 --withdraw {id} --reason \"<why>\", or close with --abandon \"<why>\"",
+                one_line(&a.text, 200)
+            )
+        })
+        .collect())
 }
 
 /// The refusals of the expectations alone, for a team whose outcomes are

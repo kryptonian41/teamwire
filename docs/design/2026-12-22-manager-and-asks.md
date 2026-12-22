@@ -1,7 +1,8 @@
 # A manager skill and a stored list of questions for the user: design and build plan
 
 Written 2026-12-22. Status: accepted by the user on 2026-12-22. Step 1 of
-section 8 is built; steps 2 to 4 are not. This plan assumes no earlier conversation.
+section 8 is released; step 2 and the skills of step 3 are built, and step 4 is not. ADR 0070
+holds the asks as built, and wins where section 6 differs. This plan assumes no earlier conversation.
 
 ## 1. The goal
 

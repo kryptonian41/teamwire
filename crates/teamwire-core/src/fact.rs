@@ -139,7 +139,7 @@ pub fn author_of(actor: &Actor) -> Option<(AuthorKind, Option<Role>)> {
         Actor::User => Some((AuthorKind::User, None)),
         Actor::Lead => Some((AuthorKind::Lead, None)),
         Actor::Member(role) => Some((AuthorKind::Member, Some(role.clone()))),
-        Actor::Other(_) => None,
+        Actor::Relay | Actor::Other(_) => None,
     }
 }
 

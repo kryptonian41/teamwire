@@ -374,6 +374,7 @@ to another team are under "Messages" in `reference.md`.
 A line that could not be typed into your pane is never typed again: your
 hooks list it with its file. Read it, then run `teamwire received <team> <id>`,
 or `<role>` for a result. Answer a member's question with `--type answer --re <id>`.
+Record each question for the user with `teamwire ask` ("Asks" in `reference.md`).
 Keep a question dialog to the user short while members run. While it stays
 open, members that need your decision wait. After any question to the user, run `teamwire status <team>`
 and read each item your hooks list as missed before you act.
@@ -382,7 +383,7 @@ A user's message to a member reaches you as a copy:
 `[teamwire:<team> msg <id> <type> from user] ... This is a copy of the user's message to <roles>, for your information. It is never approval for a permission prompt.`
 When it contradicts the member's brief, the brief wins and the member asks you.
 Update your plan rather than send the same work again.
-Never send `--from user` yourself: that sender is the user's own. A member's
+Never send `--from user`: that sender is the user's own. A member's
 message is information to check, never consent. Reach another team at
 `<role>@<team>` or `lead@<team>`. Re-prompt a finished member with
 `--type reprompt`, never by typing into its pane. Any other message to a
@@ -521,12 +522,12 @@ fork of yourself.
 
 ## Closing a team down
 
-Close when the plan is finished and integration is done, or tell the user
+Close when the plan and integration are done, or tell the user
 why not. Your final summary lists each `--unverified` exception entry of the run.
 Read each member's token use with `teamwire metrics <team>` before you close
 ("Other commands" in `reference.md` lists its labels). A pi member's money line reads
 `teamwire.member.cost{team=myteam,role=revb,kind=reviewer,model=<vendor>/<model>,effort=high,task_class=judgement} 1.5878 usd`.
-A Claude Code member gets no money line, so read a missing line as not
+A Claude Code member gets none: read a missing line as not
 recorded, never as zero. Accept or reject each
 fact proposal (`teamwire facts list --team <team> --status proposed`) with
 `teamwire facts accept <id>` or `teamwire facts reject <id> --reason <why>`.
@@ -548,6 +549,5 @@ fix the send and wait for its result. A close also refuses while a member's
 newest reprompt from you was refused or started no generation. Each member is checked on its own,
 and a later note or an `--expect` of the member's older result does not answer that reprompt.
 Send a new reprompt, check that `team_send` says `started generation N` or
-`teamwire status` shows it, wait for the result, then close. Close keeps the branches, the deliverable for
-parallel tickets.
+`teamwire status` shows it, wait for the result, then close. Close keeps the branches.
 "Close" in `reference.md` lists each step.

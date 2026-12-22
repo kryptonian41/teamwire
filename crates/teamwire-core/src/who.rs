@@ -78,9 +78,13 @@ impl Remote {
     }
 }
 
+/// The string form of `Actor::Relay`.
+const RELAY: &str = "user-relay";
+
 /// Who is acting. Proven before any rule runs (ADR 0008, ADR 0040). Its
-/// string form is `lead`, `user` or the role. A role can never be `lead`,
-/// and launch refuses a role named `user`, so the form is unambiguous.
+/// string form is `lead`, `user`, `user-relay` or the role. A role can never
+/// be `lead` or hold a hyphen, and launch refuses a role named `user`, so the
+/// form is unambiguous.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Actor {
     Lead,
@@ -88,6 +92,9 @@ pub enum Actor {
     /// its own team, and nobody sends to it, so `Recipient` has no such
     /// variant.
     User,
+    /// A manager session that relays the user's answer to an ask (ADR 0070).
+    /// It sends nothing else, and nobody sends to it.
+    Relay,
     Member(Role),
     /// A sender in another team. It appears only on a message stored in the
     /// recipient's team; a proof never yields it, because a caller is always
@@ -107,11 +114,11 @@ pub enum Recipient {
 impl Actor {
     /// This actor as another team's store names it, when `own` is the team
     /// it acts in. A sender that is already remote keeps its name. `None`
-    /// for the user, who sends only in its own team.
+    /// for the user and its relay, who send only in the team they name.
     pub fn seen_from_outside(&self, own: &TeamName) -> Option<Remote> {
         match self {
             Self::Lead => Some(Remote::lead_of(own)),
-            Self::User => None,
+            Self::User | Self::Relay => None,
             Self::Member(role) => Some(Remote::member_of(own, role)),
             Self::Other(remote) => Some(remote.clone()),
         }
@@ -120,6 +127,9 @@ impl Actor {
     pub fn parse(text: &str) -> Result<Self, NameError> {
         if text == "user" {
             return Ok(Self::User);
+        }
+        if text == RELAY {
+            return Ok(Self::Relay);
         }
         Recipient::parse(text).map(|r| match r {
             Recipient::Lead => Self::Lead,
@@ -132,6 +142,7 @@ impl Actor {
         match self {
             Self::Lead => "lead",
             Self::User => "user",
+            Self::Relay => RELAY,
             Self::Member(role) => role.as_str(),
             Self::Other(remote) => remote.as_str(),
         }
@@ -225,6 +236,14 @@ mod tests {
         let api = Actor::parse("api").unwrap();
         assert_eq!(api.seen_from_outside(&tw).unwrap().as_str(), "api@tw");
         assert_eq!(Actor::User.seen_from_outside(&tw), None);
+    }
+
+    #[test]
+    fn the_relay_has_a_name_no_member_can_hold() {
+        assert_eq!(Actor::parse("user-relay").unwrap(), Actor::Relay);
+        assert_eq!(Actor::Relay.as_str(), "user-relay");
+        assert!(Role::parse("user-relay").is_err());
+        assert!(Recipient::parse("user-relay").is_err());
     }
 
     #[test]

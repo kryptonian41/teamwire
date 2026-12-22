@@ -179,6 +179,7 @@ impl Tx<'_> {
             Actor::Lead => (None, "lead"),
             Actor::Member(role) => (Some(role), "member"),
             Actor::User => (None, "user"),
+            Actor::Relay => (None, "user_relay"),
             Actor::Other(_) => (None, "other_team"),
         };
         self.record_event(

@@ -1130,3 +1130,113 @@ fn a_resend_that_skips_a_reached_row_says_nothing_of_it_and_exits_0() {
     assert!(!stderr.contains("SKIPPED"), "{stderr}");
     assert_eq!(out.status.code(), Some(0), "{stdout} / {stderr}");
 }
+
+/// The three ask commands end to end (ADR 0070): the lead asks, a session
+/// that leads nothing lists and answers, and the record names who relayed it.
+#[test]
+fn a_lead_asks_and_a_manager_session_lists_and_answers() {
+    const BOSS: Identity = Identity::Lead("boss-1");
+    let rig = Rig::new();
+    let ask = [
+        "ask",
+        "alpha",
+        "--text",
+        "Merge #1?",
+        "--recommend",
+        "yes",
+        "--blocks",
+        "the release",
+    ];
+    for other in [BOSS, Identity::Nobody, Identity::Member("api")] {
+        let out = rig.run(&ask, &other);
+        assert_eq!(out.status.code(), Some(1), "{}", text(&out.stderr));
+    }
+    let out = rig.run(&ask, &LEAD);
+    assert_eq!(
+        (out.status.code(), text(&out.stdout).as_str()),
+        (Some(0), "a001\n")
+    );
+
+    let listed = rig.run(&["asks"], &BOSS);
+    let shown = text(&listed.stdout);
+    assert!(
+        shown.contains("alpha  a001  open") && shown.contains("recommends: yes"),
+        "{shown}"
+    );
+    let hidden = rig.run(&["asks"], &Identity::Member("api"));
+    assert_eq!(hidden.status.code(), Some(1));
+
+    let reply = ["answer", "alpha", "a001", "--text", "yes, go"];
+    for other in [
+        Identity::Nobody,
+        Identity::Member("api"),
+        Identity::TokenlessMember("api"),
+    ] {
+        let out = rig.run(&reply, &other);
+        assert_eq!(out.status.code(), Some(1), "{}", text(&out.stderr));
+    }
+    // The lead of this rig has no live pane, so the answer is stored and the
+    // exit code says that it did not reach the lead.
+    let out = rig.run(&reply, &BOSS);
+    assert_eq!(out.status.code(), Some(4), "{}", text(&out.stderr));
+    assert!(text(&out.stdout).starts_with("a001 answered by a manager session"));
+    let again = rig.run(&reply, &BOSS);
+    assert_eq!(again.status.code(), Some(1));
+    assert!(text(&again.stderr).contains("a001 is already answered: yes, go"));
+
+    assert_eq!(text(&rig.run(&["asks"], &BOSS).stdout), "no open asks\n");
+    let all = rig.run(&["asks", "alpha", "--all", "--json"], &BOSS);
+    let all: Value = serde_json::from_slice(&all.stdout).unwrap();
+    assert_eq!(all.pointer("/asks/0/answer"), Some(&Value::from("yes, go")));
+    assert_eq!(
+        all.pointer("/asks/0/answer_session"),
+        Some(&Value::from("boss-1"))
+    );
+    let export = |who: &Identity| {
+        text(&rig.run(&["export", "alpha"], who).stdout)
+            .lines()
+            .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+            .find(|r| r.get("type") == Some(&Value::from("teamwire.ask")))
+            .unwrap()
+    };
+    let session = |r: &Value| r.pointer("/data/ask/answer_session").cloned();
+    assert_eq!(session(&export(&BOSS)), Some(Value::from("boss-1")));
+    assert_eq!(
+        session(&export(&Identity::Member("api"))),
+        Some(Value::Null)
+    );
+}
+
+#[test]
+fn the_lead_withdraws_an_ask_and_a_half_given_command_is_a_usage_error() {
+    let rig = Rig::new();
+    for args in [
+        &["ask", "alpha"][..],
+        &["ask", "alpha", "--text", "Merge?"],
+        &["ask", "alpha", "--withdraw", "a001"],
+        &["ask", "alpha", "--reason", "old"],
+    ] {
+        assert_eq!(rig.run(args, &LEAD).status.code(), Some(3), "{args:?}");
+    }
+    let ask = [
+        "ask",
+        "alpha",
+        "--text",
+        "Merge?",
+        "--recommend",
+        "yes",
+        "--blocks",
+        "all",
+    ];
+    assert_eq!(rig.run(&ask, &LEAD).status.code(), Some(0));
+    let out = rig.run(
+        &["ask", "alpha", "--withdraw", "a001", "--reason", "merged"],
+        &LEAD,
+    );
+    assert_eq!(
+        text(&out.stdout),
+        "a001 withdrawn\n",
+        "{}",
+        text(&out.stderr)
+    );
+}

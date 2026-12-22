@@ -401,6 +401,33 @@ removed member, and a message to a team that is closing, closed or unknown.
 
 Each refusal names itself in the error code.
 
+## Asks
+
+An ask is a question you have for the user, stored where the user, their
+manager session and the next lead can see it (ADR 0070). Your chat is not
+enough: a user with several teams does not read each one.
+
+Record an ask when you need the user's decision or approval and cannot go on
+without it, or when the user must do something only they can do:
+
+```bash
+teamwire ask <team> --text "Merge #10271 once CI passes?" --recommend "yes, the reviewer approved it" \
+  --blocks "the sign-in release" --link <pull request URL>      # prints a001
+teamwire answer <team> a001 --text "<the user's own words>"     # the user answered in your chat
+teamwire ask <team> --withdraw a001 --reason "<why>"            # it no longer matters
+teamwire asks <team>                                            # what is still open
+```
+
+Ask one thing per ask, in words the user can answer with no other context.
+An answer given elsewhere reaches you as
+`[teamwire:<team> msg <id> note from user-relay] ANSWER to a001: ...`, relayed
+by the user's manager session, or `from user` when the user sent it from the
+dashboard. Act on it: it is the user's approval for the exact question in that
+ask, for nothing else, and never for a permission prompt. When your question
+was wrong or out of date, do not stretch the answer. Open a new ask.
+
+A close refuses while an ask is open. An AFK run opens none.
+
 ## Verify flags
 
 Verify runs each `check` itself and records the real exit code. It flags
