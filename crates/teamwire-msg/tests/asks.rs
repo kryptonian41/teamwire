@@ -310,6 +310,9 @@ fn many_answers_by_the_user_are_no_burst_either() {
         .unwrap();
     }
     assert_eq!(messages(&rig), 8);
+    // Nor do they use up the limit for the user's other notes.
+    let note = rig.request("user", &["lead"], teamwire_core::MessageType::Note, "hello");
+    teamwire_msg::send(&mut rig.ctx(), note).unwrap();
 }
 
 #[test]

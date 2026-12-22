@@ -6,8 +6,8 @@ use std::path::Path;
 
 use teamwire_core::harness::WatchStart;
 use teamwire_core::{
-    ANSWER_PREFIX, Actor, Clock, DeliveryState, MemberState, Message, Platform, Recipient,
-    ReportState, SessionId, TeamName, Timestamp,
+    ANSWER_PREFIX, Actor, Clock, DeliveryState, MemberState, Platform, Recipient, ReportState,
+    SessionId, TeamName, Timestamp, Ulid,
 };
 use teamwire_deliver::{AttemptHistory, WatchText, result_path, watch_lease_is_dead, watch_text};
 use teamwire_store::{OpenTeam, ReadTx, StoreError, TeamRead, open_teams};
@@ -205,22 +205,25 @@ pub fn undelivered_to_lead(
         .collect()
 }
 
-/// Whether `m` is the user's answer to an ask whose line may be lost: its
-/// send could not tell, or its sender died before it said.
+/// Whether the message is the user's answer to an ask whose line may be lost:
+/// its send could not tell, or its sender died before it said.
 fn maybe_missed_answer(
     tx: &ReadTx<'_>,
-    m: &Message,
+    message: &Ulid,
     state: DeliveryState,
     now: Timestamp,
 ) -> Result<bool, StoreError> {
+    if !matches!(state, DeliveryState::Unconfirmed | DeliveryState::Pending) {
+        return Ok(false);
+    }
+    let Some(m) = tx.message(message)? else {
+        return Ok(false);
+    };
     let answer =
         matches!(m.sender, Actor::User | Actor::Relay) && m.body.starts_with(ANSWER_PREFIX);
     Ok(answer
-        && match state {
-            DeliveryState::Unconfirmed => true,
-            DeliveryState::Pending => AttemptHistory::read(tx, m, &Recipient::Lead)?.is_stale(now),
-            DeliveryState::Undelivered | DeliveryState::HandedOff | DeliveryState::Acked => false,
-        })
+        && (state == DeliveryState::Unconfirmed
+            || AttemptHistory::read(tx, &m, &Recipient::Lead)?.is_stale(now)))
 }
 
 fn undelivered_lines(
@@ -247,20 +250,25 @@ fn undelivered_lines(
             if d.recipient != Recipient::Lead {
                 continue;
             }
-            let Some(m) = tx.message(&d.message)? else {
-                continue;
-            };
             let was = match d.state {
                 DeliveryState::Undelivered => "was never typed into your pane",
                 DeliveryState::Unconfirmed
                 | DeliveryState::Pending
                 | DeliveryState::HandedOff
                 | DeliveryState::Acked => {
-                    if !maybe_missed_answer(tx, &m, d.state, now)? {
+                    // A damaged row here must not hide the sure ones.
+                    let missed = maybe_missed_answer(tx, &d.message, d.state, now);
+                    if !missed.unwrap_or_else(|e| {
+                        tracing::warn!(message = %d.message, error = %e, "could not tell whether an answer arrived");
+                        false
+                    }) {
                         continue;
                     }
                     "may not have reached your pane"
                 }
+            };
+            let Some(m) = tx.message(&d.message)? else {
+                continue;
             };
             let id = m.display_id.as_str();
             let file = team_dir.join("comms").join(format!("{id}.md"));

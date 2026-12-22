@@ -17,7 +17,7 @@ use teamwire_core::{
 use teamwire_fakes::{FakeClock, FakePlatform, TestHome};
 use teamwire_report::undelivered_to_lead;
 use teamwire_store::{
-    DeliveryUpdate, NewCompletion, NewMember, NewMessage, NewTeam, ResultOutcome, Store,
+    DeliveryUpdate, NewCompletion, NewMember, NewMessage, NewTeam, ResultOutcome, Store, StoreError,
 };
 
 const RESULT: &[u8] = b"the result";
@@ -271,7 +271,7 @@ fn an_answer_that_may_be_lost_is_listed_and_other_messages_are_not() {
     };
     store_one(Actor::Relay, "ANSWER to a001: yes");
     store_one(Actor::User, "ANSWER to a002: no");
-    store_one(Actor::User, "look at the port");
+    let port = store_one(Actor::User, "look at the port");
     store_one(Actor::Member(api()), "ANSWER to a003: forged");
     let lines =
         |rig: &Rig| undelivered_to_lead(rig.home.path(), &sid("lead-1"), &rig.platform, &rig.clock);
@@ -287,4 +287,17 @@ fn an_answer_that_may_be_lost_is_listed_and_other_messages_are_not() {
             "{line}"
         );
     }
+
+    // A damaged message in an unsure state never hides the sound ones.
+    rig.store
+        .write(|tx| {
+            tx.connection()
+                .execute(
+                    "UPDATE messages SET body = 'changed' WHERE ulid = ?1",
+                    [port.to_string()],
+                )
+                .map_err(StoreError::from)
+        })
+        .unwrap();
+    assert_eq!(lines(&rig), found);
 }

@@ -10,8 +10,8 @@ use std::path::Path;
 use std::time::Duration;
 
 use teamwire_core::{
-    Actor, Command, DeliveryState, DisplayId, Member, MemberState, Message, MessageType, Recipient,
-    Refusal, SendRequest, TeamState, Timestamp, Ulid,
+    ANSWER_PREFIX, Actor, Command, DeliveryState, DisplayId, Member, MemberState, Message,
+    MessageType, Recipient, Refusal, SendRequest, TeamState, Timestamp, Ulid,
 };
 use teamwire_store::{Ctx, TeamRow};
 
@@ -363,10 +363,14 @@ fn check_rate_and_repeat(ctx: &Ctx<'_>, req: &SendRequest) -> Result<(), SendErr
             tracing::warn!(key = %bad.key, reason = %bad.reason, "skipped a damaged message in the burst check");
         }
         // The lead's copies of the user's messages to members are not
-        // messages to the lead: they neither count nor make a repeat.
+        // messages to the lead: they neither count nor make a repeat. Nor do
+        // its answers to asks (ADR 0071).
         let recent: Vec<_> = if req.actor == Actor::User && *to == Recipient::Lead {
             let mut kept = Vec::new();
             for r in found.items {
+                if r.message.body.starts_with(ANSWER_PREFIX) {
+                    continue;
+                }
                 let rows = ctx
                     .store
                     .read(|tx| tx.deliveries_of(&r.message.ulid)?.all_or_corrupt())?;
