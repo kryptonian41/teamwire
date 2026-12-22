@@ -131,7 +131,8 @@ prints `would record refs ...` or `would append refs ...`, each ref as
 `provider:id`.
 
 Prints one line per member (`started`, `refused: <reason>`, `failed:
-<reason>`), the warnings of LCH-9, LCH-18 and LCH-34, a warning naming each file a
+<reason>`), the warnings of LCH-9, LCH-18 and LCH-34, a warning for each
+harness that gave no model list (with the reason, ADR 0070), a warning naming each file a
 member's setup created that launch added to `info/exclude` (LCH-24), and the
 watch command to run. Exit 2 when any member did not start (including when none started).
 When no member started, one more line follows `watch:`: `no member started;
@@ -1596,12 +1597,26 @@ exit 3, and the message lists the harnesses.
 
 The text starts with the harness id and the list's source. `listed` means
 the harness program printed the list, so it holds the models the program
-reaches on this machine. `builtin` means the adapter carries a fixed list
-from the harness's docs, so a model on it may still be out of reach for
-this account. Then come the effort levels, lowest first, and one line per
+reaches on this machine. `builtin` means the program gave no list, so this
+is the fixed list its adapter carries. The source line then gives the
+reason. A built-in list can lack a newer model, and a model on it may still
+be out of reach for this account.
+
+Both harnesses ask their program. pi's list comes from `pi --list-models`.
+Claude Code's list comes from the `initialize` request of `claude -p` with
+stream-json input (ADR 0070), which sends no prompt and runs with
+`--safe-mode`, so no user hook runs. Only Claude Code has a built-in list.
+teamwire uses that list when `claude` does not start, exits non-zero, takes
+longer than 30 seconds, prints no reply, refuses the request, names no
+model, or answers in a shape teamwire does not know. The command then still
+exits 0. An alias such as `opus` is shown beside the model it starts, and
+Claude Code's `default` choice is not listed.
+
+After the source come the effort levels, lowest first, and one line per
 model. Each line gives the value a spec's `model` takes (`provider/id` for a
 model reached through a named provider, as in pi), its family, its aliases,
-its context window and whether it takes an effort level. The family column
+its context window and whether it takes an effort level. `claude` reports no
+context window, so teamwire works one out from the model id. The family column
 names the model's vendor line: `claude`, `gpt`, `gemini`, `gemma`, `grok`,
 `deepseek`, `kimi`, `glm`, `qwen`, `mistral`, `llama`, or `unknown` for a
 model the family tables do not place (ADR 0056). The harness works out the
@@ -1651,7 +1666,8 @@ into one score or names one best model:
 
 An unknown class is a usage error, exit 3, and the message lists the seven
 classes. `--json` prints one object with `harness` and `catalog` (the
-`ModelCatalog`). Each object in `catalog.models` also holds `family`, the
+`ModelCatalog`). `catalog.source` is `listed` or `builtin`, and
+`catalog.fallback` is the reason for a built-in list, else null. Each object in `catalog.models` also holds `family`, the
 same string as the text's family column. With `--for` it also holds `task_class`, `evidence`
 (`source`, `user` or `builtin`; `path`, the user's file or null; `as_of`,
 `reachable` entries with their `spec_values`, `unreachable` entries) and `outcomes` (`teams`, `rows` with a `small_sample` flag each,

@@ -459,6 +459,11 @@ pub trait Harness: Send + Sync {
     fn push(&self, s: &SessionId, line: &OneLine, timeout: Duration) -> Result<(), HostError> {
         Err(HostError::unsupported())
     }
+    /// The models this harness can start a member on, and its effort levels.
+    /// The harness asks its program, within `timeout`. Claude Code falls back
+    /// to a built-in list when `claude` gives none (ADR 0070); pi returns the
+    /// error. Default `Unsupported`.
+    fn models(&self, timeout: Duration) -> Result<ModelCatalog, HarnessError>;
     /// The family of `model`, a spec's `model` value for this harness, to
     /// label it and to warn about a set (ADR 0056). Default: the core's
     /// `model_family(model)`, which reads the string alone. Claude Code
@@ -906,6 +911,17 @@ pub struct Config { pub poll_s: u64, pub silent_polls: u32, pub startup_grace_s:
                     pub close_exit_wait_ms: u64,                          // 5000; close's wait for a closed place's processes (CLS-1)
                     pub min_free_bytes: u64, pub otel: OtelConfig }
 pub struct OtelConfig { pub endpoint: Option<String>, pub headers: Vec<(String, String)> }
+
+/// What `Harness::models` returns (`teamwire_core::models`). `fallback` says
+/// why a `Builtin` list stands in for the program's own, and is `None` on a
+/// `Listed` one. It never quotes what the program printed (ADR 0070).
+/// `efforts` runs from the lowest level to the highest.
+pub struct ModelCatalog { pub source: CatalogSource, pub fallback: Option<String>,
+                          pub models: Vec<ModelInfo>, pub efforts: Vec<String> }
+/// Strings: listed, builtin.
+pub enum CatalogSource { Listed, Builtin }
+pub struct ModelInfo { pub id: String, pub aliases: Vec<String>, pub provider: Option<String>,
+                       pub context_tokens: Option<u64>, pub thinking: bool }
 
 /// The vendor line of a model (`teamwire_core::models`, ADR 0056). Strings:
 /// claude, gpt, gemini, gemma, grok, deepseek, kimi, glm, qwen, mistral, llama, unknown.
