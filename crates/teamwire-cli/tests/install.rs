@@ -486,6 +486,48 @@ fn install_writes_the_evidence_refresh_skill_for_both_harnesses() {
     );
 }
 
+/// Install writes the manager skill for both harnesses from one source:
+/// `/teamwire:manager` in Claude Code, and `teamwire-manager` in pi.
+#[test]
+fn install_writes_the_manager_skill_for_both_harnesses() {
+    let bed = Bed::new();
+    let pi = fake_pi();
+    let agent = TestHome::new().unwrap();
+    let args = [
+        "install",
+        "--harness",
+        "claude-code,pi",
+        "--evidence",
+        "skip",
+    ];
+    let run = bed.teamwire_pi(&pi, agent.path(), &args, &[]);
+    assert_eq!(run.code, 0, "{}{}", run.out, run.err);
+    let source = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/skills/manager/SKILL.md"),
+    )
+    .unwrap();
+    let body = source.strip_prefix("---\nname: manager\n").unwrap();
+
+    let claude = bed
+        .installed_root()
+        .unwrap()
+        .join("skills/manager/SKILL.md");
+    let text = std::fs::read_to_string(&claude).unwrap();
+    assert!(text.starts_with("---\nname: manager\n"), "{text}");
+    assert!(text.ends_with(body.split_once("\n---\n").unwrap().1));
+
+    let package = bed
+        .home
+        .path()
+        .join("pi-package/skills/teamwire-manager/SKILL.md");
+    let text = std::fs::read_to_string(&package).unwrap();
+    assert_eq!(
+        text.strip_prefix("---\nname: teamwire-manager\n"),
+        Some(body),
+        "{text}"
+    );
+}
+
 #[test]
 fn without_a_terminal_or_a_flag_install_keeps_to_claude_code() {
     let bed = Bed::new();

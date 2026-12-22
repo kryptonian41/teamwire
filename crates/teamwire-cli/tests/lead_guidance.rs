@@ -1230,3 +1230,42 @@ fn the_closer_and_fix_round_rules_stay_conditional_and_focused() {
         ],
     );
 }
+
+/// The manager of several teams is a role of its own: a user asks for it by
+/// name, and a lead never loads it. The skill keeps the manager out of the
+/// leads' work, keeps each approval to its own question, and names no way to
+/// answer a lead's dialog or to speak as the user.
+#[test]
+fn the_manager_skill_keeps_the_manager_out_of_the_leads_work() {
+    let guide = raw("skills/manager/SKILL.md");
+    let head = guide
+        .strip_prefix("---\nname: manager\ndescription: ")
+        .and_then(|rest| rest.split_once("\n---\n"))
+        .map(|(description, _)| description)
+        .unwrap_or_else(|| unreachable!("the manager skill has no name or description"));
+    assert_has(
+        "the manager description",
+        head,
+        &[
+            "an update from all teams",
+            "Not for launching or leading a team",
+        ],
+    );
+    assert_has(
+        "the manager skill",
+        &example("skills/manager/SKILL.md"),
+        &[
+            "Do not adopt a team, launch one, or message a member",
+            "**Never research or build.**",
+            "A yes covers the exact action you asked about",
+            "**Never start a sign-in without asking.**",
+            "`teamwire send --from user` is the user's own",
+            "Read `lead.session_id` again before each message",
+            "Never answer that dialog",
+            "Quote the user's words, say that you relay them",
+            "the user's approval for that exact question",
+            "`$TEAMWIRE_HOME/manager/friction-log.md`",
+            "## Done when",
+        ],
+    );
+}

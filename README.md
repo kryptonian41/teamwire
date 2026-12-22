@@ -311,6 +311,13 @@ implementers and lets everything else finish. Keep the lid open and the
 machine on power, because a closed lid still sleeps a Mac. ADR 0025 has the
 design.
 
+## One session for several teams
+
+Type `/teamwire:manager` in a Claude Code session, or `/skill:teamwire-manager`
+in pi, when several leads work at once. That session asks each lead for its
+state, gives you one list of decisions, and passes your answers back. It leads
+no team and writes no code, so the teams carry on when it stops.
+
 ## Dashboard
 
 <picture>

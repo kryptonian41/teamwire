@@ -47,6 +47,11 @@ pub(super) const PROMPTWIRE_TEXT: &str =
 pub(super) const EVIDENCE_REFRESH_TEXT: &str =
     include_str!("../../../../examples/skills/evidence-refresh/SKILL.md");
 
+/// The skill of the one session that manages the leads of several teams,
+/// rendered as `/teamwire:manager`. It is its own skill, because a manager
+/// leads no team and a lead never needs it.
+pub(super) const MANAGER_TEXT: &str = include_str!("../../../../examples/skills/manager/SKILL.md");
+
 /// The frontmatter key of the stamp. It sits under `metadata`, the map the
 /// skill format leaves for a tool's own keys.
 const STAMP_KEY: &str = "  teamwire-sha256: ";
@@ -187,7 +192,13 @@ mod tests {
     fn the_shipped_skills_can_be_stamped_and_have_no_metadata_of_their_own() {
         // A `metadata` key in a shipped file would make the stamp a
         // duplicate YAML key.
-        for text in [SKILL_TEXT, AFK_TEXT, PROMPTWIRE_TEXT, EVIDENCE_REFRESH_TEXT] {
+        for text in [
+            SKILL_TEXT,
+            AFK_TEXT,
+            PROMPTWIRE_TEXT,
+            EVIDENCE_REFRESH_TEXT,
+            MANAGER_TEXT,
+        ] {
             let head = text.get(..frontmatter_end(text).unwrap()).unwrap();
             assert!(!head.contains("\nmetadata:"));
             let stamped = stamp(text).unwrap();

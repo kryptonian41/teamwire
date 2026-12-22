@@ -11,7 +11,9 @@ use teamwire_core::{Command, LaunchSpec};
 
 use super::mcp::{McpEntry, claude};
 use super::skill;
-use super::skill::{AFK_TEXT, EVIDENCE_REFRESH_TEXT, PROMPTWIRE_TEXT, RESOURCE_FILES};
+use super::skill::{
+    AFK_TEXT, EVIDENCE_REFRESH_TEXT, MANAGER_TEXT, PROMPTWIRE_TEXT, RESOURCE_FILES,
+};
 use super::{LeadSetupError, SKILL_TEXT};
 use crate::ClaudeConfig;
 
@@ -67,6 +69,8 @@ impl PluginFiles {
         let evidence = skill::stamp(EVIDENCE_REFRESH_TEXT).ok_or_else(|| {
             "the compiled-in evidence-refresh skill has no frontmatter".to_owned()
         })?;
+        let manager = skill::stamp(MANAGER_TEXT)
+            .ok_or_else(|| "the compiled-in manager skill has no frontmatter".to_owned())?;
         let mut binary = vec![LaunchSpec::shell_word(&want.command)];
         binary.extend(want.home_args().iter().map(|a| LaunchSpec::shell_word(a)));
         let hook = |words: &[&str]| {
@@ -122,6 +126,7 @@ impl PluginFiles {
                 format!("{PLUGIN_DIR}/skills/evidence-refresh/SKILL.md"),
                 evidence,
             ),
+            (format!("{PLUGIN_DIR}/skills/manager/SKILL.md"), manager),
         ]);
         // The version changes with the content, so `claude plugin update`
         // sees a new binary or skill as a new version and refreshes its copy.
@@ -316,7 +321,7 @@ mod tests {
     }
 
     #[test]
-    fn the_twelve_files_name_the_binary_and_the_hook() {
+    fn the_thirteen_files_name_the_binary_and_the_hook() {
         let files = PluginFiles::render(Path::new("/h/claude-plugin"), &want(None)).unwrap();
         let paths: Vec<_> = files
             .files
@@ -338,6 +343,7 @@ mod tests {
                 "teamwire/skills/afk/SKILL.md",
                 "teamwire/skills/promptwire/SKILL.md",
                 "teamwire/skills/evidence-refresh/SKILL.md",
+                "teamwire/skills/manager/SKILL.md",
             ]
         );
         let market = json_of(&files, ".claude-plugin/marketplace.json");
@@ -375,6 +381,10 @@ mod tests {
         assert!(
             evidence.starts_with("---\nname: evidence-refresh\n")
                 && evidence.contains("teamwire-sha256: ")
+        );
+        let manager = file(&files, "teamwire/skills/manager/SKILL.md");
+        assert!(
+            manager.starts_with("---\nname: manager\n") && manager.contains("teamwire-sha256: ")
         );
     }
 

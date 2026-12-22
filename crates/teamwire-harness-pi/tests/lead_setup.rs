@@ -126,6 +126,7 @@ fn the_package_holds_the_extension_the_skills_and_a_manifest() {
             "skills/teamwire/speckit.md",
             "skills/promptwire/SKILL.md",
             "skills/teamwire-evidence-refresh/SKILL.md",
+            "skills/teamwire-manager/SKILL.md",
         ]
     );
     let manifest: Value = serde_json::from_str(file(&files, "package.json")).unwrap();
@@ -459,5 +460,39 @@ fn the_evidence_refresh_skill_ships_under_a_teamwire_name_and_is_checked() {
     assert!(
         matches!(status(&bed), LeadStatus::Stale(_)),
         "a package without the evidence-refresh skill is not stale"
+    );
+}
+
+/// The manager skill ships from the one shared source, under a name that says
+/// it is teamwire's: `/skill:teamwire-manager`. A package without it is stale.
+#[test]
+fn the_manager_skill_ships_under_a_teamwire_name_and_is_checked() {
+    let bed = Bed::new();
+    let files = bed.pi().package_files(&want(), SHARED).unwrap();
+    let source = include_str!("../../../examples/skills/manager/SKILL.md");
+    let body = source.strip_prefix("---\nname: manager\n").unwrap();
+    assert_eq!(
+        file(&files, "skills/teamwire-manager/SKILL.md")
+            .strip_prefix("---\nname: teamwire-manager\n"),
+        Some(body)
+    );
+    assert!(!files.iter().any(|(p, _)| p.starts_with("skills/manager")));
+
+    let pkg = package_dir(&bed.home());
+    for (path, text) in &files {
+        std::fs::create_dir_all(pkg.join(path).parent().unwrap()).unwrap();
+        std::fs::write(pkg.join(path), text).unwrap();
+    }
+    bed.packages(&[json!(pkg.display().to_string())]);
+    let status = |bed: &Bed| {
+        bed.pi()
+            .package_status(&want(), SHARED, &bed.home(), true)
+            .unwrap()
+    };
+    assert_eq!(status(&bed), LeadStatus::Current);
+    std::fs::remove_file(pkg.join("skills/teamwire-manager/SKILL.md")).unwrap();
+    assert!(
+        matches!(status(&bed), LeadStatus::Stale(_)),
+        "a package without the manager skill is not stale"
     );
 }

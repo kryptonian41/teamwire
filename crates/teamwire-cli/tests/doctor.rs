@@ -842,6 +842,22 @@ fn a_missing_or_changed_evidence_refresh_skill_fails_like_the_main_skill() {
     assert!(detail_of(&checks, "teamwire plugin").contains("run `teamwire install`"));
 }
 
+#[test]
+fn a_missing_or_changed_manager_skill_fails_like_the_main_skill() {
+    let bed = Bed::healthy();
+    let skill = bed.plugin_root().join("skills/manager/SKILL.md");
+    assert!(skill.is_file(), "the plugin has no {}", skill.display());
+    std::fs::write(&skill, "changed").unwrap();
+    let checks = bed.checks();
+    assert_eq!(failing(&checks), ["teamwire plugin"]);
+    assert!(detail_of(&checks, "teamwire plugin").contains("another version"));
+
+    std::fs::remove_file(&skill).unwrap();
+    let checks = bed.checks();
+    assert_eq!(failing(&checks), ["teamwire plugin"]);
+    assert!(detail_of(&checks, "teamwire plugin").contains("run `teamwire install`"));
+}
+
 /// Each file beside the lead's skill is part of the plugin: one changed or
 /// missing fails as the skill itself does.
 #[test]

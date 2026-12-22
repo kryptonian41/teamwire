@@ -68,6 +68,8 @@ teamwire/
     ├── skills/afk/SKILL.md        the AFK skill (Claude Code leads only)
     ├── skills/evidence-refresh/   the skill that keeps the user's model
     │                              evidence current, embedded for both leads
+    ├── skills/manager/            the skill of the one session that manages
+    │                              several leads, embedded for both leads
     ├── presets/*.json             the seven team shapes and five steps
     └── mcp/lead.json              the lead MCP server, which the teamwire
                                    plugin carries; never merged into a

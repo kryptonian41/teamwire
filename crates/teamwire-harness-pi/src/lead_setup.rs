@@ -54,6 +54,9 @@ const PROMPTWIRE_TEXT: &str = include_str!("../../../examples/skills/promptwire/
 /// `teamwire-evidence-refresh` to say whose it is.
 const EVIDENCE_REFRESH_TEXT: &str =
     include_str!("../../../examples/skills/evidence-refresh/SKILL.md");
+/// The skill of the one session that manages the leads of several teams. Its
+/// pi copy is named `teamwire-manager`, for the same reason.
+const MANAGER_TEXT: &str = include_str!("../../../examples/skills/manager/SKILL.md");
 
 /// `<home>/pi-package`: the package's directory.
 #[must_use]
@@ -184,6 +187,15 @@ impl Pi {
             PathBuf::from("skills/teamwire-evidence-refresh/SKILL.md"),
             evidence,
         ));
+        let manager = MANAGER_TEXT
+            .strip_prefix("---\nname: manager\n")
+            .map(|rest| format!("---\nname: teamwire-manager\n{rest}"))
+            .ok_or_else(|| {
+                LeadSetupError::Refused(
+                    "the compiled-in manager skill does not start with its name".to_owned(),
+                )
+            })?;
+        files.push((PathBuf::from("skills/teamwire-manager/SKILL.md"), manager));
         Ok(files)
     }
 
