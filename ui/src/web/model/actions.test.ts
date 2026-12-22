@@ -160,5 +160,8 @@ test("an answer that is stored but not surely typed reads as saved, never as fai
     expect(r(exit).text).toStartWith("answer saved");
   }
   expect(r(1, "refused.ask_closed: a001 is already answered: no")).toEqual({ ok: false, text: "refused: refused.ask_closed: a001 is already answered: no" });
+  // The store took the answer and then failed to record its delivery.
+  expect(r(6, "NOT RECORDED for lead\nthe answer is stored; do not answer again. The lead's hook lists m001").ok).toBe(true);
+  expect(r(6, "database is locked").text).toBe("store error: database is locked");
   expect(r(null).text).toContain("teamwire asks alpha --all");
 });

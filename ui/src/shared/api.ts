@@ -77,9 +77,11 @@ export interface Snapshot {
   teams: TeamEntry[];
   /**
    * `teamwire asks --json`: each open question a lead has for the user. After
-   * a failed read these are the last ones read, and `problems` says so.
+   * a failed read these are the last ones read.
    */
   asks: Ask[];
+  /** Why `asks` may lack a question: the read failed, or skipped a team. Null when the list is whole. */
+  asksProblem: string | null;
   problems: Problem[];
   /** True when the server started with `TW_UI_ACTIONS=1` and read the user key. The page shows no action control otherwise. */
   actions: boolean;

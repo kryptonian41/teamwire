@@ -26,16 +26,49 @@ export function createPoller(deps: PollerDeps): Poller {
   let running = false;
   let lastGoodAt: string | null = null;
 
+  let asks: Pick<Snapshot, "asks" | "asksProblem"> = { asks: [], asksProblem: null };
+  let readingAsks = false;
+
+  function publish(snapshot: Snapshot) {
+    latest = snapshot;
+    for (const fn of subscribers) {
+      try {
+        fn(snapshot);
+      } catch {
+        // A broken subscriber must not stop the others.
+      }
+    }
+  }
+
+  /**
+   * Reads the open questions beside the poll, never inside it: a slow read
+   * must not hold back the teams. A list that changes after the poll was
+   * published goes out in a copy of it.
+   */
+  async function readAsks() {
+    if (readingAsks) return;
+    readingAsks = true;
+    try {
+      const res = await deps.run({ cmd: "asks" });
+      const next = { asks: res.ok ? res.data.asks : asks.asks, asksProblem: res.problems[0]?.detail ?? (res.ok ? null : "teamwire asks failed") };
+      if (JSON.stringify(next) === JSON.stringify(asks)) return;
+      asks = next;
+      if (latest && !running) publish({ ...latest, ...asks });
+    } finally {
+      readingAsks = false;
+    }
+  }
+
   async function poll(): Promise<Snapshot | null> {
     if (running) return null;
     running = true;
     try {
       const started = now();
+      void readAsks();
       const status = await deps.run({ cmd: "status" });
       const teams = await deps.run({ cmd: "teams" });
-      const asks = await deps.run({ cmd: "asks" });
       const finished = now();
-      const problems: Problem[] = [...status.problems, ...teams.problems, ...asks.problems];
+      const problems: Problem[] = [...status.problems, ...teams.problems];
       // A part that failed keeps its last good data, so one slow command does
       // not blank the page.
       const stale = !status.ok || !teams.ok;
@@ -48,20 +81,11 @@ export function createPoller(deps: PollerDeps): Poller {
         lastGoodAt,
         status: status.ok ? status.data : (latest?.status ?? []),
         teams: teams.ok ? teams.data.teams : (latest?.teams ?? []),
-        // A teamwire from before asks refuses the command. The teams on the
-        // page are still fresh then, so it does not count as stale.
-        asks: asks.ok ? asks.data.asks : (latest?.asks ?? []),
+        ...asks,
         problems,
         actions: deps.actions ?? false,
       };
-      latest = snapshot;
-      for (const fn of subscribers) {
-        try {
-          fn(snapshot);
-        } catch {
-          // A broken subscriber must not stop the others.
-        }
-      }
+      publish(snapshot);
       return snapshot;
     } finally {
       running = false;

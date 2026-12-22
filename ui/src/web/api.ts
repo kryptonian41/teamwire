@@ -203,6 +203,7 @@ export function mockSnapshot(elapsedS: number, now = new Date()): Snapshot {
     })),
     teams: baseTeams,
     asks: baseAsks.map((a) => ({ ...a, age_s: a.age_s + elapsedS })),
+    asksProblem: null,
     problems: [],
     // Mock mode never runs an action, so it shows none.
     actions: false,

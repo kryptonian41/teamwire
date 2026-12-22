@@ -8,7 +8,7 @@ const asks = mockSnapshot(0).asks;
 const render = (props: Partial<Parameters<typeof Asks>[0]> = {}) =>
   renderToStaticMarkup(
     <ClientContext.Provider value={mockClient}>
-      <Asks asks={asks} actions showTeam {...props} />
+      <Asks asks={asks} problem={null} actions showTeam {...props} />
     </ClientContext.Provider>,
   );
 
@@ -25,6 +25,12 @@ test("the answer button needs actions, and no question means no section", () => 
   expect(render()).toContain('aria-label="Answer a001 of Refund flow rewrite"');
   expect(render({ actions: false })).not.toContain("<button");
   expect(render({ asks: [] })).toBe("");
+});
+
+test("a list that may lack a question says so, also when it is empty", () => {
+  const html = render({ asks: [], problem: "team beta could not be read" });
+  expect(html).toContain("Some questions for you may be missing here: team beta could not be read");
+  expect(render()).not.toContain("may be missing");
 });
 
 test("only a web link is a link: a path or a script URL is plain text", () => {

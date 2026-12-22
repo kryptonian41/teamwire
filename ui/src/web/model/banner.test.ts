@@ -11,6 +11,7 @@ const snap = (over: Partial<Snapshot> = {}): Snapshot => ({
   stale: false,
   lastGoodAt: at,
   asks: [],
+  asksProblem: null,
   actions: false,
   status: [],
   teams: [],

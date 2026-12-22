@@ -59,10 +59,13 @@ export function sendOutcome(r: ActionResult, team: string): Outcome {
 /**
  * The page text for an answer to an ask, by exit code. teamwire stores the
  * answer before it types it, so 4 and 5 mean it is saved: answering again
- * would be refused, and the lead's hook shows it to the lead.
+ * would be refused, and the lead's hook shows it to the lead. Any other exit
+ * whose text says the answer is stored means the same.
  */
 export function answerOutcome(r: ActionResult, team: string): Outcome {
   const cli = cliText(r);
+  const saved = { ok: true, text: "answer saved. It may not have reached the lead's pane yet; the lead sees it at its next step." };
+  if (/^the answer is stored; do not answer again/m.test(r.stderr)) return saved;
   switch (r.exit) {
     case null:
       return { ok: false, text: `outcome unknown: check \`teamwire asks ${team} --all\`` };
@@ -74,7 +77,7 @@ export function answerOutcome(r: ActionResult, team: string): Outcome {
       return { ok: false, text: `teamwire refused the arguments (a bug in the dashboard): ${cli}` };
     case 4:
     case 5:
-      return { ok: true, text: "answer saved. It may not have reached the lead's pane yet; the lead sees it at its next step." };
+      return saved;
     case 6:
       return { ok: false, text: `store error: ${cli}` };
     default:

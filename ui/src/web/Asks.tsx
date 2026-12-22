@@ -11,13 +11,17 @@ import { safeHref } from "./model/markdown.ts";
 import { href } from "./model/route.ts";
 import { spanText } from "./model/status.ts";
 
-/** `showTeam` is off on a team's own page. */
-export function Asks({ asks, actions, showTeam }: { asks: readonly Ask[]; actions: boolean; showTeam: boolean }) {
+/**
+ * `showTeam` is off on a team's own page. `problem` says why the list may lack
+ * a question, so an empty or short list never passes for a whole one.
+ */
+export function Asks({ asks, problem, actions, showTeam }: { asks: readonly Ask[]; problem: string | null; actions: boolean; showTeam: boolean }) {
   // Kept here, not in the row, so the result stays on screen after the answered ask leaves the list.
   const [open, setOpen] = useState<Ask | null>(null);
   return (
     // The dialog keeps its own place in the tree: moving it when the list empties would restart it.
     <>
+      {problem !== null && <p className="note error">Some questions for you may be missing here: {problem}</p>}
       {asks.length > 0 && <AskList asks={asks} actions={actions} showTeam={showTeam} onAnswer={setOpen} />}
       {open && <AnswerDialog ask={open} onClose={() => setOpen(null)} />}
     </>

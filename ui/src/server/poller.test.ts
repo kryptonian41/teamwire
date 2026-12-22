@@ -29,19 +29,40 @@ describe("poller", () => {
     expect(p.latest()).toBe(s);
   });
 
-  test("a failed asks read keeps the last asks and names the problem, and the teams stay fresh", async () => {
+  test("a failed asks read keeps the last asks and says why, and the teams stay fresh", async () => {
     const ask = { team: "a", display_id: "a001" };
-    let fail = false;
+    let read: () => Promise<any> = () => ok({ asks: [ask] });
+    const p = createPoller({ run: fakeRunner({ status: () => ok([]), teams: () => ok({ teams: [team] }), asks: () => read() }), intervalMs: 5000 });
+    expect(await p.poll()).toMatchObject({ asks: [ask], asksProblem: null });
+    read = () => bad("no such command");
+    expect(await p.poll()).toMatchObject({ asks: [ask], asksProblem: "no such command", stale: false });
+    // Exit 6 with part of the list: the teams it could read, and the reason.
+    read = () => Promise.resolve({ ok: true, data: { asks: [] }, problems: [{ code: "cli_failed", detail: "team b could not be read" }] });
+    expect(await p.poll()).toMatchObject({ asks: [], asksProblem: "team b could not be read" });
+  });
+
+  test("a slow asks read never holds back the teams, and its list goes out when it comes", async () => {
+    const ask = { team: "a", display_id: "a001" };
+    let release!: () => void;
+    let reads = 0;
     const p = createPoller({
-      run: fakeRunner({ status: () => ok([]), teams: () => ok({ teams: [team] }), asks: () => (fail ? bad("no such command") : ok({ asks: [ask] })) }),
+      run: fakeRunner({
+        status: () => ok([]),
+        teams: () => ok({ teams: [team] }),
+        asks: () => (reads++, new Promise((r) => (release = () => r({ ok: true, data: { asks: [ask] }, problems: [] })))),
+      }),
       intervalMs: 5000,
     });
-    expect((await p.poll())?.asks).toHaveLength(1);
-    fail = true;
-    const s = await p.poll();
-    expect(s?.asks).toHaveLength(1);
-    expect(s?.stale).toBe(false);
-    expect(s?.problems.map((x) => x.detail)).toEqual(["no such command"]);
+    const seen: { asks: unknown[]; teams: unknown[] }[] = [];
+    p.subscribe((s) => seen.push(s));
+    expect((await p.poll())?.teams).toHaveLength(1);
+    await p.poll();
+    expect(reads).toBe(1); // The first read is still running, so no second one starts.
+    expect(seen.map((s) => s.asks.length)).toEqual([0, 0]);
+    release();
+    await Bun.sleep(1);
+    expect(seen.at(-1)).toMatchObject({ asks: [ask], teams: [team] });
+    expect(p.latest()?.asks).toHaveLength(1);
   });
 
   test("the snapshot says whether actions are on, and off by default", async () => {

@@ -96,7 +96,7 @@ function Routes({ route, teams, snapshot }: { route: Route; teams: TeamModel[]; 
   const liveTeams = new Set(snapshot?.status.flatMap((s) => (s.team === null ? [] : [s.team])));
   switch (route.page) {
     case "overview":
-      return <Overview teams={teams} asks={snapshot?.asks ?? []} actions={snapshot?.actions ?? false} loaded={snapshot !== null} neverPolled={snapshot?.lastGoodAt === null} />;
+      return <Overview teams={teams} asks={snapshot?.asks ?? []} asksProblem={snapshot?.asksProblem ?? null} actions={snapshot?.actions ?? false} loaded={snapshot !== null} neverPolled={snapshot?.lastGoodAt === null} />;
     case "team":
       return <TeamDetail team={teams.find((t) => t.name === route.team)} tab={route.tab} member={route.member} snapshot={snapshot} />;
     case "memory":

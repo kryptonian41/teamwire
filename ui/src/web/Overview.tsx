@@ -9,7 +9,7 @@ import { livenessInfo, membersByCategory, sortTeams, type TeamModel } from "./mo
 import { href } from "./model/route.ts";
 import { afkChip } from "./model/status.ts";
 
-export function Overview({ teams, asks, actions, loaded, neverPolled }: { teams: TeamModel[]; asks: readonly Ask[]; actions: boolean; loaded: boolean; neverPolled: boolean }) {
+export function Overview({ teams, asks, asksProblem, actions, loaded, neverPolled }: { teams: TeamModel[]; asks: readonly Ask[]; asksProblem: string | null; actions: boolean; loaded: boolean; neverPolled: boolean }) {
   const [search, setSearch] = useState("");
   if (!loaded) return <Empty title="Waiting for the first poll…" />;
   // An empty list from a failed poll says nothing about the home.
@@ -44,7 +44,7 @@ export function Overview({ teams, asks, actions, loaded, neverPolled }: { teams:
         <ListSearch label="Search teams or roles" value={search} onChange={setSearch} />
       </div>
       {/* Every open question shows whatever the search says: a team waits on each. */}
-      <Asks asks={asks} actions={actions} showTeam />
+      <Asks asks={asks} problem={asksProblem} actions={actions} showTeam />
       {sorted.length === 0 ? (
         <Empty title="No matching teams">Try another team name or member role.</Empty>
       ) : (
