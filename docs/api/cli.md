@@ -1609,8 +1609,15 @@ stream-json input (ADR 0070), which sends no prompt and runs with
 teamwire uses that list when `claude` does not start, exits non-zero, takes
 longer than 30 seconds, prints no reply, refuses the request, names no
 model, or answers in a shape teamwire does not know. The command then still
-exits 0. An alias such as `opus` is shown beside the model it starts, and
-Claude Code's `default` choice is not listed.
+exits 0.
+
+An alias such as `opus` is shown beside the model it starts, and Claude
+Code's `default` choice is not listed. A model whose id ends in a date also
+takes its undated name, so `claude-haiku-4-5` is an alias of
+`claude-haiku-4-5-20251001`. When the user pins an alias, for example with
+`ANTHROPIC_DEFAULT_OPUS_MODEL`, `claude` leaves that alias out of its list,
+and so does this command. Launch then warns that the harness does not list
+`opus`, and still starts the member.
 
 After the source come the effort levels, lowest first, and one line per
 model. Each line gives the value a spec's `model` takes (`provider/id` for a

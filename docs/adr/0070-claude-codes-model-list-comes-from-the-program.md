@@ -40,6 +40,10 @@ and no model ran.
    become one entry. The row `default` stands for the account's default
    model, so the word `default` is neither a model nor an alias. A row
    without `resolvedModel`, which the SDK allows, is listed by its `value`.
+   A model whose id ends in a date also gets the undated name as an alias,
+   unless another row uses that name. `claude` reports
+   `claude-haiku-4-5-20251001`, and Claude Code's docs write
+   `claude-haiku-4-5`.
 3. **The context window comes from the id**, through the same rule that
    reads a running session's window (`model_window`). The reply has none.
 4. **The built-in list stays as the fallback, and a fallback says so.** When
@@ -74,8 +78,10 @@ and no model ran.
 - A model Claude Code no longer offers in its picker leaves the list, though
   `claude --model` may still start it. `claude-sonnet-4-6` is one. Launch
   only warns about a model that is not listed.
-- An id can carry a date, such as `claude-haiku-4-5-20251001`. The evidence
-  match ignores the date (`ModelCatalog::same_model`).
+- An alias the user pins leaves the list. With
+  `ANTHROPIC_DEFAULT_OPUS_MODEL` set, `claude` prints no row for `opus`, so
+  `teamwire models` shows no such alias. Launch warns that `opus` is not
+  listed, and still starts the member.
 - The reply's shape is documented for the SDK's users, and nobody has
   checked whether the raw request line is. If Claude Code changes either
   one, teamwire falls back to the built-in list and says why.
