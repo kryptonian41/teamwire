@@ -256,8 +256,9 @@ impl Harness for ClaudeCode {
         Ok(tool::current_tool(&self.config.claude_dir, s, None))
     }
 
-    fn models(&self, _timeout: Duration) -> Result<ModelCatalog, HarnessError> {
-        Ok(models::catalog())
+    fn models(&self, timeout: Duration) -> Result<ModelCatalog, HarnessError> {
+        let listed = models::list(&*self.platform, &self.config.claude_bin, timeout);
+        Ok(listed.unwrap_or_else(|_| models::builtin()))
     }
 
     /// Claude Code starts Claude models only, whatever the value: an alias

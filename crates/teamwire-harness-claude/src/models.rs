@@ -1,10 +1,23 @@
-//! The models Claude Code can start a member on.
+//! The models Claude Code can start a member on, read from the `claude`
+//! program.
 //!
-//! Claude Code has no command that lists its models, so the adapter carries
-//! a fixed list. A model on it may still be out of reach for this account,
-//! and the aliases resolve to other versions on other providers.
+//! The program answers the `initialize` request of its stream-json input,
+//! the one the Agent SDK sends, with the models this account can pick. No
+//! prompt is sent, so no model runs. The adapter also carries a fixed list,
+//! for when the program gives no answer. A model on that list may be out of
+//! reach for this account, and its aliases resolve to other versions on
+//! other providers.
+//!
+//! Never: put any part of the reply but its model rows in a value, an error
+//! or a log. The reply also holds account details.
 
-use teamwire_core::{CatalogSource, ModelCatalog, ModelInfo};
+use std::time::Duration;
+
+use serde::Deserialize;
+use serde_json::Value;
+use teamwire_core::{CatalogSource, Command, ModelCatalog, ModelInfo, Platform};
+
+use crate::fill::{disable_1m_from_env, model_window};
 
 /// The values of `claude --effort`, lowest first (`claude --help`, Claude
 /// Code 2.1.317).
@@ -56,7 +69,125 @@ const MODELS: [(&str, Option<&str>, u64, bool); 15] = [
     ("claude-haiku-4-5", None, TWO_HUNDRED_THOUSAND, false),
 ];
 
-pub(crate) fn catalog() -> ModelCatalog {
+/// The id of the one request, which its reply repeats.
+const REQUEST_ID: &str = "teamwire-models";
+
+/// The row that stands for the account's default model. The word is a
+/// choice, not a model, so it is never listed.
+const DEFAULT_ROW: &str = "default";
+
+/// One row of the reply. The Agent SDK documents it as `ModelInfo`, where
+/// `resolvedModel` is optional:
+/// <https://code.claude.com/docs/en/agent-sdk/typescript>
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Row {
+    /// What `--model` takes: an alias such as `opus`, or a full id.
+    value: String,
+    /// The full id `value` starts.
+    resolved_model: Option<String>,
+    /// Missing on a model that takes no effort level.
+    supports_effort: Option<bool>,
+}
+
+/// The list the `claude` program reports, or why there is none.
+pub(crate) fn list(
+    platform: &dyn Platform,
+    claude_bin: &str,
+    timeout: Duration,
+) -> Result<ModelCatalog, String> {
+    let out = platform
+        .run(&request(claude_bin), timeout)
+        .map_err(|e| e.to_string())?;
+    let models = merged(rows(&String::from_utf8_lossy(&out.stdout))?);
+    Ok(ModelCatalog {
+        source: CatalogSource::Listed,
+        models,
+        efforts: efforts(),
+    })
+}
+
+/// The command that asks for the list. `--safe-mode` keeps the user's
+/// hooks, plugins and MCP servers out of the run, teamwire's own hooks among
+/// them, and `--no-session-persistence` leaves no session behind.
+fn request(claude_bin: &str) -> Command {
+    let line = serde_json::json!({
+        "type": "control_request",
+        "request_id": REQUEST_ID,
+        "request": { "subtype": "initialize" },
+    });
+    Command::new(claude_bin)
+        .args([
+            "-p",
+            "--input-format",
+            "stream-json",
+            "--output-format",
+            "stream-json",
+            "--verbose",
+            "--safe-mode",
+            "--no-session-persistence",
+            "--strict-mcp-config",
+        ])
+        .stdin(format!("{line}\n"))
+}
+
+/// The model rows of the reply to our request, in the program's order.
+fn rows(stdout: &str) -> Result<Vec<Row>, String> {
+    let reply = stdout
+        .lines()
+        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+        .find(|doc| {
+            doc.get("type").and_then(Value::as_str) == Some("control_response")
+                && doc.pointer("/response/request_id").and_then(Value::as_str) == Some(REQUEST_ID)
+        })
+        .ok_or("it printed no reply to the request for its models")?;
+    let models = reply
+        .pointer("/response/response/models")
+        .ok_or("its reply holds no model list")?;
+    // serde's own message can quote the value it could not read.
+    let rows = Vec::<Row>::deserialize(models)
+        .map_err(|_| "its model list has a shape teamwire does not know")?;
+    Ok(rows)
+}
+
+/// One entry per model id, in the order the rows first name it. Several rows
+/// can start one model: `default` and `opus` do.
+fn merged(rows: Vec<Row>) -> Vec<ModelInfo> {
+    let disable_1m = disable_1m_from_env();
+    let mut models: Vec<ModelInfo> = Vec::new();
+    for row in rows {
+        let is_default = row.value == DEFAULT_ROW;
+        let id = match row.resolved_model {
+            Some(id) => id,
+            None if is_default => continue,
+            None => row.value.clone(),
+        };
+        let alias = (!is_default && row.value != id).then_some(row.value);
+        let thinking = row.supports_effort.unwrap_or(false);
+        if let Some(known) = models.iter_mut().find(|m| m.id == id) {
+            known.thinking |= thinking;
+            known
+                .aliases
+                .extend(alias.filter(|a| !known.aliases.contains(a)));
+        } else {
+            models.push(ModelInfo {
+                context_tokens: model_window(&id, disable_1m),
+                id,
+                aliases: alias.into_iter().collect(),
+                provider: None,
+                thinking,
+            });
+        }
+    }
+    models
+}
+
+fn efforts() -> Vec<String> {
+    EFFORTS.map(str::to_owned).to_vec()
+}
+
+/// The fixed list, for when the program gives none.
+pub(crate) fn builtin() -> ModelCatalog {
     ModelCatalog {
         source: CatalogSource::Builtin,
         models: MODELS
@@ -69,6 +200,6 @@ pub(crate) fn catalog() -> ModelCatalog {
                 thinking: *thinking,
             })
             .collect(),
-        efforts: EFFORTS.map(str::to_owned).to_vec(),
+        efforts: efforts(),
     }
 }
