@@ -227,7 +227,34 @@ fn merged(rows: Vec<Row>) -> Vec<ModelInfo> {
             });
         }
     }
+    name_without_dates(&mut models);
     models
+}
+
+/// Gives each model whose id ends in a date the undated name as an alias.
+/// `claude` reports `claude-haiku-4-5-20251001`, while Claude Code's docs, and
+/// so a spec, write `claude-haiku-4-5`. A name some row already uses stays
+/// with that row.
+fn name_without_dates(models: &mut [ModelInfo]) {
+    for i in 0..models.len() {
+        let Some(name) = models.get(i).and_then(|m| undated(&m.id)) else {
+            continue;
+        };
+        let name = name.to_owned();
+        let used = models
+            .iter()
+            .any(|m| m.id == name || m.aliases.contains(&name));
+        if let Some(model) = models.get_mut(i).filter(|_| !used) {
+            model.aliases.push(name);
+        }
+    }
+}
+
+/// `id` without the `-YYYYMMDD` it ends in. `None` when it ends in no date.
+fn undated(id: &str) -> Option<&str> {
+    let (name, date) = id.rsplit_once('-')?;
+    let is_date = date.len() == 8 && date.bytes().all(|b| b.is_ascii_digit());
+    (is_date && !name.is_empty()).then_some(name)
 }
 
 /// The fixed list, for when the program gives none.

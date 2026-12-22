@@ -98,7 +98,12 @@ fn the_recorded_reply_lists_each_model_once_with_its_alias() {
             info("claude-opus-5-5", &[], million, true),
             info("claude-sonnet-5-5", &[], million, true),
             info("claude-fable-5-1", &[], million, true),
-            info("claude-haiku-4-5-20251001", &[], small, false),
+            info(
+                "claude-haiku-4-5-20251001",
+                &["claude-haiku-4-5"],
+                small,
+                false
+            ),
             info("claude-sonnet-5", &[], million, true),
             info("claude-opus-5", &[], million, true),
             info("claude-fable-5", &[], million, true),
@@ -117,6 +122,36 @@ fn a_dated_id_still_matches_the_name_evidence_uses() {
     let rows = catalog.same_model("claude-haiku-4-5");
     let ids: Vec<&str> = rows.iter().map(|m| m.id.as_str()).collect();
     assert_eq!(ids, ["claude-haiku-4-5-20251001"]);
+}
+
+/// The undated name goes to a dated id only while no row uses it, as its id
+/// or its alias, before or after the dated row.
+#[test]
+fn an_undated_name_another_row_uses_is_not_added() {
+    let dated = r#"{"value":"claude-x-5-20260101"}"#;
+    for other in [
+        r#"{"value":"claude-x-5"}"#,
+        r#"{"value":"claude-x-5","resolvedModel":"claude-x-6"}"#,
+        r#"{"value":"claude-x-5-20260202"}"#,
+    ] {
+        for rows in [format!("[{dated},{other}]"), format!("[{other},{dated}]")] {
+            let catalog = printed(&reply(&rows));
+            assert_eq!(catalog.models.len(), 2, "{rows}");
+            let uses = |m: &&ModelInfo| {
+                m.id == "claude-x-5" || m.aliases.iter().any(|a| a == "claude-x-5")
+            };
+            assert_eq!(catalog.models.iter().filter(uses).count(), 1, "{rows}");
+        }
+    }
+}
+
+#[test]
+fn only_a_date_at_the_end_is_taken_off() {
+    let rows = r#"[{"value":"claude-x-5-1234567"},{"value":"claude-y-5-2026010a"},
+        {"value":"claude-z-20260101-v1"},{"value":"-20260101"}]"#;
+    for model in printed(&reply(rows)).models {
+        assert!(model.aliases.is_empty(), "{model:?}");
+    }
 }
 
 #[test]

@@ -21,7 +21,7 @@ use teamwire_core::{
     MemberLaunch, ModelCatalog, ModelFamily, ModelInfo, OtelConfig, Pid, Place, Role, RunOutput,
     ScreenState, SessionId, StartupOutcome, TaskClass, TeamName, TrustPolicy, TurnEnd,
 };
-use teamwire_fakes::{FakeHarness, TestHome};
+use teamwire_fakes::{FakeHarness, FakeHerdrEnv, TestHome};
 use teamwire_otel::{OutcomeReport, OutcomeRow, VerifyCounts};
 
 use teamwire_core::models::normalise_model;
@@ -695,11 +695,12 @@ fn program(bin: &Path, name: &str, script: &str) -> std::io::Result<()> {
 }
 
 /// A `claude` that answers the request for its models, then exits `exit`.
+/// It also answers `--version`, which launch runs first.
 /// Without one, a `claude` in a system directory would run.
 fn fake_claude(bin: &Path, exit: u8) -> std::io::Result<()> {
     let script = format!(
         "#!/bin/sh\n\
-         case \"$*\" in *--safe-mode*) ;; *) exit 9 ;; esac\n\
+         case \"$*\" in --version) echo 1; exit 0 ;; *--safe-mode*) ;; *) exit 9 ;; esac\n\
          grep -q '\"subtype\":\"initialize\"' || exit 8\n\
          cat <<'REPLY'\n{CLAUDE_REPLY}REPLY\n\
          exit {exit}\n"
@@ -743,6 +744,48 @@ fn the_binary_lists_what_claude_reports() {
     let doc: Value = serde_json::from_str(&out(&o)).unwrap();
     assert_eq!(at(&doc, "/catalog/source"), "listed");
     assert_eq!(doc.pointer("/catalog/fallback"), Some(&Value::Null));
+}
+
+/// Launch checks a spec's `model` against the same list. The public docs
+/// write `claude-haiku-4-5`, and `claude` reports that model with a date.
+#[test]
+fn launch_takes_the_undated_name_of_a_model_claude_lists_with_a_date() {
+    let home = TestHome::new().unwrap();
+    let herdr = FakeHerdrEnv::new().unwrap();
+    let work = tempfile::tempdir().unwrap();
+    let bin = tempfile::tempdir().unwrap();
+    fake_claude(bin.path(), 0).unwrap();
+    let member = |role: &str, model: &str| {
+        serde_json::json!({"role": role, "title": role, "mode": "pane", "cwd": work.path(),
+            "task": "look around", "task_class": "judgement", "model": model})
+    };
+    let spec = serde_json::json!({"team": "demo", "title": "Demo", "children": [
+        member("a", "claude-haiku-4-5"),
+        member("b", "claude-haiku-9"),
+    ]});
+    let file = work.path().join("spec.json");
+    teamwire_platform::native()
+        .write_atomic(&file, spec.to_string().as_bytes())
+        .unwrap();
+    let mut env = herdr.env();
+    for (key, value) in &mut env {
+        if key == "PATH" {
+            *value = format!("{}:{value}:/usr/bin:/bin", bin.path().display());
+        }
+    }
+    env.push(("HERDR_ENV".to_owned(), "1".to_owned()));
+    let env: Vec<(&str, &str)> = env.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
+    let args = ["launch", "--dry-run", "--spec", file.to_str().unwrap()];
+    let o = teamwire(home.path(), bin.path(), &env, &args);
+    assert!(o.success(), "{}", err(&o));
+    let text = err(&o);
+    let warnings: Vec<&str> = text
+        .lines()
+        .filter(|l| l.contains("model") && l.starts_with("warning: "))
+        .collect();
+    // The unknown name shows that launch did check against the list.
+    assert_eq!(warnings.len(), 1, "{text}");
+    assert!(warnings.concat().contains("\"claude-haiku-9\""), "{text}");
 }
 
 #[test]
