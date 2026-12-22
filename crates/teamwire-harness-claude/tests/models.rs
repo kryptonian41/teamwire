@@ -332,8 +332,8 @@ fn every_alias_of_the_docs_resolves_to_its_current_model() {
     let catalog = catalog().unwrap();
     for (alias, id) in [
         ("fable", "claude-fable-5-2"),
-        ("opus", "claude-opus-5-5"),
-        ("sonnet", "claude-sonnet-5-5"),
+        ("opus", "claude-opus-5-6"),
+        ("sonnet", "claude-sonnet-5-6"),
         ("haiku", "claude-haiku-5-5"),
     ] {
         assert_eq!(catalog.find(alias).map(|m| m.id.as_str()), Some(id));
@@ -350,6 +350,19 @@ fn fable_5_2_has_1m_and_effort_and_the_older_fables_stay_without_an_alias() {
         let model = catalog.find(id).unwrap();
         assert_eq!(model.id, id);
         assert!(model.aliases.is_empty(), "{id}");
+    }
+}
+
+#[test]
+fn the_5_6_models_have_1m_and_effort_and_the_5_5_ones_stay_without_an_alias() {
+    let catalog = catalog().unwrap();
+    for id in ["claude-opus-5-6", "claude-sonnet-5-6"] {
+        let model = catalog.find(id).unwrap();
+        assert_eq!(model.context_tokens, Some(1_000_000), "{id}");
+        assert!(model.thinking, "{id}");
+    }
+    for id in ["claude-opus-5-5", "claude-sonnet-5-5"] {
+        assert!(catalog.find(id).unwrap().aliases.is_empty(), "{id}");
     }
 }
 

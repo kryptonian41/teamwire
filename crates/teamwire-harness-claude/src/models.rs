@@ -29,8 +29,14 @@ const TWO_HUNDRED_THOUSAND: u64 = 200_000;
 // The aliases and ids come from Claude Code's "Model configuration" page,
 // the table of model aliases and the table of effort levels:
 // https://code.claude.com/docs/en/model-config
-// Read on 2026-11-03 (again, for the 4.5 models), and on 2026-11-13 for
-// Fable 5.2. Refresh the list when that page names a new model.
+// Read on 2026-11-03 (again, for the 4.5 models), on 2026-11-13 for
+// Fable 5.2, and on 2026-12-22 for Opus 5.6 and Sonnet 5.6. This list is
+// used only when the `claude` program gives none, so an entry it lacks costs
+// a warning at launch, not a refusal.
+//
+// The page has `opus` resolve to Opus 5.6 and `sonnet` to Sonnet 5.6 on every
+// provider it lists, from Claude Code v2.1.354. Opus 5.5 and Sonnet 5.5 stay
+// reachable by id.
 //
 // The page says that, unless ANTHROPIC_DEFAULT_FABLE_MODEL is set, `fable`
 // resolves to Fable 5.2 everywhere except Claude apps gateway sessions, which
@@ -51,17 +57,19 @@ const TWO_HUNDRED_THOUSAND: u64 = 200_000;
 //
 // Each entry is the id, its alias if it has one, its context window, and
 // whether it takes an effort level.
-const MODELS: [(&str, Option<&str>, u64, bool); 15] = [
+const MODELS: [(&str, Option<&str>, u64, bool); 17] = [
     ("claude-fable-5-2", Some("fable"), ONE_MILLION, true),
     ("claude-fable-5-1", None, ONE_MILLION, true),
     ("claude-fable-5", None, ONE_MILLION, true),
-    ("claude-opus-5-5", Some("opus"), ONE_MILLION, true),
+    ("claude-opus-5-6", Some("opus"), ONE_MILLION, true),
+    ("claude-opus-5-5", None, ONE_MILLION, true),
     ("claude-opus-5", None, ONE_MILLION, true),
     ("claude-opus-4-8", None, ONE_MILLION, true),
     ("claude-opus-4-7", None, ONE_MILLION, true),
     ("claude-opus-4-6", None, TWO_HUNDRED_THOUSAND, true),
     ("claude-opus-4-5", None, TWO_HUNDRED_THOUSAND, false),
-    ("claude-sonnet-5-5", Some("sonnet"), ONE_MILLION, true),
+    ("claude-sonnet-5-6", Some("sonnet"), ONE_MILLION, true),
+    ("claude-sonnet-5-5", None, ONE_MILLION, true),
     ("claude-sonnet-5", None, ONE_MILLION, true),
     ("claude-sonnet-4-6", None, TWO_HUNDRED_THOUSAND, true),
     ("claude-sonnet-4-5", None, TWO_HUNDRED_THOUSAND, false),
