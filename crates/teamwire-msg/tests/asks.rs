@@ -240,9 +240,9 @@ fn the_caller_decides_who_answers() {
 
     rig.harness.set_interactive_caller(sid("boss-1"));
     assert_eq!(prove_answerer(&rig.ctx(), &nobody), Ok(manager()));
-    // A session the harness calls background is not one the user talks to.
+    // A forked session is a background one, and the user types in it (ADR 0073).
     rig.harness.set_background_caller(sid("boss-1"));
-    assert_eq!(prove_answerer(&rig.ctx(), &nobody), Err(Refusal::Identity));
+    assert_eq!(prove_answerer(&rig.ctx(), &nobody), Ok(manager()));
     rig.harness.set_caller(None);
     assert_eq!(prove_answerer(&rig.ctx(), &nobody), Err(Refusal::Identity));
 

@@ -3,12 +3,12 @@
 
 use std::process::ExitCode;
 
-use teamwire_core::{AnsweredBy, DisplayId, TeamName};
-use teamwire_msg::{SendError, answer, prove_answerer, record_refusal};
+use teamwire_core::{AnsweredBy, DisplayId, Refusal, TeamName};
+use teamwire_msg::{AskError, CallerEnv, SendError, answer, prove_answerer, record_refusal};
 
 use crate::cmd::ask::ask_error_code;
 use crate::cmd::send::{exit_of, print_report};
-use crate::cmd::shared::{caller_env, fail, say, warn, with_ctx};
+use crate::cmd::shared::{caller_env, claims_member, fail, say, warn, with_ctx};
 use crate::wiring::Wiring;
 use crate::{AnswerArgs, Global, USAGE};
 
@@ -22,8 +22,9 @@ pub(crate) fn run(args: &AnswerArgs, global: &Global, wiring: &Wiring) -> ExitCo
         Ok(id) => id,
         Err(e) => return fail("answer", &e.to_string(), USAGE),
     };
+    let caller = caller_env(None);
     let done = with_ctx(global, wiring, &team, "answer", |ctx| {
-        let who = prove_answerer(ctx, &caller_env(None)).map_err(|refusal| {
+        let who = prove_answerer(ctx, &caller).map_err(|refusal| {
             record_refusal(ctx, None, &refusal, None, &[]);
             SendError::Refused(refusal)
         })?;
@@ -31,7 +32,16 @@ pub(crate) fn run(args: &AnswerArgs, global: &Global, wiring: &Wiring) -> ExitCo
     });
     let report = match done {
         Err(code) => return code,
-        Ok(Err(e)) => return fail("answer", &e.to_string(), ask_error_code(&e)),
+        Ok(Err(e)) => {
+            let code = fail("answer", &e.to_string(), ask_error_code(&e));
+            if matches!(e, AskError::Send(SendError::Refused(Refusal::Identity))) {
+                warn(&format!(
+                    "{}. {id} is not answered, and the lead has not seen this answer. Do not retry from here: the user can give the answer in the lead's own chat",
+                    why_refused(&caller)
+                ));
+            }
+            return code;
+        }
         Ok(Ok(report)) => report,
     };
     let by = match report.by {
@@ -53,4 +63,15 @@ pub(crate) fn run(args: &AnswerArgs, global: &Global, wiring: &Wiring) -> ExitCo
         }
         ExitCode::from(code)
     })
+}
+
+/// Why `prove_answerer` refused `caller`, in its order.
+fn why_refused(caller: &CallerEnv) -> &'static str {
+    if claims_member(caller) {
+        "this is a team member's session, and a member never answers for the user"
+    } else if caller.user_key.is_some() {
+        "TEAMWIRE_USER_KEY does not hold the user's key"
+    } else {
+        "no harness session id reached this command, so nothing shows who relays the answer"
+    }
 }

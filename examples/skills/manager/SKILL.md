@@ -101,6 +101,12 @@ Exit 4 or 5 means the answer is stored and may not have reached the lead yet.
 The lead's hook lists it, so do not answer again. A refusal that says the ask
 is already answered shows the first answer. Tell the user when it differs.
 
+`refused.identity` means that nothing was stored and the lead has not seen the
+answer. Never retry it, and never tell a lead that the answer is stored. Tell
+the user at once, with the text to paste into the lead's own chat. List the
+answer as not delivered in every report until `teamwire asks` no longer shows
+the ask.
+
 Send the lead a message of your own only for new work or a question no ask
 covers. Then quote the user, and name what is still not approved.
 

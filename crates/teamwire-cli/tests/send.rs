@@ -1216,6 +1216,88 @@ fn a_lead_asks_and_a_manager_session_lists_and_answers() {
     assert!(!members.contains("teamwire.ask\""), "{members}");
 }
 
+/// The lead of `alpha` stores one question, `a001`.
+fn ask_one(rig: &Rig) {
+    let ask = [
+        "ask",
+        "alpha",
+        "--text",
+        "Merge #1?",
+        "--recommend",
+        "yes",
+        "--blocks",
+        "the release",
+    ];
+    assert_eq!(rig.run(&ask, &LEAD).status.code(), Some(0));
+}
+
+/// Claude Code records a session made with `/fork` as `bg`, although the user
+/// types in it. Its answers are stored like any manager's (ADR 0073).
+#[test]
+fn a_forked_manager_session_answers() {
+    const FORK_PID: u32 = 85_988;
+    let rig = Rig::new();
+    ask_one(&rig);
+    rig.herdr
+        .add_session_file(
+            FORK_PID,
+            &serde_json::json!({
+                "pid": FORK_PID, "sessionId": "fork-1", "kind": "bg", "status": "busy"
+            }),
+        )
+        .unwrap();
+    let mut reply = rig.command(
+        &["answer", "alpha", "a001", "--text", "yes, go"],
+        &Identity::Lead("fork-1"),
+    );
+    reply
+        .env("CLAUDE_PID", FORK_PID.to_string())
+        .env("CLAUDE_CODE_SESSION_ATTENDED", "0");
+    let out = reply.output().unwrap();
+    // 4: stored, and the lead of this rig has no live pane to type into.
+    assert_eq!(out.status.code(), Some(4), "{}", text(&out.stderr));
+    let all = rig.run(&["asks", "alpha", "--all", "--json"], &LEAD);
+    let all: Value = serde_json::from_slice(&all.stdout).unwrap();
+    let field = |name: &str| all.pointer(&format!("/asks/0/{name}")).cloned();
+    assert_eq!(field("answer"), Some(Value::from("yes, go")));
+    assert_eq!(field("answered_by"), Some(Value::from("manager")));
+    assert_eq!(field("answer_session"), Some(Value::from("fork-1")));
+}
+
+/// A refused answer says why, that nothing was stored, and what to do.
+#[test]
+fn a_refused_answer_names_the_cause_and_the_way_out() {
+    let rig = Rig::new();
+    ask_one(&rig);
+    let reply = ["answer", "alpha", "a001", "--text", "yes, go"];
+    let mut lost = rig.command(&reply, &Identity::Nobody);
+    lost.env("TEAMWIRE_TOKEN_FILE", "/nonexistent/token");
+    let mut wrong_key = rig.command(&reply, &Identity::Lead("boss-1"));
+    wrong_key.env("TEAMWIRE_USER_KEY", "wrong");
+    for (mut command, cause) in [
+        (
+            rig.command(&reply, &Identity::Member("api")),
+            "a team member's session",
+        ),
+        (lost, "a team member's session"),
+        (wrong_key, "TEAMWIRE_USER_KEY"),
+        (
+            rig.command(&reply, &Identity::Nobody),
+            "no harness session id",
+        ),
+    ] {
+        let out = command.output().unwrap();
+        let stderr = text(&out.stderr);
+        assert_eq!(out.status.code(), Some(1), "{stderr}");
+        assert!(stderr.contains("refused.identity"), "{stderr}");
+        assert!(stderr.contains(cause), "{cause}: {stderr}");
+        assert!(
+            stderr.contains("a001 is not answered") && stderr.contains("the lead's own chat"),
+            "{stderr}"
+        );
+    }
+}
+
 #[test]
 fn the_lead_withdraws_an_ask_and_a_half_given_command_is_a_usage_error() {
     let rig = Rig::new();

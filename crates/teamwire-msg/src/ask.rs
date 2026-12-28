@@ -5,7 +5,7 @@
 
 use teamwire_core::{
     ANSWER_MAX, ANSWER_PREFIX, ASK_NOTE_MAX, ASK_TEXT_MAX, Actor, AnsweredBy, Ask, AskState,
-    DisplayId, MessageType, Recipient, Refusal, SendRequest, SessionId, SessionKind, TeamState,
+    DisplayId, MessageType, Recipient, Refusal, SendRequest, SessionId, TeamState,
 };
 use teamwire_store::{Ctx, NewAsk, StoreError};
 use thiserror::Error;
@@ -48,7 +48,7 @@ fn closed_text(ask: &Ask) -> String {
 pub enum Answerer {
     User,
     Lead,
-    /// An interactive session that leads another team or none.
+    /// A harness session that is no member's and not the team's lead.
     Manager(SessionId),
 }
 
@@ -62,9 +62,11 @@ pub struct AnswerReport {
 
 /// Proves who may answer. Any member variable refuses. A user key decides
 /// alone: a wrong one is refused and never falls back to a manager. The
-/// team's lead session is the lead. Any other interactive harness session is
-/// a manager, which proves only which session relayed the words: the threat
-/// is a confused agent, not a hostile one (ADR 0008).
+/// team's lead session is the lead. Any other harness session is a manager,
+/// which proves only which session relayed the words: the threat is a
+/// confused agent, not a hostile one (ADR 0008). A background session counts,
+/// because the harness calls a forked session one while the user types in it,
+/// and calls a scripted session interactive (ADR 0073).
 pub fn prove_answerer(ctx: &Ctx<'_>, env: &CallerEnv) -> Result<Answerer, Refusal> {
     let token_file = env.token_file.as_deref().is_some_and(|v| !v.is_empty());
     if env.is_member_session() || token_file {
@@ -82,7 +84,6 @@ pub fn prove_answerer(ctx: &Ctx<'_>, env: &CallerEnv) -> Result<Answerer, Refusa
     }
     ctx.registry
         .caller_session(&|name| env.lookup(name))
-        .filter(|s| s.kind == SessionKind::Interactive)
         .map(|s| Answerer::Manager(s.id))
         .ok_or(Refusal::Identity)
 }

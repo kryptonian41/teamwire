@@ -1257,9 +1257,12 @@ is missing.
 
 Stores the user's answer to one ask, at most 2000 characters. The caller is
 the user when `TEAMWIRE_USER_KEY` holds the user key, the lead when it is the
-team's lead session, and otherwise a manager, which is any other interactive
-harness session. A member, a wrong key and a caller with no harness session
-are refused with `refused.identity`.
+team's lead session, and otherwise a manager, which is any other harness
+session. A background session counts, because Claude Code records a session
+made with `/fork` as one (ADR 0073). A member, a wrong key and a caller with
+no harness session are refused with `refused.identity`. A second line on
+stderr then names which of the three it was, says that the ask is not
+answered, and says that the user can answer in the lead's own chat.
 
 Prints `<id> answered by ...`. An answer from the user or a manager is also
 typed to the lead as a `note`, from `user` or `user-relay`, and the delivery
