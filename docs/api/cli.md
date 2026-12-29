@@ -371,7 +371,8 @@ TEAMWIRE_STANDING_PULL_REQUEST = "/path/to/repo-a"
 The command reads the file on every run. An environment variable with a
 key's name is ignored. A path matches a member when both resolve to the same
 shared `.git` folder, as on the fact sheet, so a worktree matches and another
-clone does not. A relative path, a path that cannot be opened, a path that is
+clone does not. `GIT_DIR`, `GIT_WORK_TREE` and `GIT_COMMON_DIR` in the shell
+change nothing here or on the fact sheet. A relative path, a path that cannot be opened, a path that is
 no checkout, a folder inside a checkout and a key with no path allow nothing.
 Each one prints one `warning:` line on stderr that names the key, and the
 exit code stays the same. When a key has several lines, the first one with a

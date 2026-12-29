@@ -807,3 +807,34 @@ fn a_standing_permission_changes_no_byte_of_the_json() {
     });
     assert!(same, "a grant changes the JSON");
 }
+
+/// Git sets these variables inside a hook, and they point every git call at
+/// one repository. Each case names `c`, which has no permission.
+#[test]
+fn a_git_variable_in_the_shell_changes_no_standing_permission() {
+    let (bed, _) = granted();
+    let plain = teamwire(&bed, &["status", "alpha"]);
+    let expected = standing_lines(&plain.out);
+    assert_eq!(expected.len(), 2, "{}", plain.out);
+    let c = bed.home.path().join("c");
+    let (tree, dir) = (
+        c.display().to_string(),
+        c.join(".git").display().to_string(),
+    );
+    let mut wrong = Vec::new();
+    let cases = [
+        vec![("GIT_DIR", dir.as_str())],
+        vec![("GIT_WORK_TREE", tree.as_str())],
+        vec![("GIT_COMMON_DIR", dir.as_str())],
+        vec![("GIT_DIR", dir.as_str()), ("GIT_WORK_TREE", tree.as_str())],
+    ];
+    for vars in &cases {
+        let run = teamwire_with(&bed, &["status", "alpha"], vars);
+        assert_eq!(run.code, 0, "{vars:?}: {}{}", run.out, run.err);
+        if standing_lines(&run.out) != expected || run.err != plain.err {
+            wrong.push((vars, run.out, run.err));
+        }
+    }
+    let names: Vec<_> = wrong.iter().map(|(vars, ..)| vars).collect();
+    assert!(wrong.is_empty(), "{names:?}: {wrong:#?}");
+}

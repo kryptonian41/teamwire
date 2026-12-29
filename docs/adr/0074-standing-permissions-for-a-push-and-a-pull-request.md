@@ -36,7 +36,9 @@ only. A merge is still asked about every time.
    - Beaten: a JSON field. Members share that type, and nothing reads the
      field yet.
 4. **Two paths match when they share one `.git` folder**, the fact sheet's
-   rule. A worktree matches, and another clone does not. An entry must name
+   rule. A worktree matches, and another clone does not. The git call drops
+   `GIT_DIR`, `GIT_WORK_TREE` and `GIT_COMMON_DIR`, which git sets inside a
+   hook and which make every folder look like one repository. An entry must name
    the top folder of a checkout. A relative path, a path that is no checkout,
    a folder inside a checkout and an empty value allow nothing, and each
    prints one warning.
