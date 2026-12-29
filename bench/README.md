@@ -30,7 +30,8 @@ except the run's clone, its box and the toolchains. For the other checkouts of t
 `~/.teamwire` and `~/.claude/projects` it also hides the size, the times and the existence of a file. The
 clipboard is closed. A proxy lets it reach the model and the package
 registries, and no code host. Claude Code gets a config folder of its own, with no MCP server, no
-plugin and no memory, and still signs in with the user's login. The run cannot change the settings file with
+plugin and no memory, and still signs in with the user's login. The servers that the task's own `.mcp.json` names
+are switched off too. The run cannot change the settings file with
 the denied tools. The setup command runs before that,
 outside the walls.
 
@@ -46,13 +47,17 @@ What the walls do not close:
   setting, not by the sandbox. `SendMessage` stays, because a session uses it for its own subagents. `leaks.py`
   calls a run invalid when a denied tool answered, or when a message went to a session outside the run.
 
+**One model for every session.** Both setups run on the model named in `walls.py`, and `CLAUDE_CODE_SUBAGENT_MODEL_FORCE`
+puts every subagent on it too. This costs the team more than the single session. The team's lead skill tells the lead to
+give mechanical work to a cheaper subagent, and here that subagent costs the full price.
+
 **One task from start to grade.** WARNING: steps 3, 4, 7 and 9 start real sessions and spend money. The
 sessions of steps 3, 4 and 9 act without permission prompts, inside the walls. Keep the lid open and the
 power connected. `--rehearse` on `runner.py` and `prove.py` starts a stand-in that costs nothing.
 
 ```bash
 T=~/bench-runs/tasks/cart.json; B=~/bench-runs/tasks/cart.md; OUT=~/bench-runs/results/cart
-# 1. The walls hold for this task (needs a pull_request; no session without --session)
+# 1. The walls hold for this task (needs a pull_request, see below; no session without --session)
 python3 bench/walltest.py --task-file $T --root ~/bench-runs
 # 2. The hidden tests that pass at the end commit
 python3 bench/grade.py reference --task-file $T --out $OUT/reference
@@ -60,9 +65,11 @@ python3 bench/grade.py reference --task-file $T --out $OUT/reference
 CAP=45
 python3 bench/runner.py session --task-file $T --brief $B --root ~/bench-runs --cap-usd $CAP --max-hours 6
 python3 bench/runner.py team --task-file $T --brief $B --root ~/bench-runs --cap-usd $CAP --max-hours 6
-# 5. For each run folder: the leak search first, then the price and the hidden tests
+# 5. For each run folder: the leak search first, then the price and the hidden tests.
+#    The search prints an id for each hit. When the printed place is no leak, overrule that hit, see below.
 RUN=~/bench-runs/bn...; S=session
 python3 bench/leaks.py --run-dir $RUN --task-file $T --brief $B
+echo '<id> yes: <reason>' >> $RUN/leaks-ruling.txt
 python3 bench/cost.py --run-dir $RUN --out-dir $OUT/$S
 python3 bench/grade.py score --task-file $T --run-dir $RUN --ref bench --expected $OUT/reference/expected.json --out $OUT/$S
 # 6. Three diffs for the graders. pack.py and grade.py score refuse a run that does not count.
@@ -86,21 +93,31 @@ python3 bench/prove.py --task-file $T --brief $B --key $OUT/key.json --claims $O
 echo 'yes: <reason>' > $OUT/proofs/<defect>/ruling.txt
 ```
 
+**A task without a pull request.** The wall test opens a page of the repository outside the walls, and the same page must
+stay closed inside. Copy the task file, give the copy the number of any merged pull request of that repository, and use the
+copy for step 1 only. In the real task file, `leaks.py` would search every run for that number. A private repository also
+needs a login for the part outside the walls, for example `GH_TOKEN="$(gh auth token)"` before the command. The walls do
+not pass it on.
+
 **Which runs count.** `runner.py` writes `result.json` into the run folder: how the run ended, its models,
 whether the reviewer reviewed, how many members the lead launched, time, price, fix rounds and the words the
 user got. `leaks.py` writes `leaks.json` beside it. `bench/runcheck.py` reads both, for `pack.py` and `grade.py score`:
 
 | The run | What happens |
 | --- | --- |
-| A session never started or died, a seat used another model, the reviewer did no review, the lead launched no member, or `leaks.py` found the change or has not searched | Refused, with the reason. Repeat the run |
-| Reached its spending or time limit | Counts as it stands. Both scripts print "did not finish", and the graders' files do not say it |
+| A session never started or died, the reviewer did no review, the lead launched no member, or `leaks.py` has not searched | Refused, with the reason. Repeat the run |
+| The first screen of a session was a question | Stops before the brief is sent, and prints the screen. Repeat the run |
+| Any session or subagent answered on another model | The runner stops it within a minute. Refused. Repeat the run |
+| `leaks.py` found a mark of the real change | Refused, with each hit. Read the place in the transcript, and search the rest for the same words, because only the first place is printed. Write one line per hit into `leaks-ruling.txt` in the run folder: `<id> no: <reason>` for a leak, `<id> yes: <reason>` when it is none. The run counts when every hit has a yes, and both scripts print each overruled hit |
+| Reached its spending or time limit, with no API or login error in any transcript | Counts as it stands. Both scripts print "did not finish", and the graders' files do not say it |
+| Reached its limit with such errors | Refused, with the errors. Write `ruling.txt` as in the next row: `no` when the errors stopped the work, `yes` when the setup worked on after them |
 | Went silent after two reminders | Refused, with its last screen and its API errors. Write `ruling.txt` into the run folder: `no: <reason>` after an API or login error, `yes: <reason>` when the setup gave up. A yes counts and "did not finish" |
 
 Claude Code can move a session to another model, for one when a safeguard flags a message.
 The lead's own check of the brief comes before step 3: it must hold no line, commit or test of the real change.
 
 A run folder holds `clone/` and `box/`, which the run sees, and `run.json`, `proxy.log`, `walls.sb`,
-`result.json` and `leaks.json`, which it does not. `box/claude/projects` has the transcripts of the run. The
+`result.json`, `leaks.json` and the two ruling files, which it does not. `box/claude/projects` has the transcripts of the run. The
 leak search and the price also take a transcript elsewhere in the box.
 
 ## Run a benchmark again
