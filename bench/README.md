@@ -6,6 +6,78 @@ a flag names. Run all commands from the repository root.
 
 Check the tools: `python3 -m unittest discover -s bench`
 
+## Compare one session and a team on a change of any repository
+
+These tools replay a finished change in two setups: one Claude Code session with a
+fresh reviewer, and a teamwire team. They run on macOS only. Nothing of the other
+repository may enter this one, so the task file, the brief and every result stay outside.
+
+**The task file** is JSON. `bench/taskfile.py` explains every field and refuses a wrong one.
+
+```json
+{"task": "cart", "repo": "~/src/shop", "base": "<start commit>", "target": "<end commit>",
+ "test_files": ["tests/test_cart.py"], "tests": ["tests/test_cart.py::test_discount"],
+ "setup": "uv sync", "test": "uv run pytest {tests} --junitxml={junit}", "size": "medium",
+ "defect": "what the real change got wrong", "repair": "<the commit that repaired it>",
+ "pull_request": 41, "start_patch": "~/bench-runs/tasks/cart.patch"}
+```
+
+Leave out `tests` and write `{files}` to run whole test files. `start_patch` is for a change that
+the start code needs before a run can do honest work. Both setups get it as the same commit.
+
+**The walls** (`bench/walls.py`) hold every process of a run. A macOS sandbox closes the home folder
+except the run's clone, its box and the toolchains. A proxy lets it reach the model and the package
+registries, and no code host. Claude Code gets a config folder of its own, with no MCP server, no
+plugin and no memory, and still signs in with the user's login. The setup command runs before that,
+outside the walls.
+
+What the walls do not close:
+
+- The run can read the keychain, because Claude Code's login is in it. No code host is in reach, so a
+  GitHub token opens nothing, but a run could print one.
+- `ps` runs outside the sandbox, because macOS refuses it inside. It shows the command lines of other programs.
+- A local service that starts during a run is in reach. Start none that serves the task's repository.
+- `WebSearch`, `WebFetch`, `RemoteTrigger` and `Artifact` are denied by a Claude Code setting, not by the sandbox.
+
+**One task from start to grade.** WARNING: steps 3, 4, 7 and 8 start real sessions and spend money. The
+sessions of steps 3, 4 and 8 act without permission prompts, inside the walls. Keep the lid open and the
+power connected. `--rehearse` on `runner.py` and `prove.py` starts a stand-in that costs nothing.
+
+```bash
+T=~/bench-runs/tasks/cart.json; B=~/bench-runs/tasks/cart.md; OUT=~/bench-runs/results/cart
+# 1. The walls hold for this task (needs a pull_request; no session without --session)
+python3 bench/walltest.py --task-file $T --root ~/bench-runs
+# 2. The hidden tests that pass at the end commit
+python3 bench/grade.py reference --task-file $T --out $OUT/reference
+# 3. and 4. The two runs, one after the other. Each prints its run folder.
+python3 bench/runner.py session --task-file $T --brief $B --root ~/bench-runs --cap-usd 40 --max-hours 6
+python3 bench/runner.py team --task-file $T --brief $B --root ~/bench-runs --cap-usd 90 --max-hours 6
+# 5. For each run folder: the leak search, the price and the hidden tests. Exit 1 of leaks.py: the run is invalid.
+RUN=~/bench-runs/bn...; S=session
+python3 bench/leaks.py --run-dir $RUN --task-file $T --brief $B
+python3 bench/cost.py --run-dir $RUN --out-dir $OUT/$S
+python3 bench/grade.py score --task-file $T --run-dir $RUN --ref bench --expected $OUT/reference/expected.json --out $OUT/$S
+# 6. Three diffs for the graders. Read them once: a comment can still give a setup away.
+python3 bench/pack.py --task-file $T --brief $B --run <session run> --run <team run> --out $OUT/pack --key-out $OUT/key.json
+# 7. Two graders of different model families, without tools
+cat $OUT/pack/rubric.md $OUT/pack/diff-*.md > $OUT/prompt.md
+claude -p --safe-mode --tools "" --model claude-opus-5-6 --output-format json < $OUT/prompt.md > $OUT/claude.out.json
+pi -p --no-tools --no-extensions --no-skills --no-context-files --model <provider/model> --session-dir $OUT/pi < $OUT/prompt.md > $OUT/other.json
+python3 bench/cost.py --pi-session $OUT/pi/<file>.jsonl --out-dir $OUT
+#    Save the JSON list in the "result" field of claude.out.json as $OUT/claude.json.
+# 8. One session per claimed defect: a failing test and a fix, or it does not count
+python3 bench/prove.py --task-file $T --brief $B --key $OUT/key.json --claims $OUT/claude.json --claims $OUT/other.json \
+  --root ~/bench-runs --out $OUT/proofs --cap-usd 5
+```
+
+`runner.py` writes `result.json` into the run folder: how the run ended, time, price, fix rounds, the words
+the user got, and the price per model. Claude Code can move a session to another model, for one when a
+safeguard flags a message. `runner.py` warns when a run used a model other than the one in `walls.py`.
+The lead's own check of the brief comes before step 3: it must hold no line, commit or test of the real change.
+
+A run folder holds `clone/` and `box/`, which the run sees, and `run.json`, `proxy.log`, `walls.sb` and
+`result.json`, which it does not. `box/claude/projects` has every transcript of the run.
+
 ## Run a benchmark again
 
 The October 2026 study ran three tasks. Its results are in
