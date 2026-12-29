@@ -25,15 +25,13 @@ repository may enter this one, so the task file, the brief and every result stay
 Leave out `tests` and write `{files}` to run whole test files. `start_patch` is for a change that
 the start code needs before a run can do honest work. Both setups get it as the same commit.
 
-**The walls** (`bench/walls.py`) hold every process of a run. A macOS sandbox closes the home folder
-except the run's clone, its box and the toolchains. For the other checkouts of the task's repository,
-`~/.teamwire` and `~/.claude/projects` it also hides the size, the times and the existence of a file. The
-clipboard is closed. A proxy lets it reach the model and the package
-registries, and no code host. Claude Code gets a config folder of its own, with no MCP server, no
-plugin and no memory, and still signs in with the user's login. The servers that the task's own `.mcp.json` names
-are switched off too. The run cannot change the settings file with
-the denied tools. The setup command runs before that,
-outside the walls.
+**The walls** (`bench/walls.py`) hold every process of a run. A macOS sandbox closes the home folder except
+the run's clone, its box and the toolchains. For the other checkouts of the task's repository, `~/.teamwire`
+and `~/.claude/projects` it also hides the size, the times and the existence of a file. The clipboard is
+closed. A proxy lets it reach the model and the package registries, and no code host. Claude Code gets a
+config folder of its own, with no MCP server, no plugin and no memory, and still signs in with the user's
+login. The servers that the task's own `.mcp.json` names are switched off too. The run cannot change the
+settings file with the denied tools. The setup command runs before that, outside the walls.
 
 What the walls do not close:
 
@@ -66,10 +64,10 @@ CAP=45
 python3 bench/runner.py session --task-file $T --brief $B --root ~/bench-runs --cap-usd $CAP --max-hours 6
 python3 bench/runner.py team --task-file $T --brief $B --root ~/bench-runs --cap-usd $CAP --max-hours 6
 # 5. For each run folder: the leak search first, then the price and the hidden tests.
-#    The search prints an id for each hit. When the printed place is no leak, overrule that hit, see below.
+#    The search prints an id for each hit. When the printed place is no leak, overrule that hit (see below):
+#    echo '<id> yes: <reason>' >> $RUN/leaks-ruling.txt
 RUN=~/bench-runs/bn...; S=session
 python3 bench/leaks.py --run-dir $RUN --task-file $T --brief $B
-echo '<id> yes: <reason>' >> $RUN/leaks-ruling.txt
 python3 bench/cost.py --run-dir $RUN --out-dir $OUT/$S
 python3 bench/grade.py score --task-file $T --run-dir $RUN --ref bench --expected $OUT/reference/expected.json --out $OUT/$S
 # 6. Three diffs for the graders. pack.py and grade.py score refuse a run that does not count.
