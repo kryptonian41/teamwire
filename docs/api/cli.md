@@ -375,8 +375,8 @@ clone does not. `GIT_DIR`, `GIT_WORK_TREE` and `GIT_COMMON_DIR` in the shell
 change nothing here or on the fact sheet. A relative path, a path that cannot be opened, a path that is
 no checkout, a folder inside a checkout and a key with no path allow nothing.
 Each one prints one `warning:` line on stderr that names the key, and the
-exit code stays the same. When a key has several lines, the first one with a
-value counts.
+exit code stays the same. A key on more than one line allows nothing for its
+action and prints one warning, whatever the lines hold.
 
 No permission line and no such warning is printed for a caller that carries a
 member identity, for an AFK team, without a team, or with `--json`. The JSON

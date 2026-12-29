@@ -527,8 +527,9 @@ standing permission in /path/to/repo-b for docs: push a branch
 - **Matching.** A worktree of the named checkout matches, and another clone
   does not. A relative path, a path that does not exist, a folder inside a
   checkout and an empty value allow nothing. Each one prints a `warning:` line
-  on stderr that names it. Keep one line per key: a second line for the same
-  key is not read.
+  on stderr that names it.
+- **One line per key.** A key on two lines allows nothing for its action, even
+  when one of the lines is empty, and prints one warning.
 - **The file is the only source.** An environment variable with a key's name
   allows nothing. teamwire reads the file on each run, so a removed path stops
   at once. Run `teamwire status` again right before each push.

@@ -51,11 +51,19 @@ pub(crate) fn standing(
     };
     let mut allowed: Vec<(String, Grant)> = Vec::new();
     for (key, action) in ACTIONS {
-        let mut values = file_values(&file, key).peekable();
-        if values.peek().is_none() {
-            continue;
-        }
-        let list = values.find(|v| !v.is_empty()).unwrap_or_default();
+        let values: Vec<&str> = file_values(&file, key).collect();
+        let list = match values.as_slice() {
+            [] => continue,
+            [list] => *list,
+            // Which line the user means is a guess, an empty one included.
+            lines => {
+                out.warnings.push(format!(
+                    "{key} is on {} lines of config.toml; it allows nothing",
+                    lines.len()
+                ));
+                continue;
+            }
+        };
         let mut paths = list
             .split(',')
             .map(str::trim)
@@ -289,6 +297,38 @@ mod tests {
         }
         // A quote that never closes is a mistake, not a grant.
         assert_one_warning(&bed, &format!("\"{}", bed.text("a")), "names no path");
+    }
+
+    #[test]
+    fn a_key_on_two_lines_grants_nothing_for_its_action_and_warns_once() {
+        let bed = Bed::new();
+        bed.repo("a");
+        bed.repo("b");
+        let (a, b) = (bed.text("a"), bed.text("b"));
+        for (first, second) in [
+            (format!("\"{a},{b}\""), format!("\"{a}\"")),
+            (format!("\"{a},{b}\""), "\"\"".to_owned()),
+            ("\"\"".to_owned(), format!("\"{a}\"")),
+            (format!("\"{a}"), format!("\"{b}\"")),
+            (format!("\"{a}\""), format!("\"{a}\"")),
+        ] {
+            bed.config(&format!(
+                "{PUSH} = {first}\n{PULL_REQUEST} = \"{a}\"\n{PUSH} = {second}\n"
+            ));
+            let got = bed.read(&[("api", "a"), ("web", "b")]);
+            // The other key still counts.
+            assert_eq!(
+                got.grants,
+                [grant(&a, &["api"], &["open a pull request"])],
+                "{first} then {second}"
+            );
+            assert_eq!(got.warnings.len(), 1, "{:?}", got.warnings);
+            let warning = got.warnings.first().unwrap();
+            assert!(
+                warning.contains(PUSH) && warning.contains("on 2 lines"),
+                "{warning}"
+            );
+        }
     }
 
     #[test]

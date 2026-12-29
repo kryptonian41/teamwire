@@ -41,7 +41,8 @@ only. A merge is still asked about every time.
    hook and which make every folder look like one repository. An entry must name
    the top folder of a checkout. A relative path, a path that is no checkout,
    a folder inside a checkout and an empty value allow nothing, and each
-   prints one warning.
+   prints one warning. A key on more than one line allows nothing for its
+   action, with one warning, because it is not clear which line the user means.
 5. **The lead skill treats the line as the user's agreement, given in
    advance.** The lead reads the line right before the push. When it names the
    member that pushes, the lead goes on and tells the user in one line.
