@@ -2,8 +2,8 @@
 //! opening a pull request, that the user allowed in advance for a repository.
 //! They are read from `$TEAMWIRE_HOME/config.toml` on every call and from
 //! nowhere else, so no environment variable grants one and a removed line
-//! stops at once. An entry this file cannot match to a checkout grants
-//! nothing: a wrong "no" costs one question, a wrong "yes" a push.
+//! stops at once. Whatever leaves it unclear what the user allowed grants
+//! nothing and warns: a wrong "no" costs one question, a wrong "yes" a push.
 
 use std::path::{Path, PathBuf};
 
@@ -64,15 +64,30 @@ pub(crate) fn standing(
                 continue;
             }
         };
-        let mut paths = list
+        let paths: Vec<&str> = list
             .split(',')
             .map(str::trim)
             .filter(|p| !p.is_empty())
-            .peekable();
-        if paths.peek().is_none() {
+            .collect();
+        if paths.is_empty() {
             out.warnings.push(format!(
                 "{key} in config.toml names no path; it allows nothing"
             ));
+        }
+        // Such an item can be the rest of a path that holds a comma, and the
+        // part before the comma can be a checkout the user did not mean.
+        let loose: Vec<&str> = paths
+            .iter()
+            .copied()
+            .filter(|p| !Path::new(p).is_absolute())
+            .collect();
+        if !loose.is_empty() {
+            out.warnings.push(format!(
+                "{key} in config.toml holds an item that is not an absolute path: {}; \
+                 the whole key allows nothing",
+                loose.join(", ")
+            ));
+            continue;
         }
         for path in paths {
             let repo = match checkout(platform, Path::new(path)) {
@@ -121,13 +136,10 @@ fn repo_of(platform: &dyn Platform, dir: &Path) -> Option<RepoAt> {
     ReadAt::resolve(platform, Some(dir), None).ok()?.repo
 }
 
-/// The checkout whose top folder `path` is, or why it is none. A folder
+/// The checkout whose top folder the absolute `path` is, or why it is none. A folder
 /// deeper inside a checkout is refused, because git would answer with the
 /// repository around it, which the user did not name.
 fn checkout(platform: &dyn Platform, path: &Path) -> Result<RepoAt, String> {
-    if !path.is_absolute() {
-        return Err("is not an absolute path".to_owned());
-    }
     let real = std::fs::canonicalize(path).map_err(|e| format!("cannot be opened ({e})"))?;
     let repo = repo_of(platform, &real).ok_or("is not a git checkout")?;
     if repo.root != real {
@@ -286,8 +298,8 @@ mod tests {
         std::fs::create_dir_all(bed.path("a/docs")).unwrap();
         std::fs::create_dir_all(bed.path("plain")).unwrap();
         let (gone, docs, plain) = (bed.text("gone"), bed.text("a/docs"), bed.text("plain"));
-        assert_one_warning(&bed, "\"a\"", "a is not an absolute path");
-        assert_one_warning(&bed, "\"~/a\"", "~/a is not an absolute path");
+        assert_one_warning(&bed, "\"a\"", "not an absolute path: a;");
+        assert_one_warning(&bed, "\"~/a\"", "not an absolute path: ~/a;");
         assert_one_warning(&bed, &format!("\"{gone}\""), &gone);
         assert_one_warning(&bed, &format!("\"{plain}\""), &plain);
         // A folder inside a checkout would grant more than it names.
@@ -331,8 +343,38 @@ mod tests {
         }
     }
 
+    /// A comma in a folder's name splits the path, and the part before the
+    /// comma can be another checkout.
     #[test]
-    fn a_bad_entry_leaves_the_good_ones_and_no_key_gives_nothing() {
+    fn an_item_that_is_not_absolute_makes_its_whole_key_grant_nothing() {
+        let bed = Bed::new();
+        for name in ["x", "x,y"] {
+            bed.repo(name);
+        }
+        let (x, xy) = (bed.text("x"), bed.text("x,y"));
+        for (list, named) in [
+            (xy.clone(), "not an absolute path: y;"),
+            (format!("{x},~/z,{xy}"), "not an absolute path: ~/z, y;"),
+        ] {
+            bed.config(&format!("{PUSH} = \"{list}\"\n{PULL_REQUEST} = \"{x}\"\n"));
+            let got = bed.read(&[("api", "x"), ("web", "x,y")]);
+            // The other key still counts.
+            assert_eq!(
+                got.grants,
+                [grant(&x, &["api"], &["open a pull request"])],
+                "{list}"
+            );
+            assert_eq!(got.warnings.len(), 1, "{:?}", got.warnings);
+            let warning = got.warnings.first().unwrap();
+            assert!(
+                warning.contains(PUSH) && warning.contains(named),
+                "{warning}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_absolute_path_with_no_checkout_leaves_the_good_ones_and_no_key_gives_nothing() {
         let bed = Bed::new();
         bed.repo("a");
         assert_eq!(bed.read(&[("api", "a")]), Standing::default());
@@ -342,7 +384,11 @@ mod tests {
         ));
         assert_eq!(bed.read(&[("api", "a")]), Standing::default());
 
-        bed.config(&format!("{PUSH} = \"nope,{}\"\n", bed.text("a")));
+        bed.config(&format!(
+            "{PUSH} = \"{},{}\"\n",
+            bed.text("gone"),
+            bed.text("a")
+        ));
         let got = bed.read(&[("api", "a"), ("web", "gone")]);
         assert_eq!(
             got.grants,

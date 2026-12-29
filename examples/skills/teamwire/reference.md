@@ -525,9 +525,13 @@ standing permission in /path/to/repo-b for docs: push a branch
   permission, even when another member's line shows the same action.
 - **Each action stands alone.** In `repo-b` above, ask before the pull request.
 - **Matching.** A worktree of the named checkout matches, and another clone
-  does not. A relative path, a path that does not exist, a folder inside a
-  checkout and an empty value allow nothing. Each one prints a `warning:` line
-  on stderr that names it.
+  does not. A path that does not exist and a folder inside a checkout allow
+  nothing, and the other paths of the key still count. Each prints a
+  `warning:` line on stderr that names it. An empty value allows nothing and
+  warns too.
+- **Absolute paths only.** One item that is not an absolute path makes the
+  whole key allow nothing, with one warning that names the item. A path that
+  holds a comma cannot be named, because the comma splits it.
 - **One line per key.** A key on two lines allows nothing for its action, even
   when one of the lines is empty, and prints one warning.
 - **The file is the only source.** An environment variable with a key's name

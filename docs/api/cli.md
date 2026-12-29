@@ -372,11 +372,17 @@ The command reads the file on every run. An environment variable with a
 key's name is ignored. A path matches a member when both resolve to the same
 shared `.git` folder, as on the fact sheet, so a worktree matches and another
 clone does not. `GIT_DIR`, `GIT_WORK_TREE` and `GIT_COMMON_DIR` in the shell
-change nothing here or on the fact sheet. A relative path, a path that cannot be opened, a path that is
-no checkout, a folder inside a checkout and a key with no path allow nothing.
-Each one prints one `warning:` line on stderr that names the key, and the
-exit code stays the same. A key on more than one line allows nothing for its
-action and prints one warning, whatever the lines hold.
+change nothing here or on the fact sheet.
+
+When it is not clear what the user allowed, the command allows nothing. Each
+case prints one `warning:` line on stderr, and the exit code stays the same:
+
+| In `config.toml` | Allows nothing for |
+| --- | --- |
+| An absolute path that cannot be opened, is no checkout, or is a folder inside a checkout | That path. The other paths of the key still count |
+| An item that is not an absolute path, which can be the rest of a path that holds a comma | The whole key |
+| A key with no path | The whole key |
+| A key on more than one line, whatever the lines hold | The whole key |
 
 No permission line and no such warning is printed for a caller that carries a
 member identity, for an AFK team, without a team, or with `--json`. The JSON

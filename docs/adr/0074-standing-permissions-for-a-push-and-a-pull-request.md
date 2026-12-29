@@ -38,20 +38,23 @@ only. A merge is still asked about every time.
 4. **Two paths match when they share one `.git` folder**, the fact sheet's
    rule. A worktree matches, and another clone does not. The git call drops
    `GIT_DIR`, `GIT_WORK_TREE` and `GIT_COMMON_DIR`, which git sets inside a
-   hook and which make every folder look like one repository. An entry must name
-   the top folder of a checkout. A relative path, a path that is no checkout,
-   a folder inside a checkout and an empty value allow nothing, and each
-   prints one warning. A key on more than one line allows nothing for its
-   action, with one warning, because it is not clear which line the user means.
-5. **The lead skill treats the line as the user's agreement, given in
+   hook and which make every folder look like one repository.
+5. **When it is not clear what the user allowed, teamwire allows nothing and
+   prints one warning.** An entry must name the top folder of a checkout. An
+   absolute path that does not exist, is no checkout, or is a folder inside
+   one removes only itself. An item that is not an absolute path makes the
+   whole key allow nothing, because it can be the rest of a path that holds a
+   comma. An empty value allows nothing. A key on more than one line allows
+   nothing for its action.
+6. **The lead skill treats the line as the user's agreement, given in
    advance.** The lead reads the line right before the push. When it names the
    member that pushes, the lead goes on and tells the user in one line.
    Otherwise, the lead asks. Verify, the review round and a required closer
    still come first. The permission covers a push to `origin` and a pull
    request in the same project as `origin`. Another remote, or a pull request
    into the project a fork came from, still needs a yes.
-6. **An AFK run never pushes** (ADR 0025), so `status` prints no line for one.
-7. **An evidence refresh still asks.** The user decided that separately on
+7. **An AFK run never pushes** (ADR 0025), so `status` prints no line for one.
+8. **An evidence refresh still asks.** The user decided that separately on
    2026-12-03, and a general permission does not replace a specific decision.
 
 ## Consequences
