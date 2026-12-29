@@ -66,6 +66,11 @@ mod cmd {
 }
 mod args;
 mod recorded;
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "`teamwire status` calls it in the next commit")
+)]
+mod standing;
 mod wiring;
 
 /// Exit code for a usage error.
