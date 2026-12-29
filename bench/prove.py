@@ -1,22 +1,29 @@
 #!/usr/bin/env python3
 """Turn each claimed defect into a failing test, or drop it.
 
+  prove.py --list --claims <claims.json> [--claims <second grader>]
   prove.py --task-file <task.json> --brief <brief.md> --key <key.json> --claims <claims.json> [--claims <second grader>] \\
-      --root ~/bench-runs --out <folder> --cap-usd 5
+      --groups <groups.json> --root ~/bench-runs --out <folder> --cap-usd 5
 
-claims.json is a grader's answer: the JSON list that rubric.md asks for. For each claim, a fresh session gets
-the graded change, without a hint of which setup made it, and commits two things: a proof, which adds new files
-only, and a fix. This script then decides alone, with no model:
+claims.json is a grader's answer: the JSON list that rubric.md asks for. First someone groups the claims, so
+that a defect which two claims name counts once. --list prints the claims with their names, and nothing about
+which setup made a diff. Two claims of one diff are one defect when one repair fixes both. groups.json is a
+JSON list of such groups, [["claude-1", "other-2"]], or [] when every claim is a defect of its own.
 
-  proven       the proof fails on the graded change, and passes after the fix
-  not proven   anything else, with the reason
+For each defect, a fresh session gets the graded change, without a hint of which setup made it, and commits two
+things: a proof, which adds new files only, and a fix. This script then runs the proof before and after the fix:
 
-So a test that always fails proves nothing, and neither does one that the session's own fix cannot satisfy.
-Read each fix once: it must repair the claimed defect, and not only please the test. Each claim gets a folder
-under --out with proof.patch, fix.patch, the command, its output before and after, and the session's words.
-A claim that is there already is skipped, so a stopped run can go on.
+  waits for a reader   the proof fails on the graded change, and passes after the fix
+  not proven           the session worked, and its proof did not hold or it found the claim false
+  no answer            the session did not do its work. The exit code is 1, and the next call tries again
 
-WARNING: this starts one real session per claim, inside the walls. --rehearse costs nothing.
+Two exit codes cannot show why a proof fails. So a reader opens each waiting proof in its folder under --out,
+which has proof.patch, fix.patch, the output before and after, and the session's words. The reader writes
+ruling.txt there, one line: `yes: <reason>` when the proof fails for the claimed reason and the brief asks for
+the behaviour, else `no: <reason>`. The same call again then counts a yes as proven, and starts no session for
+a defect that has its answer.
+
+WARNING: this starts one real session per defect, inside the walls. --rehearse costs nothing.
 """
 import argparse
 import json
@@ -28,6 +35,7 @@ import tempfile
 
 import clone as clonemod
 import common
+import runcheck
 import runner
 import taskfile
 import walls
@@ -36,10 +44,7 @@ PROMPT = """Someone read a finished change and claims that it holds a defect. Fi
 
 The claim:
 
-- file: {file}, line {line}
-- defect: {title}
-- it fails when: {fails_when}
-- result: {result}
+{claim}
 
 If the claim is true, prove it with two commits on `bench`, in this order:
 
@@ -56,6 +61,48 @@ As the very last thing, write the word done into the file {done}
 
 {brief}
 """
+
+
+CLAIM = """- file: {file}, line {line}
+- defect: {title}
+- it fails when: {fails_when}
+- result: {result}"""
+
+
+def claim_text(claims):
+    """The claims that name one defect, in the readers' own words."""
+    fields = ("file", "line", "title", "fails_when", "result")
+    text = "\n\n".join(runner.fill(CLAIM, **{k: c.get(k, "not given") for k in fields}) for c in claims)
+    return text if len(claims) == 1 else "%d descriptions of the same defect:\n\n%s" % (len(claims), text)
+
+
+def read_claims(paths):
+    """[(name, claim)] of all graders. A name is the file's name and the claim's number in it."""
+    claims = []
+    for path in paths:
+        with open(path) as f:
+            claims += [("%s-%d" % (os.path.splitext(os.path.basename(path))[0], n), c) for n, c in enumerate(json.load(f), 1)]
+    if len({name for name, _ in claims}) != len(claims):
+        raise SystemExit("error: give each claims file its own name")
+    return claims
+
+
+def defects_of(claims, groups):
+    """[[(name, claim), ...]]: one entry per defect, in the order of its first claim."""
+    by_name, first = dict(claims), {}
+    for group in groups:
+        for name in group:
+            if name not in by_name:
+                raise SystemExit("error: a group names %s, and there is no such claim" % name)
+            if name in first:
+                raise SystemExit("error: the claim %s is in two groups" % name)
+            first[name] = group[0]
+        if len({by_name[name]["diff"] for name in group}) > 1:
+            raise SystemExit("error: the group %s holds claims about different diffs" % ", ".join(group))
+    found = {}
+    for name, claim in claims:
+        found.setdefault(first.get(name, name), []).append((name, claim))
+    return list(found.values())
 
 
 def tree_of(task, source, into):
@@ -79,8 +126,10 @@ def tree_of(task, source, into):
     return common.git(into, "rev-parse", "HEAD").strip()
 
 
-def judge(w, graded, command, out):
-    """(verdict, reason). Runs the proof before and after the fix, inside the walls."""
+def judge(w, graded, command, out, ended="finished"):
+    """(verdict, reason). Runs the proof before and after the fix, inside the walls. `ended`: how the session ended."""
+    if ended != "finished":
+        return "no answer", ended
     clone = os.path.join(w.run_dir, "clone")
     commits = common.git(clone, "rev-list", "--reverse", "%s..bench" % graded).split()
     if not commits:
@@ -117,10 +166,10 @@ def judge(w, graded, command, out):
         return "not proven", "the proof passes on the graded change"
     if codes[1] != 0:
         return "not proven", "the proof still fails after the fix (exit %s)" % codes[1]
-    return "proven", "the proof fails on the graded change (exit %s) and passes after the fix" % codes[0]
+    return "fits", "the proof fails on the graded change (exit %s) and passes after the fix" % codes[0]
 
 
-def prove(task, task_file, brief, claim, source, root, out, cap_usd, rehearse):
+def prove(task, task_file, brief, claims, source, root, out, cap_usd, rehearse):
     before = set(os.listdir(root)) if os.path.isdir(root) else set()
     if clonemod.main(["--task-file", task_file, "--setup", "proof", "--root", root]) != 0:
         raise SystemExit(1)
@@ -136,8 +185,7 @@ def prove(task, task_file, brief, claim, source, root, out, cap_usd, rehearse):
         d = runner.Driver(w, cap_usd, 1.0, claude, log=lambda *t: print(*t, flush=True))
         command_file, words = os.path.join(d.ctl, "command.txt"), os.path.join(d.ctl, "words.md")
         setup = "The dependencies are installed." if task["setup"] else ""
-        fields = {k: claim.get(k, "not given") for k in ("file", "line", "title", "fails_when", "result")}
-        text = runner.fill(PROMPT, clone=clone, command=command_file, words=words, setup=setup, brief=brief, **fields)
+        text = runner.fill(PROMPT, clone=clone, command=command_file, words=words, setup=setup, claim=claim_text(claims), brief=brief)
         ended = "finished"
         try:
             d.turn("prover", d.start("prover"), "proof", text)
@@ -149,62 +197,88 @@ def prove(task, task_file, brief, claim, source, root, out, cap_usd, rehearse):
         if os.path.exists(command_file):
             with open(command_file) as f:
                 command = f.read().strip()
-        verdict, reason = judge(w, graded, command, out)
+        verdict, reason = judge(w, graded, command, out, ended)
         if os.path.exists(words):
             shutil.copy(words, os.path.join(out, "words.md"))
-    return {"verdict": verdict, "reason": reason, "session": ended, "usd": round(d.spent, 4), "usd_by_model": d.models,
+    return {"verdict": verdict, "reason": reason, "usd": round(d.spent, 4), "usd_by_model": d.models,
             "command": command, "run_dir": run_dir}
+
+
+def settle(result, folder):
+    """(verdict, reason) with the reader's ruling on a proof whose exit codes fit."""
+    if result["verdict"] != "fits":
+        return result["verdict"], result["reason"]
+    ruled = runcheck.ruling(folder)
+    if ruled is None:
+        return "waits for a reader", "%s; write %s into %s" % (result["reason"], runcheck.RULING, folder)
+    return "proven" if ruled[0] else "not proven", "the reader: %s" % ruled[1]
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0], epilog=__doc__.split("\n", 1)[1],
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--task-file", required=True)
-    ap.add_argument("--brief", required=True)
-    ap.add_argument("--key", required=True, help="the key that pack.py wrote")
+    listing = "--list" in (sys.argv[1:] if argv is None else argv)
+    ap.add_argument("--list", action="store_true", help="print the claims for the reader who groups them; needs only --claims")
     ap.add_argument("--claims", action="append", required=True, help="a grader's JSON list; repeat per grader")
-    ap.add_argument("--root", required=True, help="folder for run folders, outside this repository")
-    ap.add_argument("--out", required=True, help="folder for the proofs, outside this repository")
-    ap.add_argument("--cap-usd", type=float, required=True, help="limit of each claim's session")
+    ap.add_argument("--groups", required=not listing, help="JSON list of the claims that name one defect; [] for none")
+    ap.add_argument("--task-file", required=not listing)
+    ap.add_argument("--brief", required=not listing)
+    ap.add_argument("--key", required=not listing, help="the key that pack.py wrote")
+    ap.add_argument("--root", required=not listing, help="folder for run folders, outside this repository")
+    ap.add_argument("--out", required=not listing, help="folder for the proofs, outside this repository")
+    ap.add_argument("--cap-usd", type=float, required=not listing, help="limit of each defect's session")
     ap.add_argument("--rehearse", action="store_true", help="start a stand-in for Claude Code, which costs nothing")
     a = ap.parse_args(argv)
+    claims = read_claims(a.claims)
+    if a.list:
+        for name, claim in sorted(claims, key=lambda c: str(c[1].get("diff"))):
+            print("%s, about diff %s\n%s\n" % (name, claim.get("diff"), claim_text([claim])))
+        return 0
     task = taskfile.load(a.task_file)
     with open(a.key) as f:
         key = json.load(f)
     with open(a.brief) as f:
         brief = f.read()
+    with open(a.groups) as f:
+        groups = json.load(f)
     root = os.path.realpath(os.path.expanduser(a.root))
-    claims = []
-    for path in a.claims:
-        with open(path) as f:
-            for n, claim in enumerate(json.load(f), 1):
-                if claim.get("diff") not in key["diffs"]:
-                    raise SystemExit("error: %s, claim %d: no diff %r in the key" % (path, n, claim.get("diff")))
-                claims.append(("%s-%d" % (os.path.splitext(os.path.basename(path))[0], n), claim))
-    if len({name for name, _ in claims}) != len(claims):
-        raise SystemExit("error: give each claims file its own name")
-    total, rows = 0.0, []
     for name, claim in claims:
-        out = os.path.join(os.path.abspath(a.out), name)
-        result_file = os.path.join(out, "result.json")
-        if not os.path.exists(result_file):
+        if claim.get("diff") not in key["diffs"]:
+            raise SystemExit("error: claim %s: no diff %r in the key" % (name, claim.get("diff")))
+    total, rows = 0.0, []
+    for defect in defects_of(claims, groups):
+        names, texts = [n for n, _ in defect], [c for _, c in defect]
+        source = key["diffs"][texts[0]["diff"]]
+        out = os.path.join(os.path.abspath(a.out), names[0])
+        result_file, old = os.path.join(out, "result.json"), None
+        if os.path.exists(result_file):
+            with open(result_file) as f:
+                old = json.load(f)
+            if old["claims"] != texts:
+                raise SystemExit("error: %s holds the answer to other claims. To prove %s again, remove that folder" % (out, ", ".join(names)))
+        if old is None or old["verdict"] == "no answer":
             os.makedirs(out, exist_ok=True)
-            result = prove(task, a.task_file, brief, claim, key["diffs"][claim["diff"]], root, out, a.cap_usd, a.rehearse)
+            result = prove(task, a.task_file, brief, texts, source, root, out, a.cap_usd, a.rehearse)
+            result.update(usd=round(result["usd"] + (old["usd"] if old else 0), 4), claims=texts)  # every try was paid for
             with open(result_file, "w") as f:
-                json.dump(dict(result, claim=claim), f, indent=2)
+                json.dump(result, f, indent=2)
                 f.write("\n")
-        with open(result_file) as f:
-            result = json.load(f)
-        total += result["usd"]
-        rows.append((name, key["diffs"][claim["diff"]]["source"], result["verdict"], claim.get("title", ""), result["reason"]))
+            old = result
+        total += old["usd"]
+        rows.append((" + ".join(names), source["source"], texts[0].get("title", "")) + settle(old, out))
     for source in sorted({v["source"] for v in key["diffs"].values()}):
         mine = [r for r in rows if r[1] == source]
-        print("\n%s: %d claims, %d proven" % (source, len(mine), sum(r[2] == "proven" for r in mine)))
-        for r in mine:
-            print("  %s  %s: %s (%s)" % (r[0], r[2], r[3], r[4]))
-    print("\nTwo graders can claim one defect: count it once. The known defect of the real change: %s" % (key["known_defect"] or "none given"))
+        count = lambda verdict: sum(r[3] == verdict for r in mine)
+        print("\n%s: %d defects claimed, %d proven, %d wait for a reader, %d not proven, %d no answer" % (
+            source, len(mine), count("proven"), count("waits for a reader"), count("not proven"), count("no answer")))
+        for name, _, title, verdict, reason in mine:
+            print("  %s  %s: %s (%s)" % (name, verdict, title, reason))
+    print("\nThe known defect of the real change: %s" % (key["known_defect"] or "none given"))
     print("price of the proofs: $%.2f" % total)
-    return 0
+    unanswered = [r[0] for r in rows if r[3] == "no answer"]
+    if unanswered:
+        print("ERROR: no answer for %s. The counts above are not complete. The same call tries them again." % ", ".join(unanswered))
+    return 1 if unanswered else 0
 
 
 if __name__ == "__main__":
