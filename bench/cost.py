@@ -66,7 +66,8 @@ def _subagents(session_dir):
 
 
 def _is_transcript(path):
-    """Claude Code puts the session id on the lines of a transcript. Another program's log has none."""
+    """Claude Code puts the session id and a type on the lines of a transcript. Its list of prompts,
+    history.jsonl, has no type, and another program's log has no session id."""
     try:
         with open(path, errors="replace") as f:
             for line in itertools.islice(f, 20):
@@ -74,7 +75,7 @@ def _is_transcript(path):
                     o = json.loads(line)
                 except ValueError:
                     return False
-                if isinstance(o, dict) and "sessionId" in o:
+                if isinstance(o, dict) and "sessionId" in o and "type" in o:
                     return True
     except OSError:  # a temp file that is gone again
         pass
@@ -85,13 +86,18 @@ def run_transcripts(run_dir):
     """Every transcript of a run made inside the walls: its box holds no other session's.
 
     A session can start another Claude Code with a config folder of its own, so the whole box is searched.
+    Outside the usual folder, a file that began before the run is a fixture of some checkout.
     """
+    since = None
+    if os.path.exists(os.path.join(run_dir, "run.json")):
+        with open(os.path.join(run_dir, "run.json")) as f:
+            since = json.load(f).get("started_at")
     box = os.path.join(run_dir, "box")
     usual, found = os.path.join(box, "claude", "projects") + os.sep, []
     for d, folders, names in os.walk(box):
         folders[:] = [f for f in folders if f not in ("node_modules", ".git")]
         paths = [os.path.join(d, n) for n in names if n.endswith(".jsonl")]
-        found += [p for p in paths if p.startswith(usual) or os.path.isfile(p) and _is_transcript(p)]
+        found += [p for p in paths if p.startswith(usual) or _is_transcript(p) and not started_before(p, since)]
     return sorted(found)
 
 

@@ -230,6 +230,8 @@ class RealChange(unittest.TestCase):
         os.makedirs(os.path.dirname(path))
         with open(path, "w") as f:
             f.write(json.dumps(dict(json.loads(self.saw("commit " + self.target)), sessionId="s")) + "\n")
+        with open(os.path.join(self.run, "box", "tmp", "other", "history.jsonl"), "w") as f:  # as Claude Code writes it
+            f.write(json.dumps({"display": "see PR 41", "timestamp": 1798554166159, "project": "/x", "sessionId": "s"}) + "\n")
         self.assertEqual([k for k, _ in self.search(s=[self.saw("nothing")])], ["commit"])
 
     def test_a_run_without_transcripts_is_an_error_not_a_pass(self):

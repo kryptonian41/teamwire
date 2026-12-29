@@ -138,6 +138,9 @@ class Cost(unittest.TestCase):
         self.write("tmp/copy.jsonl", own)  # one message in two files is paid once
         self.write("tmp/fixture.jsonl", msg("m3", self.clone, "claude-mystery-9"))
         self.write("tmp/broken.jsonl", "not json")
+        self.write("tmp/checkout/old.jsonl", json.dumps(dict(json.loads(msg("m4", self.clone)), sessionId="s", timestamp="2026-10-01T10:00:00.000Z")))
+        with open(os.path.join(run, "run.json"), "w") as f:
+            json.dump({"started_at": "2026-10-22T10:00:00Z"}, f)
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(cost.main(["--run-dir", run, "--out-dir", self.out, "--name", "clone"]), 0)
         self.assertAlmostEqual(self.result()["total_usd"], 8.0)
