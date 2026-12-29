@@ -1,0 +1,151 @@
+import contextlib
+import io
+import json
+import os
+import tempfile
+import unittest
+
+import clone
+import gittest as g
+import grade
+import taskfile
+
+
+class TaskFile(unittest.TestCase):
+    """The history: base -> target (the real change) -> repair (fixes the known defect)."""
+
+    def setUp(self):
+        self.d = tempfile.TemporaryDirectory()
+        self.addCleanup(self.d.cleanup)
+        self.repo = g.init(os.path.join(self.d.name, "shop"))
+        self.base = g.commit(self.repo, {"cart.py": "total = 0\n"})
+        self.target = g.commit(self.repo, {"cart.py": "total = 1\n", "tests/test_cart.py": "assert True\n"})
+        self.repair = g.commit(self.repo, {"cart.py": "total = 2\n"})
+        self.fields = {"task": "cart", "repo": self.repo, "base": self.base[:10], "target": self.target[:10],
+                       "test_files": ["tests/test_cart.py"], "setup": None, "test": "pytest {files} --junitxml={junit}",
+                       "size": "medium", "defect": "the total ignores the discount", "repair": self.repair[:10],
+                       "pull_request": 41}
+
+    def write(self, where=None, **changes):
+        fields = {k: v for k, v in dict(self.fields, **changes).items() if v != "ABSENT"}
+        path = os.path.join(where or self.d.name, "task.json")
+        with open(path, "w") as f:
+            json.dump(fields, f)
+        return path
+
+    def refusal(self, **changes):
+        with self.assertRaises(taskfile.TaskError) as e:
+            taskfile.load(self.write(**changes))
+        return str(e.exception)
+
+    def test_short_commits_become_full_ones_and_the_other_fields_are_kept(self):
+        task = taskfile.load(self.write())
+        self.assertEqual((task["base"], task["target"], task["repair"]), (self.base, self.target, self.repair))
+        self.assertEqual((task["task"], task["size"], task["pull_request"]), ("cart", "medium", 41))
+        self.assertEqual(task["repo"], os.path.realpath(self.repo))
+
+    def test_optional_fields_get_a_default(self):
+        task = taskfile.load(self.write(setup="ABSENT", defect="ABSENT", repair="ABSENT", pull_request="ABSENT"))
+        self.assertEqual([task[k] for k in ("setup", "defect", "repair", "pull_request")], [None] * 4)
+        self.assertEqual([task[k] for k in ("read", "local_ports", "hosts")], [[], [], []])
+
+    def test_a_missing_unknown_or_wrong_field_is_named(self):
+        self.assertIn("test_files", self.refusal(test_files="ABSENT"))
+        self.assertIn("tset", self.refusal(tset="pytest"))
+        self.assertIn("size", self.refusal(size="huge"))
+        self.assertIn("test_files", self.refusal(test_files="tests/test_cart.py"))
+        self.assertIn("test_files", self.refusal(test_files=[]))
+        self.assertIn("defect", self.refusal(repair="ABSENT"))  # one half of the known defect
+
+    def test_commits_must_exist_and_be_in_order(self):
+        self.assertIn("target", self.refusal(target="0" * 40))
+        self.assertIn("not an ancestor", self.refusal(base=self.target, target=self.base))
+        # A repair in the start commit's history would mean the defect was gone before the change.
+        self.assertIn("repair", self.refusal(repair=self.base))
+
+    def test_a_test_file_must_exist_at_the_end_commit(self):
+        self.assertIn("tests/test_gone.py", self.refusal(test_files=["tests/test_gone.py"]))
+
+    def test_a_task_file_inside_this_repository_is_refused(self):
+        with tempfile.TemporaryDirectory(dir=os.path.dirname(os.path.abspath(taskfile.__file__))) as inside:
+            with self.assertRaises(taskfile.TaskError) as e:
+                taskfile.load(self.write(where=inside))
+        self.assertIn("outside", str(e.exception))
+
+    # ---------- the two scripts that read it ----------
+
+    # Stands in for a test runner: one JUnit case per file, which passes when cart.py holds total = 1 or more.
+    RUNNER = ("ok=$(grep -c 'total = [1-9]' cart.py); { echo '<testsuites>'; for f in {files}; do "
+              "if [ $ok = 1 ] && [ -f installed ]; then echo \"<testcase name='adds' file='$f'/>\"; "
+              "else echo \"<testcase name='adds' file='$f'><failure/></testcase>\"; fi; done; echo '</testsuites>'; } > {junit}")
+
+    def main(self, module, *args):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = module.main(list(args))
+        return code, out.getvalue() + err.getvalue()
+
+    def make_run(self, path):
+        root = os.path.join(self.d.name, "runs")
+        code, text = self.main(clone, "--task-file", path, "--setup", "session", "--root", root)
+        self.assertEqual(code, 0, text)
+        (name,) = os.listdir(root)
+        return os.path.join(root, name)
+
+    def test_clone_ends_at_the_start_and_has_the_setup_done(self):
+        run = self.make_run(self.write(setup="echo yes > installed"))
+        with open(os.path.join(run, "run.json")) as f:
+            info = json.load(f)
+        self.assertEqual((info["task"], info["parent"], info["target"]), ("cart", self.base, self.target))
+        self.assertEqual(g.git(info["clone"], "rev-list", "--all").split(), [self.base])
+        self.assertTrue(os.path.exists(os.path.join(info["clone"], "installed")))
+
+    def test_clone_fails_when_the_setup_fails_or_brings_in_a_later_commit(self):
+        for setup, word in (("echo broken; exit 3", "exit 3"), ("git fetch -q %s develop" % self.repo, "leak-free")):
+            root = os.path.join(self.d.name, "failed")
+            code, text = self.main(clone, "--task-file", self.write(setup=setup), "--setup", "session", "--root", root)
+            self.assertEqual(code, 1)
+            self.assertIn(word, text)
+            self.assertEqual(os.listdir(root), [])
+
+    def test_grade_runs_the_tasks_own_commands(self):
+        path = self.write(setup="touch installed", test=self.RUNNER)
+        ref, out = os.path.join(self.d.name, "ref"), os.path.join(self.d.name, "out")
+        code, text = self.main(grade, "reference", "--task-file", path, "--out", ref)
+        self.assertEqual(code, 0, text)
+        with open(os.path.join(ref, "expected.json")) as f:
+            self.assertEqual(json.load(f)["expected"], ["tests/test_cart.py::adds"])
+        run = self.make_run(path)
+        args = ["score", "--task-file", path, "--run-dir", run, "--expected", os.path.join(ref, "expected.json"), "--out", out]
+        for text, passed in (("total = 0\n", 0), ("total = 7\n", 1)):  # the start's code, then a correct result
+            with open(os.path.join(run, "clone", "cart.py"), "w") as f:
+                f.write(text)
+            code, printed = self.main(grade, *args)
+            self.assertEqual(code, 0, printed)
+            with open(os.path.join(out, "score.json")) as f:
+                score = json.load(f)
+            self.assertEqual((score["hidden_passed"], score["hidden_total"], score["gate"]), (passed, 1, None))
+        self.assertFalse(os.path.exists(os.path.join(run, "clone", "tests")))  # the hidden tests stay out of the run
+
+    def test_a_test_command_without_a_report_is_graded_by_its_exit_code(self):
+        path = self.write(test="test -f {files} && grep -q 'total = 1' cart.py")
+        ref = os.path.join(self.d.name, "ref")
+        code, text = self.main(grade, "reference", "--task-file", path, "--out", ref)
+        self.assertEqual(code, 0, text)
+        with open(os.path.join(ref, "expected.json")) as f:
+            self.assertEqual(json.load(f)["expected"], ["test command"])
+
+    def test_a_reference_whose_tests_fail_is_refused(self):
+        with self.assertRaises(SystemExit) as e:
+            self.main(grade, "reference", "--task-file", self.write(test="false"), "--out", os.path.join(self.d.name, "ref"))
+        self.assertIn("not usable", str(e.exception))
+
+    def test_a_task_file_excludes_the_old_flags(self):
+        for module, args in ((clone, ["--setup", "s", "--root", self.d.name]), (grade, ["reference", "--out", self.d.name])):
+            with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()) as err:
+                module.main(args + ["--task-file", self.write(), "--commit", self.target])
+            self.assertIn("--task-file", err.getvalue())
+
+
+if __name__ == "__main__":
+    unittest.main()
