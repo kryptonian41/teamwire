@@ -431,9 +431,10 @@ def main(argv=None):
     print("%s: %s, $%.2f, %d minutes, %d commits%s" % (run_dir, info["ended"], info["usd"], info["seconds"] // 60, info["commits"],
                                                       ", UNCOMMITTED WORK LEFT" if info["uncommitted"] else ""))
     # Claude Code itself can change a session's model, for one when a safeguard flags a message.
-    for reason in runcheck.of_result(info):
-        print("WARNING: this run does not count, repeat it: %s" % reason)
-    return 0 if info["end"] == "finished" else 1
+    reasons = runcheck.of_result(info)
+    for reason in reasons:
+        print("WARNING: this run does not count: %s" % reason)
+    return 0 if info["end"] == "finished" and not reasons else 1
 
 
 if __name__ == "__main__":

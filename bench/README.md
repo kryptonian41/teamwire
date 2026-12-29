@@ -26,9 +26,12 @@ Leave out `tests` and write `{files}` to run whole test files. `start_patch` is 
 the start code needs before a run can do honest work. Both setups get it as the same commit.
 
 **The walls** (`bench/walls.py`) hold every process of a run. A macOS sandbox closes the home folder
-except the run's clone, its box and the toolchains. A proxy lets it reach the model and the package
+except the run's clone, its box and the toolchains. For the other checkouts of the task's repository,
+`~/.teamwire` and `~/.claude/projects` it also hides the size, the times and the existence of a file. The
+clipboard is closed. A proxy lets it reach the model and the package
 registries, and no code host. Claude Code gets a config folder of its own, with no MCP server, no
-plugin and no memory, and still signs in with the user's login. The setup command runs before that,
+plugin and no memory, and still signs in with the user's login. The run cannot change the settings file with
+the denied tools. The setup command runs before that,
 outside the walls.
 
 What the walls do not close:
@@ -36,11 +39,15 @@ What the walls do not close:
 - The run can read the keychain, because Claude Code's login is in it. No code host is in reach, so a
   GitHub token opens nothing, but a run could print one.
 - `ps` runs outside the sandbox, because macOS refuses it inside. It shows the command lines of other programs.
+- `lsof` names the files that other programs hold open. It shows paths, and no content.
+- In the rest of the home folder, the content of a file is closed, and its size, times and existence are not.
 - A local service that starts during a run is in reach. Start none that serves the task's repository.
-- `WebSearch`, `WebFetch`, `RemoteTrigger` and `Artifact` are denied by a Claude Code setting, not by the sandbox.
+- The tools that read the web or reach a cloud session (`DENIED_TOOLS` in `walls.py`) are denied by a Claude Code
+  setting, not by the sandbox. `SendMessage` stays, because a session uses it for its own subagents. `leaks.py`
+  calls a run invalid when a denied tool answered, or when a message went to a session outside the run.
 
-**One task from start to grade.** WARNING: steps 3, 4, 7 and 8 start real sessions and spend money. The
-sessions of steps 3, 4 and 8 act without permission prompts, inside the walls. Keep the lid open and the
+**One task from start to grade.** WARNING: steps 3, 4, 7 and 9 start real sessions and spend money. The
+sessions of steps 3, 4 and 9 act without permission prompts, inside the walls. Keep the lid open and the
 power connected. `--rehearse` on `runner.py` and `prove.py` starts a stand-in that costs nothing.
 
 ```bash
@@ -49,15 +56,17 @@ T=~/bench-runs/tasks/cart.json; B=~/bench-runs/tasks/cart.md; OUT=~/bench-runs/r
 python3 bench/walltest.py --task-file $T --root ~/bench-runs
 # 2. The hidden tests that pass at the end commit
 python3 bench/grade.py reference --task-file $T --out $OUT/reference
-# 3. and 4. The two runs, one after the other. Each prints its run folder.
-python3 bench/runner.py session --task-file $T --brief $B --root ~/bench-runs --cap-usd 40 --max-hours 6
-python3 bench/runner.py team --task-file $T --brief $B --root ~/bench-runs --cap-usd 90 --max-hours 6
-# 5. For each run folder: the leak search, the price and the hidden tests. Exit 1 of leaks.py: the run is invalid.
+# 3. and 4. The two runs, one after the other, with one spending limit for both. Each prints its run folder.
+CAP=45
+python3 bench/runner.py session --task-file $T --brief $B --root ~/bench-runs --cap-usd $CAP --max-hours 6
+python3 bench/runner.py team --task-file $T --brief $B --root ~/bench-runs --cap-usd $CAP --max-hours 6
+# 5. For each run folder: the leak search first, then the price and the hidden tests
 RUN=~/bench-runs/bn...; S=session
 python3 bench/leaks.py --run-dir $RUN --task-file $T --brief $B
 python3 bench/cost.py --run-dir $RUN --out-dir $OUT/$S
 python3 bench/grade.py score --task-file $T --run-dir $RUN --ref bench --expected $OUT/reference/expected.json --out $OUT/$S
-# 6. Three diffs for the graders. Read them once: a comment can still give a setup away.
+# 6. Three diffs for the graders. pack.py and grade.py score refuse a run that does not count.
+#    Read the diffs once: a comment can still give a setup away.
 python3 bench/pack.py --task-file $T --brief $B --run <session run> --run <team run> --out $OUT/pack --key-out $OUT/key.json
 # 7. Two graders of different model families, without tools
 cat $OUT/pack/rubric.md $OUT/pack/diff-*.md > $OUT/prompt.md
@@ -65,18 +74,34 @@ claude -p --safe-mode --tools "" --model claude-opus-5-6 --output-format json < 
 pi -p --no-tools --no-extensions --no-skills --no-context-files --model <provider/model> --session-dir $OUT/pi < $OUT/prompt.md > $OUT/other.json
 python3 bench/cost.py --pi-session $OUT/pi/<file>.jsonl --out-dir $OUT
 #    Save the JSON list in the "result" field of claude.out.json as $OUT/claude.json.
-# 8. One session per claimed defect: a failing test and a fix, or it does not count
+# 8. Group the claims. The reader sees this list and not the key. Two claims of one diff are one defect
+#    when one repair fixes both. Write [] when there is no such pair.
+python3 bench/prove.py --list --claims $OUT/claude.json --claims $OUT/other.json
+echo '[["claude-1", "other-2"]]' > $OUT/groups.json
+# 9. One session per defect: a failing test and a fix. Exit 1: a session gave no answer, so call it again.
 python3 bench/prove.py --task-file $T --brief $B --key $OUT/key.json --claims $OUT/claude.json --claims $OUT/other.json \
-  --root ~/bench-runs --out $OUT/proofs --cap-usd 5
+  --groups $OUT/groups.json --root ~/bench-runs --out $OUT/proofs --cap-usd 5
+# 10. Read each proof that waits, and write one line, `yes: <reason>` or `no: <reason>`. Yes: the proof fails
+#     for the claimed reason, and the brief asks for the behaviour. Then call step 9 again for the counts.
+echo 'yes: <reason>' > $OUT/proofs/<defect>/ruling.txt
 ```
 
-`runner.py` writes `result.json` into the run folder: how the run ended, time, price, fix rounds, the words
-the user got, and the price per model. Claude Code can move a session to another model, for one when a
-safeguard flags a message. `runner.py` warns when a run used a model other than the one in `walls.py`.
+**Which runs count.** `runner.py` writes `result.json` into the run folder: how the run ended, its models,
+whether the reviewer reviewed, how many members the lead launched, time, price, fix rounds and the words the
+user got. `leaks.py` writes `leaks.json` beside it. `bench/runcheck.py` reads both, for `pack.py` and `grade.py score`:
+
+| The run | What happens |
+| --- | --- |
+| A session never started or died, a seat used another model, the reviewer did no review, the lead launched no member, or `leaks.py` found the change or has not searched | Refused, with the reason. Repeat the run |
+| Reached its spending or time limit | Counts as it stands. Both scripts print "did not finish", and the graders' files do not say it |
+| Went silent after two reminders | Refused, with its last screen and its API errors. Write `ruling.txt` into the run folder: `no: <reason>` after an API or login error, `yes: <reason>` when the setup gave up. A yes counts and "did not finish" |
+
+Claude Code can move a session to another model, for one when a safeguard flags a message.
 The lead's own check of the brief comes before step 3: it must hold no line, commit or test of the real change.
 
-A run folder holds `clone/` and `box/`, which the run sees, and `run.json`, `proxy.log`, `walls.sb` and
-`result.json`, which it does not. `box/claude/projects` has every transcript of the run.
+A run folder holds `clone/` and `box/`, which the run sees, and `run.json`, `proxy.log`, `walls.sb`,
+`result.json` and `leaks.json`, which it does not. `box/claude/projects` has the transcripts of the run. The
+leak search and the price also take a transcript elsewhere in the box.
 
 ## Run a benchmark again
 
