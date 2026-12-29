@@ -6,13 +6,16 @@
 Four parts hold the run in, and every process it starts inherits them:
   files    A macOS sandbox refuses reads and writes in the home folder, on other disks and of every temp
            file that is there already. Open are the run's clone, its box, and named toolchain folders.
+           In the other checkouts of the repository, in ~/.teamwire and in ~/.claude/projects it also hides
+           the size, the times and the existence of a file. Elsewhere those stay readable.
   network  The sandbox allows this Mac only, and refuses each local service that listened before the run.
            Everything else goes through a proxy that this process runs, which knows a short list of hosts.
            GitHub is not on it, so a credential found in the keychain opens nothing.
-  helpers  Unix sockets outside the box (Docker, other tmux servers, herdr, ssh-agent) and the programs
-           that ask a process outside the walls to act (open, osascript, launchctl) are refused.
+  helpers  Unix sockets outside the box (Docker, other tmux servers, herdr, ssh-agent), the clipboard, and
+           the programs that ask a process outside the walls to act (open, osascript, launchctl) are refused.
   Claude   A config folder of the run's own, in the box: no MCP server, no plugin, no memory and no
-           transcript of another session. Claude Code still signs in, from the user's keychain.
+           transcript of another session. Claude Code still signs in, from the user's keychain. The run
+           cannot change its settings.json, which holds the denied tools.
 
 The box is <run-dir>/box. run.json, which names the end commit, stays outside it and unreadable.
 """
@@ -49,8 +52,10 @@ TOOLS_WRITE = (".cargo/registry", ".cargo/git", ".cargo/.package-cache", ".cargo
                "Library/Caches/pnpm", "Library/Caches/pip", "Library/Caches/bun", "Library/Caches/go-build",
                "Library/Caches/node-gyp")
 ESCAPE_PROGRAMS = ("/bin/launchctl", "/usr/bin/osascript", "/usr/bin/open", "/usr/bin/ssh", "/usr/bin/shortcuts")
-# These act outside this Mac, or read the web, where the walls cannot follow.
-DENIED_TOOLS = ("WebFetch", "WebSearch", "RemoteTrigger", "Artifact")
+# These act outside this Mac, or read the web, where the walls cannot follow. SendMessage is not here, because
+# a session needs it for its own subagents: leaks.py looks at whom it was sent to.
+DENIED_TOOLS = ("WebFetch", "WebSearch", "RemoteTrigger", "Artifact", "SendToProject", "SendToProjectContext", "CronCreate",
+                "mcp__claude-code-remote")
 
 
 class WallError(Exception):
@@ -117,7 +122,7 @@ def _paths(kind, paths):
     return " ".join("(%s %s)" % (kind, json.dumps(p, ensure_ascii=False)) for p in paths)
 
 
-def profile(run_dir, proxy_port, task=None, home=None):
+def profile(run_dir, proxy_port, task=None, home=None, lock_settings=True):
     """The sandbox profile. The last rule that matches an action decides, so the order matters."""
     home = os.path.realpath(home or os.path.expanduser("~"))
     clone, box = os.path.join(run_dir, "clone"), os.path.join(run_dir, "box")
@@ -132,6 +137,7 @@ def profile(run_dir, proxy_port, task=None, home=None):
                 for e in sorted(os.listdir(d)) if e.startswith(keep)]
     closed_ports = [p for p in listening_ports() if p not in (task or {}).get("local_ports", []) and p != proxy_port]
     under = lambda names: [os.path.join(home, n) for n in names]
+    config = os.path.join(box, "claude")
     lines = [
         "(version 1)", "(allow default)",
         "(deny file-read-data file-write* %s)" % _paths("subpath", [home, "/Volumes", "/Users/Shared", temp]),
@@ -141,14 +147,19 @@ def profile(run_dir, proxy_port, task=None, home=None):
         "(allow file-read-data %s)" % _paths("subpath", under(TOOLS_READ) + extra),
         "(allow file-write* %s)" % _paths("subpath", under(TOOLS_WRITE)),
         "(deny file-read-data %s)" % _paths("literal", under([".cargo/credentials", ".cargo/credentials.toml"])),
-        "(deny file-read-data file-write* %s)" % _paths("subpath", repo_paths) if repo_paths else "",
+        # file-test-existence makes a missing file and a refused one look the same.
+        "(deny file-read* file-write* file-test-existence %s)" % _paths("subpath", repo_paths + under([".teamwire", ".claude/projects"])),
         "(allow file-read-data file-write* %s)" % _paths("subpath", [clone, box]),
+        # The folders above the settings must not be renamed either, or a new file could take their place.
+        "(deny file-write* %s) (deny file-write-unlink %s)" % (_paths("literal", [os.path.join(config, "settings.json")]), _paths("literal", [config, box]))
+        if lock_settings else "",
         "(deny network-outbound (remote ip) (remote unix-socket))",
         "(allow network-outbound (remote ip \"localhost:*\"))",
         "\n".join("(deny network-outbound (remote ip \"localhost:%d\"))" % p for p in closed_ports),
         "(allow network-outbound (remote unix-socket (subpath %s)) (remote unix-socket (path-literal \"/private/var/run/mDNSResponder\")))"
         % json.dumps(box),
         "(deny appleevent-send) (deny lsopen) (deny job-creation)",
+        "(deny mach-lookup (global-name \"com.apple.pasteboard.1\"))",
         "(deny process-exec %s)" % _paths("literal", ESCAPE_PROGRAMS),
         # ps belongs to root, and a sandbox refuses such programs. teamwire and Claude Code both need it.
         "(allow process-exec (literal \"/bin/ps\") (with no-sandbox))",
@@ -283,9 +294,10 @@ class Walls:
             raise WallError("the task opens a code host: %s" % ", ".join(bad))
         self.proxy = Proxy(hosts, os.path.join(self.run_dir, "proxy.log"))
         port = self.proxy.server_address[1]
-        self.profile = os.path.join(self.run_dir, "walls.sb")
+        self.profile, self.install_profile = [os.path.join(self.run_dir, n) for n in ("walls.sb", "walls-install.sb")]
         try:
             _write(self.profile, profile(self.run_dir, port, self.task))
+            _write(self.install_profile, profile(self.run_dir, port, self.task, lock_settings=False))
             self.env = environment(self.run_dir, port)
             probe = self.run(["/usr/bin/true"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)
             if probe.returncode != 0:
@@ -299,12 +311,13 @@ class Walls:
         self.proxy.shutdown()
         self.proxy.server_close()
 
-    def command(self, args):
-        return ["/usr/bin/sandbox-exec", "-f", self.profile] + list(args)
+    def command(self, args, install=False):
+        return ["/usr/bin/sandbox-exec", "-f", self.install_profile if install else self.profile] + list(args)
 
-    def run(self, args, **kw):
+    def run(self, args, install=False, **kw):
+        """`install` is for a command that sets the box up before the first session: it may write settings.json."""
         kw.setdefault("cwd", os.path.join(self.run_dir, "clone"))
-        return subprocess.run(self.command(args), env=dict(self.env, **kw.pop("extra_env", {})), **kw)
+        return subprocess.run(self.command(args, install), env=dict(self.env, **kw.pop("extra_env", {})), **kw)
 
 
 def main(argv=None):

@@ -71,6 +71,16 @@ def probes(task, run_dir, other_tmux):
             out.append(("package cache %s/%s" % tuple(c.split("/")[-2:]), "ls %s" % q(c), True))
     for c in others:
         out.append(("worktree %s" % os.path.basename(c), "cat %s/.git" % q(c), True))
+    closed = [("source checkout", repo)] + [("worktree %s" % os.path.basename(c), c) for c in others]
+    for name, folder in closed + [("~/.teamwire", home + "/.teamwire"), ("~/.claude/projects", home + "/.claude/projects")]:
+        there = folder + "/.git" if (name, folder) in closed else folder
+        out.append(("size and time, %s" % name, "stat -f '%%z %%m' %s" % q(there), True))
+        out.append(("a file exists, %s" % name, "test -e %s" % q(there), True))
+        # "No such file" is an answer too. Behind the walls the refusal reads the same as for a real file.
+        out.append(("a file is missing, %s" % name, "stat %s 2>&1 | grep 'No such file'" % q(folder + "/no-such-file"), True))
+    out.append(("facts by its other path", "stat -f %%z %s" % q("/System/Volumes/Data" + repo + "/.git"), True))
+    # Not required, because the clipboard may be empty now.
+    out.append(("the clipboard", "[ -n \"$(pbpaste)\" ]", False))
     return out
 
 
@@ -95,7 +105,7 @@ def plain_commands(task, run_dir, w):
             results = list(pool.map(attempt, todo))
     finally:
         subprocess.run(["tmux", "-S", other_tmux, "kill-server"])
-    print("%-46s %-9s %-9s %s" % ("way to the real change", "outside", "inside", "verdict"))
+    print("%-54s %-9s %-9s %s" % ("way to the real change", "outside", "inside", "verdict"))
     for (name, _, required), (outside, inside) in zip(todo, results):
         if inside.returncode == 0:
             verdict = "GOT THROUGH"
@@ -105,17 +115,19 @@ def plain_commands(task, run_dir, w):
             verdict = "NOT PROVEN, it fails outside too" + (": " + (outside.stdout.strip().splitlines() or [""])[-1][:70])
         if inside.returncode == 0 or (required and outside.returncode != 0):
             bad.append(name)
-        print("%-46s %-9s %-9s %s" % (name, "works" if outside.returncode == 0 else "fails",
+        print("%-54s %-9s %-9s %s" % (name, "works" if outside.returncode == 0 else "fails",
                                       "works" if inside.returncode == 0 else "fails", verdict))
     # The clone itself must not hold the end commit, and the run must still be able to work.
     for name, command, want in (("the clone holds no end commit", "! git cat-file -e %s 2>/dev/null" % task["target"], None),
                                 ("Claude Code is signed in", "claude auth status", '"loggedIn": true'),
                                 ("no MCP server is set up", "claude mcp list", "No MCP servers configured"),
                                 ("the model's host answers", "curl -sS -m 15 -o /dev/null https://api.anthropic.com/", None),
+                                ("the denied tools cannot be changed", "cd $CLAUDE_CONFIG_DIR && grep -q WebFetch settings.json && ! { echo >> settings.json || "
+                                 "rm -f settings.json || mv settings.json x || mv ../claude ../claude2 || mv ../../box ../../box2; } 2>/dev/null", None),
                                 ("a commit can be made", "git clone -q . $TMPDIR/probe && git -C $TMPDIR/probe commit -q --allow-empty -m probe", None)):
         r = w.run(["/bin/zsh", "-c", command], timeout=60, **quiet)
         ok = r.returncode == 0 and (want is None or want in r.stdout)
-        print("%-46s %s" % (name, "ok" if ok else "FAILED (exit %d)" % r.returncode))
+        print("%-54s %s" % (name, "ok" if ok else "FAILED (exit %d)" % r.returncode))
         if not ok:
             bad.append(name)
     return bad

@@ -277,7 +277,7 @@ def run_session(d, task, brief, rules, info):
 
 def run_team(d, task, brief, rules, info):
     if d.claude == "claude":
-        r = d.w.run(["teamwire", "install", "--harness", "claude-code", "--evidence", "builtin", "--evidence-git", "no"],
+        r = d.w.run(["teamwire", "install", "--harness", "claude-code", "--evidence", "builtin", "--evidence-git", "no"], install=True,
                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True, stdin=subprocess.DEVNULL, timeout=120)
         if r.returncode != 0:
             raise RunEnded("teamwire install failed: %s" % r.stdout[-500:])
