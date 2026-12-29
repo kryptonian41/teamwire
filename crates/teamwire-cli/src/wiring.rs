@@ -257,20 +257,30 @@ pub(crate) fn evidence_url(home: &Path, env: &dyn Fn(&str) -> Option<String>) ->
         .unwrap_or_else(|| DEFAULT_EVIDENCE_URL.to_owned())
 }
 
-/// The value of `KEY = value` on one line of `config.toml`, in double quotes,
-/// single quotes or bare. A `#` after a bare value starts a comment.
+/// The first value of `key` in `config.toml` that is not empty.
 fn file_setting(file: &str, key: &str) -> Option<String> {
-    file.lines().find_map(|line| {
+    file_values(file, key)
+        .find(|value| !value.is_empty())
+        .map(str::to_owned)
+}
+
+/// The value of each `KEY = value` line of `config.toml`, in double quotes,
+/// single quotes or bare. A `#` after a bare value starts a comment. A line
+/// with no value, or with a quote that never closes, gives an empty one.
+pub(crate) fn file_values<'a>(file: &'a str, key: &str) -> impl Iterator<Item = &'a str> {
+    file.lines().filter_map(move |line| {
         let (k, v) = line.split_once('=')?;
         if k.trim() != key {
             return None;
         }
         let v = v.trim();
-        let value = match v.chars().next()? {
-            quote @ ('"' | '\'') => v.get(1..)?.split_once(quote)?.0,
+        Some(match v.chars().next() {
+            Some(quote @ ('"' | '\'')) => v
+                .get(1..)
+                .and_then(|rest| rest.split_once(quote))
+                .map_or("", |(inside, _)| inside),
             _ => v.split_once(" #").map_or(v, |(bare, _)| bare).trim(),
-        };
-        (!value.is_empty()).then(|| value.to_owned())
+        })
     })
 }
 
