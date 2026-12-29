@@ -484,7 +484,7 @@ def cmd_score(a):
         raise SystemExit("error: the task differs: given %s, expected.json %s, run.json %s" % (
             short(want), short(key(expected_info)), short(key(run_info))))
     # A run made with the flags of the October study has no result.json.
-    note = runcheck.require(a.run_dir) if task["file"] else ""
+    notes = runcheck.require(a.run_dir) if task["file"] else []
     clone, parent = run_info["clone"], run_info["parent"]
     ref = None if a.ref == "HEAD" else common.git(clone, "rev-parse", "--verify", a.ref + "^{commit}").strip()
     # The run's clone is only read. The outside-files list and the diff come from it untouched;
@@ -510,7 +510,7 @@ def cmd_score(a):
             copy_hidden(a.repo, spec, copy)
             results, problems, errors = run_hidden(a.repo, task["lookup"], copy, spec, out, a.timeout)
     tests = score_tests(expected_info["expected"], results)
-    warnings = ([note] if note else []) + (["the diff is empty: nothing to grade (is the result on another branch? use --ref)"] if not diff.strip() else []) + problems
+    warnings = notes + (["the diff is empty: nothing to grade (is the result on another branch? use --ref)"] if not diff.strip() else []) + problems
     score = {"task": run_info["task"], "setup": run_info["setup"], "parent": parent, **task["ids"], "ref": a.ref,
              "hidden_passed": sum(1 for v in tests.values() if v == "pass"), "hidden_total": len(tests),
              "tests": tests, "compile_errors": errors, "gate": gate_result, "outside_files": outside, "diff_lines": diff.count("\n"),

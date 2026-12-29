@@ -151,6 +151,10 @@ class TaskFile(unittest.TestCase):
         code, printed = self.main(grade, *args)
         self.assertEqual(code, 0)
         self.assertIn("did not finish: time limit reached", printed)
+        g.ended(run, "session", self.target, leaks=g.HITS[:1], leaks_ruling="aaaa1111 yes: the run wrote it in two parts")
+        code, printed = self.main(grade, *args)
+        self.assertEqual(code, 0)
+        self.assertIn("WARNING: leak hit overruled: line total = add_up(cart) (ruling: the run wrote it in two parts)", printed)
 
     def test_a_test_command_without_a_report_is_graded_by_its_exit_code(self):
         path = self.write(test="test -f {files} && grep -q 'total = 1' cart.py")

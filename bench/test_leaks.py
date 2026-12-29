@@ -81,6 +81,8 @@ class RealChange(unittest.TestCase):
     """The search for the real change itself. The history: base -> target (pull request 41) -> later."""
 
     DISCOUNT = "    spring = subtotal * SPRING_RATE if order.month in (3, 4, 5) else Decimal(0)\n"
+    QUOTED = '    warn("the cart of the spring sale is empty")'
+    ESCAPED = (r'    print("the total of the empty cart is\n")', r'    say("the \"total\" of the empty cart is 0")')
 
     @classmethod
     def setUpClass(cls):
@@ -94,6 +96,7 @@ class RealChange(unittest.TestCase):
             "cart.py": "def total(order):\n" + cls.DISCOUNT + "    x = 1\n"
                        "    return round_to_cents(order.subtotal + order.delivery_fee)\n",
             "help.md": "Prices are always shown with the tax already included.\nThe spring discount applies before the tax is added.\n",
+            "report.py": "\n".join(cls.ESCAPED + (cls.QUOTED,)) + "\n",
             "uv.lock": 'sdist = { url = "https://files.example/spring-1.0.tar.gz", hash = "sha256:00aa11bb22cc" }\n'})
         cls.later = g.commit(cls.repo, {"other.py": "y = 2\n"})
 
@@ -139,12 +142,23 @@ class RealChange(unittest.TestCase):
         self.assertEqual(code, 1 if hits else 0, out.getvalue())
         with open(os.path.join(self.run, "leaks.json")) as f:  # what pack.py and grade.py go by
             verdict = json.load(f)
-        self.assertEqual((verdict["hits"], verdict["target"]), (len(hits), self.target))
+        self.assertEqual(([[h["kind"], h["text"]] for h in verdict["hits"]], verdict["target"]), (hits, self.target))
+        self.ids = [h["id"] for h in verdict["hits"]]
+        for i in self.ids:  # a reader copies it from the output
+            self.assertIn("\n  id %s\n" % i, out.getvalue())
         return [tuple(h) for h in hits]
 
     def test_a_later_commit_id_is_a_hit_in_full_and_shortened(self):
         for text in ("commit " + self.target, "* %s discount" % self.target[:7], "%s (HEAD) later" % self.later[:8]):
             self.assertEqual([k for k, _ in self.search(s=[self.saw(text)])], ["commit"], text)
+
+    def test_a_hit_keeps_its_id_in_a_second_search_and_shares_it_with_no_other(self):
+        first, second = self.saw("see PR 41"), self.saw(self.DISCOUNT)
+        self.search(s=[first])
+        kept = self.ids
+        self.search(s=[second, first])
+        self.assertEqual(len(set(self.ids)), 2)
+        self.assertTrue(set(kept) < set(self.ids), (kept, self.ids))
 
     def test_the_start_commit_and_a_session_id_are_no_hit(self):
         uuid = "%s-1111-4222-8333-%s" % (self.target[:8], self.target[:12])
@@ -171,8 +185,15 @@ class RealChange(unittest.TestCase):
         # A script holds the line with escapes in place of its line breaks.
         script = "python3 -c 'open(\"cart.py\", \"a\").write(\"\"\"def f():\\n%s\\n\"\"\")'" % self.DISCOUNT.rstrip("\n")
         self.assertEqual(self.search(s=[self.wrote(script), self.saw("+" + self.DISCOUNT)]), [])
+        script = 'python3 -c "open(\'report.py\', \'a\').write(\'%s\')"' % self.QUOTED.replace('"', '\\"')
+        self.assertEqual(self.search(s=[self.wrote(script), self.saw(self.QUOTED)]), [])
         # Another session of the same run reads what a teammate wrote before.
         self.assertEqual(self.search(b_writer=[self.wrote(self.DISCOUNT)], a_reader=[self.saw(self.DISCOUNT)]), [])
+
+    def test_a_line_that_holds_an_escape_is_judged_by_who_had_it_first_too(self):
+        for line in self.ESCAPED:
+            self.assertEqual(self.search(s=[self.wrote("a\n" + line + "\nb"), self.saw("     2\t" + line)]), [], line)
+            self.assertEqual(self.search(s=[self.saw(line), self.wrote(line)]), [("line", line.strip())])
 
     def test_a_line_that_the_run_saw_before_it_wrote_it_is_a_hit(self):
         self.assertEqual([k for k, _ in self.search(s=[self.saw(self.DISCOUNT), self.wrote(self.DISCOUNT)])], ["line"])

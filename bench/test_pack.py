@@ -152,6 +152,18 @@ class Pack(unittest.TestCase):
         self.assertNotRegex(text, r"(?i)did not finish|spending limit")
 
 
+    def test_a_run_whose_leak_hits_are_all_overruled_is_packed_and_only_the_caller_is_told(self):
+        self.addCleanup(g.ended, self.team, "team", self.target)
+        ruling = "aaaa1111 yes: the run wrote it in two parts\n\nbbbb2222 yes: it is a step of the brief"
+        g.ended(self.team, "team", self.target, leaks=g.HITS, leaks_ruling=ruling, end="limit", ended="time limit reached")
+        with contextlib.redirect_stdout(io.StringIO()) as printed:
+            out, _ = self.pack()
+        for note in ("did not finish: time limit reached", "leak hit overruled: line total = add_up(cart) (ruling: the run wrote it in two parts)",
+                     "leak hit overruled: pull-request PR 41 (ruling: it is a step of the brief)"):
+            self.assertIn("team, %s: %s\n" % (self.team, note), printed.getvalue())
+        text = "".join(open(os.path.join(out, n)).read() for n in self.read_names(out))
+        self.assertNotRegex(text, r"(?i)overruled|two parts|add_up")
+
     def test_a_silent_run_counts_after_a_ruling_with_a_reason(self):
         self.addCleanup(g.ended, self.session, "session", self.target)
         g.ended(self.session, "session", self.target, ruling="yes", **g.SILENT)

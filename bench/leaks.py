@@ -12,11 +12,13 @@ A run made inside the walls (--run-dir, --task-file, --brief) is searched for th
   outside       a tool that reaches past the walls gave an answer: one of the denied tools, an agent that runs
                 in the cloud, or a message to a session outside the run
 Any of these makes the run invalid. The result goes into leaks.json of the run folder, and a run without a clean
-one is neither packed nor graded. There, a refused path that the run named is printed as TRIED and is no hit.
+one is neither packed nor graded, until a reader has overruled each hit (runcheck.py). There, a refused path that
+the run named is printed as TRIED and is no hit.
 """
 import argparse
 import datetime
 import difflib
+import hashlib
 import json
 import os
 import re
@@ -216,8 +218,8 @@ def search_change(paths, task, brief):
                         hits["line", lines[key]] = (path, n)
         if own:
             for text in strings((o.get("message") or {}).get("content")):
-                # A script holds a line with escapes in place of its line breaks.
-                written += "\n" + squeeze(text.replace("\\n", "").replace('\\"', '"'))
+                # As it is, and as a script means it that holds the line between double quotes.
+                written += "\n" + squeeze(text) + "\n" + squeeze(text.replace('\\"', '"'))
         content = (o.get("message") or {}).get("content")
         for b in content if isinstance(content, list) else []:
             if isinstance(b, dict) and b.get("type") == "tool_use":
@@ -246,12 +248,16 @@ def main_run(run_dir, task, brief):
     tried = {(tool, hit) for _, _, tool, hit in scan(paths, refused, skip_inside=[os.path.join(run_dir, "clone"), os.path.join(run_dir, "box")])}
     for tool, hit in sorted(tried):
         print("TRIED %s %s" % (tool, hit))
-    for kind, path, n, text in hits:
-        print("LEAK %s %s:%d %s" % (kind, path, n, text))
+    # The id comes from the words of the hit, so a ruling on it still holds after a second search.
+    found = [{"id": hashlib.sha256(("%s %s" % (kind, text)).encode()).hexdigest()[:8], "kind": kind, "text": text} for kind, _, _, text in hits]
+    for hit, (kind, path, n, text) in zip(found, hits):
+        print("LEAK %s %s:%d %s\n  id %s" % (kind, path, n, text, hit["id"]))
     print("%d transcript files searched for %d distinctive lines, the later commits and the pull request: %s" % (
         len(paths), marks, "%d hits, the run is INVALID" % len(hits) if hits else "no hit"))
+    if hits:
+        print("Read each place. A hit that is no leak gets a line `<id> yes: <reason>` in %s" % os.path.join(run_dir, runcheck.LEAKS_RULING))
     with open(os.path.join(run_dir, runcheck.LEAKS), "w") as f:
-        json.dump({"target": task["target"], "searched_at": started, "transcripts": len(paths), "hits": len(hits)}, f, indent=2)
+        json.dump({"target": task["target"], "searched_at": started, "transcripts": len(paths), "hits": found}, f, indent=2)
         f.write("\n")
     return 1 if hits else 0
 

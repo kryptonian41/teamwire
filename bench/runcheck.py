@@ -8,6 +8,9 @@ Two ends can be either: a session went silent, or a limit stopped a run that had
 transcripts. The refusal prints the evidence. Someone reads it and writes ruling.txt into the run folder, one line:
 `no: <reason>` when the errors stopped the work, so the run is repeated, or `yes: <reason>` when the setup itself
 did not finish, so the run counts.
+
+A reader can also overrule a hit of the leak search, after reading the printed place. leaks-ruling.txt in the run folder
+has one line per hit: `<id> yes: <reason>` when it is no leak, so the run counts, or `<id> no: <reason>`.
 """
 import json
 import os
@@ -15,7 +18,7 @@ import re
 
 import walls
 
-RESULT, LEAKS, RULING = "result.json", "leaks.json", "ruling.txt"
+RESULT, LEAKS, RULING, LEAKS_RULING = "result.json", "leaks.json", "ruling.txt", "leaks-ruling.txt"
 
 
 def _read(run_dir, name):
@@ -36,6 +39,33 @@ def ruling(folder):
     if not m:
         raise SystemExit("error: the first line of %s must be `yes: <reason>` or `no: <reason>`" % path)
     return m.group(1) == "yes", m.group(2)
+
+
+def leak_rulings(run_dir):
+    """{id of a hit: (True when a reader says it is no leak, reason)}"""
+    path, found = os.path.join(run_dir, LEAKS_RULING), {}
+    if not os.path.exists(path):
+        return found
+    with open(path) as f:
+        for line in filter(None, map(str.strip, f)):
+            m = re.match(r"(\w+) (yes|no):\s*(\S.*)", line)
+            if not m:
+                raise SystemExit("error: each line of %s must be `<id> yes: <reason>` or `<id> no: <reason>`" % path)
+            found[m.group(1)] = m.group(2) == "yes", m.group(3)
+    return found
+
+
+def of_hits(run_dir, hits):
+    """(why the hits of the leak search refuse the run, notes on the hits that a reader overruled)"""
+    ruled, refused, notes = leak_rulings(run_dir), [], []
+    for hit in hits:
+        name = "%s %s" % (hit["kind"], hit["text"])
+        no_leak, reason = ruled.get(hit["id"], (False, None))
+        if no_leak:
+            notes.append("leak hit overruled: %s (ruling: %s)" % (name, reason))
+        else:
+            refused.append("leaks.py found the real change in it: %s%s" % (name, " (ruling: %s)" % reason if reason else ""))
+    return refused, notes
 
 
 def needs_ruling(result):
@@ -75,17 +105,19 @@ def reasons(run_dir):
         found.append("leaks.py searched it before its end")
     elif leaks.get("target") != (_read(run_dir, "run.json") or {}).get("target"):
         found.append("leaks.py searched it for another task")
-    elif leaks.get("hits") != 0:
-        found.append("leaks.py found the real change in it: %s hits" % leaks.get("hits"))
+    else:
+        found += of_hits(run_dir, leaks["hits"])[0]
     return found
 
 
 def require(run_dir):
-    """Stop when the run does not count. Returns "" or, for a run that a limit stopped, a note that says so."""
+    """Stop when the run does not count. Returns notes for the caller: that it did not finish, and each overruled hit."""
     found = reasons(run_dir)
     if found:
         raise SystemExit("error: the run %s does not count, repeat it:\n%s" % (run_dir, "\n".join("  " + r for r in found)))
-    result = _read(run_dir, RESULT)
+    result, notes = _read(run_dir, RESULT), []
     if needs_ruling(result):
-        return "did not finish: %s (ruling: %s)" % (result.get("ended"), ruling(run_dir)[1])
-    return "did not finish: %s" % result.get("ended") if result["end"] == "limit" else ""
+        notes.append("did not finish: %s (ruling: %s)" % (result.get("ended"), ruling(run_dir)[1]))
+    elif result["end"] == "limit":
+        notes.append("did not finish: %s" % result.get("ended"))
+    return notes + of_hits(run_dir, _read(run_dir, LEAKS)["hits"])[1]
