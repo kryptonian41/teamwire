@@ -152,5 +152,17 @@ class Pack(unittest.TestCase):
         self.assertNotRegex(text, r"(?i)did not finish|spending limit")
 
 
+    def test_a_silent_run_counts_after_a_ruling_with_a_reason(self):
+        self.addCleanup(g.ended, self.session, "session", self.target)
+        g.ended(self.session, "session", self.target, ruling="yes", **g.SILENT)
+        with self.assertRaisesRegex(SystemExit, "yes: <reason>"):
+            self.pack()
+        g.ended(self.session, "session", self.target, ruling="yes: no error, it waited for an answer", **g.SILENT)
+        with contextlib.redirect_stdout(io.StringIO()) as printed:
+            self.pack()
+        self.assertIn("did not finish: session builder went silent", printed.getvalue())
+        self.assertIn("it waited for an answer", printed.getvalue())
+
+
 if __name__ == "__main__":
     unittest.main()

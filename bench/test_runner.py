@@ -96,6 +96,21 @@ class Runner(unittest.TestCase):
             db.close()
         self.assertEqual(runner.members_launched(self.d), 3)
 
+    def test_a_silent_session_leaves_its_screen_and_its_api_errors(self):
+        path = self.transcript(self.said("working") + "".join(json.dumps(o) + "\n" for o in (
+            {"type": "system", "subtype": "api_error", "timestamp": "10:00", "error": {"message": "Connection error."}},
+            {"type": "assistant", "isApiErrorMessage": True, "error": "rate_limit", "timestamp": "10:01", "message": {
+                "model": "<synthetic>", "content": [{"type": "text", "text": "You've hit your limit"}]}})))
+        errors = runner.api_errors(path)
+        self.assertEqual(errors, ["10:00 retried: Connection error.", "10:01 rate_limit: You've hit your limit"])
+        d = object.__new__(runner.Driver)  # no walls and no tmux: the session exists, and its turn ended long ago
+        d.__dict__.update(w=types.SimpleNamespace(run_dir=self.d), log=lambda *_: None, check_limits=lambda: None, alive=lambda n: True,
+                          stop_file=lambda n: path, send=lambda *a: None, screen=lambda n: "> _", transcript=lambda s: path)
+        with mock.patch.object(runner, "IDLE_S", -1), mock.patch.object(runner.time, "sleep"), self.assertRaises(runner.WentSilent) as e:
+            d.wait("builder", "s", os.path.join(self.d, "never"))
+        result = self.run_task(e.exception)
+        self.assertEqual((result["end"], result["last_screen"], result["api_errors"]), ("silent", "> _", errors))
+
     def test_how_a_run_ended_is_recorded(self):
         for error, end in ((None, "finished"), (runner.LimitReached("time limit reached"), "limit"), (runner.RunEnded("session lead is gone"), "technical")):
             result = self.run_task(error)

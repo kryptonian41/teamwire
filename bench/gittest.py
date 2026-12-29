@@ -41,7 +41,8 @@ def commit(repo, files, msg="c", remove=()):
 
 def ended(run_dir, setup, target, leaks=0, **changes):
     """Write what runner.py and leaks.py leave in the folder of a run that counts, with `changes` to its result.
-    `leaks` is the number of hits, or None for a run that was not searched."""
+    `leaks` is the number of hits, or None for a run that was not searched. `ruling` is a reader's decision."""
+    ruling = changes.pop("ruling", None)
     result = {"setup": setup, "end": "finished", "ended": "finished", "ended_at": "2026-12-29T10:00:00Z", "models": [walls.MODEL],
               "reviewed": True if setup == "session" else None, "members": 2 if setup == "team" else None}
     searched_at = changes.pop("searched_at", "2026-12-29T10:05:00Z")
@@ -49,6 +50,11 @@ def ended(run_dir, setup, target, leaks=0, **changes):
     files = {"result.json": dict(result, **changes)}
     if leaks is not None:
         files["leaks.json"] = {"target": searched_for, "searched_at": searched_at, "hits": leaks}
+    if ruling:
+        with open(os.path.join(run_dir, "ruling.txt"), "w") as f:
+            f.write(ruling + "\n")
+    elif os.path.exists(os.path.join(run_dir, "ruling.txt")):
+        os.remove(os.path.join(run_dir, "ruling.txt"))
     for name in ("result.json", "leaks.json"):
         path = os.path.join(run_dir, name)
         if os.path.exists(path):
@@ -58,11 +64,16 @@ def ended(run_dir, setup, target, leaks=0, **changes):
                 json.dump(files[name], f)
 
 
+SILENT = {"end": "silent", "ended": "session builder went silent after 2 reminders", "last_screen": "> _", "reviewed": False,
+          "api_errors": ["10:00 rate_limit: You've hit your limit"]}
 # Every kind of run that does not count: (setup, what is wrong, a part of the refusal).
 UNCOUNTED = (
     ("session", {"end": "technical", "ended": "session builder is gone"}, "technical reason: session builder is gone"),
     ("session", {"models": ["claude-opus-4-8", walls.MODEL]}, "another model than %s: claude-opus-4-8" % walls.MODEL),
     ("session", {"models": []}, "another model"),
+    ("session", SILENT, "API errors: [\"10:00 rate_limit: You've hit your limit\"]"),
+    ("session", SILENT, "last screen:\n> _"),
+    ("session", dict(SILENT, ruling="no: the login had ended"), "technical reason: the login had ended"),
     ("session", {"reviewed": False}, "reviewer did no review"),
     ("team", {"members": 0}, "launched no member"),
     ("team", {"members": 0, "end": "limit", "ended": "time limit reached"}, "launched no member"),

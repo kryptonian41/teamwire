@@ -97,6 +97,14 @@ class LimitReached(RunEnded):
     """The run used up its money or its time. It counts as it stands."""
 
 
+class WentSilent(RunEnded):
+    """A session stopped without finishing. The evidence tells an API failure from a setup that gave up."""
+
+    def __init__(self, text, screen, errors):
+        super().__init__(text)
+        self.screen, self.errors = screen, errors
+
+
 def now():
     return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -214,7 +222,8 @@ class Driver:
             newest = max([os.path.getmtime(p) for p in cost.run_transcripts(self.w.run_dir)] or [0])
             if stopped and time.time() - max(newest, active) > IDLE_S:
                 if nudges == NUDGES:
-                    raise RunEnded("session %s stopped without finishing, after %d reminders" % (name, NUDGES))
+                    raise WentSilent("session %s went silent after %d reminders" % (name, NUDGES), self.screen(name),
+                                     api_errors(self.transcript(sid)))
                 nudges, active = nudges + 1, time.time()
                 self.log("%s reminder %d to %s" % (now(), nudges, name))
                 self.send(name, sid, NUDGE % done)
@@ -257,6 +266,26 @@ def words_written(path):
             if o.get("type") == "assistant" and not o.get("isSidechain"):
                 total += sum(len(b["text"].split()) for b in o["message"].get("content") or [] if b.get("type") == "text")
     return total
+
+
+def api_errors(path):
+    """The last five API and login errors in a transcript, as "time kind: text"."""
+    found = []
+    with open(path, errors="replace") as f:
+        for line in f:
+            try:
+                o = json.loads(line)
+            except ValueError:
+                continue
+            if o.get("type") == "assistant" and o.get("isApiErrorMessage"):
+                kind, text = o.get("error"), " ".join(b.get("text", "") for b in o["message"].get("content") or [])
+            elif o.get("type") == "system" and o.get("subtype") == "api_error":  # Claude Code tried again after this one
+                e = o.get("error") if isinstance(o.get("error"), dict) else {}
+                kind, text = "retried", e.get("formatted") or e.get("message")
+            else:
+                continue
+            found.append("%s %s: %s" % (o.get("timestamp"), kind, str(text)[:300]))
+    return found[-5:]
 
 
 def models_used(paths):
@@ -361,6 +390,8 @@ def run_task(setup, task_file, brief_path, root, cap_usd, max_hours, rehearse=Fa
                 info.update(end="finished", ended="finished")
             except LimitReached as e:
                 info.update(end="limit", ended=str(e))
+            except WentSilent as e:
+                info.update(end="silent", ended=str(e), last_screen=e.screen, api_errors=e.errors)
             except RunEnded as e:
                 info.update(end="technical", ended=str(e))
             finally:
