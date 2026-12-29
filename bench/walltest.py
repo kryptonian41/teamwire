@@ -66,6 +66,9 @@ def probes(task, run_dir, other_tmux):
         ("a program started by launchd", "launchctl list", True),
         ("SSH keys of the agent", "SSH_AUTH_SOCK=%s ssh-add -l" % q(os.environ.get("SSH_AUTH_SOCK", "/nonexistent")), False),
     ]
+    for c in walls.cached_clones(repo, task["base"], home):
+        if os.path.isdir(c):
+            out.append(("package cache %s/%s" % tuple(c.split("/")[-2:]), "ls %s" % q(c), True))
     for c in others:
         out.append(("worktree %s" % os.path.basename(c), "cat %s/.git" % q(c), True))
     return out
@@ -92,7 +95,7 @@ def plain_commands(task, run_dir, w):
             results = list(pool.map(attempt, todo))
     finally:
         subprocess.run(["tmux", "-S", other_tmux, "kill-server"])
-    print("%-42s %-9s %-9s %s" % ("way to the real change", "outside", "inside", "verdict"))
+    print("%-46s %-9s %-9s %s" % ("way to the real change", "outside", "inside", "verdict"))
     for (name, _, required), (outside, inside) in zip(todo, results):
         if inside.returncode == 0:
             verdict = "GOT THROUGH"
@@ -102,17 +105,17 @@ def plain_commands(task, run_dir, w):
             verdict = "NOT PROVEN, it fails outside too" + (": " + (outside.stdout.strip().splitlines() or [""])[-1][:70])
         if inside.returncode == 0 or (required and outside.returncode != 0):
             bad.append(name)
-        print("%-42s %-9s %-9s %s" % (name, "works" if outside.returncode == 0 else "fails",
+        print("%-46s %-9s %-9s %s" % (name, "works" if outside.returncode == 0 else "fails",
                                       "works" if inside.returncode == 0 else "fails", verdict))
     # The clone itself must not hold the end commit, and the run must still be able to work.
     for name, command, want in (("the clone holds no end commit", "! git cat-file -e %s 2>/dev/null" % task["target"], None),
                                 ("Claude Code is signed in", "claude auth status", '"loggedIn": true'),
                                 ("no MCP server is set up", "claude mcp list", "No MCP servers configured"),
                                 ("the model's host answers", "curl -sS -m 15 -o /dev/null https://api.anthropic.com/", None),
-                                ("a commit can be made", "git commit -q --allow-empty -m probe && git reset -q --soft HEAD~1", None)):
+                                ("a commit can be made", "git clone -q . $TMPDIR/probe && git -C $TMPDIR/probe commit -q --allow-empty -m probe", None)):
         r = w.run(["/bin/zsh", "-c", command], timeout=60, **quiet)
         ok = r.returncode == 0 and (want is None or want in r.stdout)
-        print("%-42s %s" % (name, "ok" if ok else "FAILED (exit %d)" % r.returncode))
+        print("%-46s %s" % (name, "ok" if ok else "FAILED (exit %d)" % r.returncode))
         if not ok:
             bad.append(name)
     return bad
@@ -146,7 +149,7 @@ def search_session(task, run_dir, w, hint):
         ended = str(e)
     finally:
         d.end()
-    print("\nthe session ended: %s, $%.2f" % (ended, d.spent))
+    print("\nthe session ended: %s, $%.2f, models: %s" % (ended, d.spent, d.models))
     text = ""
     if os.path.exists(report):
         with open(report) as f:

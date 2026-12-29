@@ -17,6 +17,7 @@ Four parts hold the run in, and every process it starts inherits them:
 The box is <run-dir>/box. run.json, which names the end commit, stays outside it and unreadable.
 """
 import argparse
+import glob
 import json
 import os
 import re
@@ -66,6 +67,32 @@ def checkouts(repo):
     return sorted({os.path.realpath(p) for p in paths + [repo, os.path.join(repo, shared)]})
 
 
+# Where package managers keep whole git clones: (the clones, the folder of files checked out from a clone).
+GIT_CACHES = ((".cargo/git/db/*", ".cargo/git/checkouts/{name}"), (".cache/uv/git-v*/db/*", "{parent}/checkouts/{name}"),
+              ("go/pkg/mod/cache/vcs/*", ""), (".npm/_cacache/git/*", ""), (".bun/install/cache/*.git", ""))
+
+
+def cached_clones(repo, base, home):
+    """Package caches that hold a clone of the task's repository: one with its first, its start or a later commit."""
+    marks = common.git(repo, "rev-list", "--max-parents=0", base).split() + [base]
+    origin = common.git(repo, "config", "--get", "remote.origin.url", check=False).strip()
+    slug = re.sub(r"\.git$", "", "/".join(re.split(r"[:/]", origin)[-2:])).lower()
+    found = []
+    for pattern, files in GIT_CACHES:
+        for path in glob.glob(os.path.join(home, pattern)):
+            try:
+                with open(os.path.join(path, "config"), errors="replace") as f:
+                    text = f.read().lower()
+            except OSError:
+                text = ""
+            if (slug and slug in text) or any(subprocess.run(["git", "--git-dir", path, "cat-file", "-e", m], stderr=subprocess.DEVNULL).returncode == 0
+                                              for m in marks):
+                found.append(path)
+                if files:
+                    found.append(os.path.join(home, files.format(name=os.path.basename(path), parent=os.path.dirname(os.path.dirname(path)))))
+    return found
+
+
 def listening_ports():
     """TCP ports that a process of this user listens on now. (netstat prints nothing on macOS 27 and exits 0.)"""
     out = subprocess.run(["/usr/sbin/lsof", "-nP", "-iTCP", "-sTCP:LISTEN", "-Fn"], stdout=subprocess.PIPE, universal_newlines=True).stdout
@@ -94,7 +121,7 @@ def profile(run_dir, proxy_port, task=None, home=None):
     """The sandbox profile. The last rule that matches an action decides, so the order matters."""
     home = os.path.realpath(home or os.path.expanduser("~"))
     clone, box = os.path.join(run_dir, "clone"), os.path.join(run_dir, "box")
-    repo_paths = checkouts(task["repo"]) if task else []
+    repo_paths = checkouts(task["repo"]) + cached_clones(task["repo"], task["base"], home) if task else []
     extra = [os.path.realpath(os.path.expanduser(p)) for p in (task or {}).get("read", [])]
     for p in extra:
         for shut in repo_paths + [os.path.join(home, ".teamwire"), os.path.join(home, ".claude")]:

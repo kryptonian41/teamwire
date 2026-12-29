@@ -102,7 +102,7 @@ class Driver:
         self.ctl = os.path.join(w.box, "ctl")
         self.socket = os.path.join(w.box, "tmp", "tmux.sock")
         self.prices = common.load_prices()
-        self.spent, self.next_price, self.shown = 0.0, 0.0, 0
+        self.spent, self.next_price, self.shown, self.models = 0.0, 0.0, 0, {}
 
     def tmux(self, *args, check=True, text=None):
         r = self.w.run(["tmux", "-S", self.socket, "-f", "/dev/null"] + list(args), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -170,13 +170,17 @@ class Driver:
         p = self.transcript(sid)
         return os.path.getsize(p) if p else 0
 
+    def price(self):
+        priced = cost.price_run(cost.run_transcripts(self.w.run_dir), self.prices)
+        self.spent, self.models = priced["total_usd"], {m: round(v["usd"], 4) for m, v in priced["by_model"].items()}
+
     def check_limits(self):
         if time.time() > self.deadline:
             raise RunEnded("time limit reached")
         if time.time() < self.next_price:
             return
         try:
-            self.spent = cost.price_run(cost.run_transcripts(self.w.run_dir), self.prices)["total_usd"]
+            self.price()
         except common.PriceError as e:
             raise RunEnded("no spending limit is possible: %s" % e)
         self.next_price = time.time() + 20
@@ -217,9 +221,17 @@ class Driver:
     def end(self):
         self.tmux("kill-server", check=False)
         try:
-            self.spent = cost.price_run(cost.run_transcripts(self.w.run_dir), self.prices)["total_usd"]
+            self.price()
         except common.PriceError:
             pass
+
+
+def stand_in(w):
+    """Copy the stand-in for Claude Code into the box, where a run may read it. Returns its path."""
+    path = os.path.join(w.box, "stand-in-claude")
+    shutil.copy(os.path.join(os.path.dirname(os.path.abspath(__file__)), "standin.py"), path)
+    os.chmod(path, 0o755)
+    return path
 
 
 def words_written(path):
@@ -302,12 +314,7 @@ def run_task(setup, task_file, brief_path, root, cap_usd, max_hours, rehearse=Fa
     awake = subprocess.Popen(["/usr/bin/caffeinate", "-ims", "-w", str(os.getpid())])
     try:
         with walls.Walls(run_dir, task) as w:
-            claude = "claude"
-            if rehearse:
-                claude = os.path.join(w.box, "stand-in-claude")
-                shutil.copy(os.path.join(os.path.dirname(os.path.abspath(__file__)), "standin.py"), claude)
-                os.chmod(claude, 0o755)
-            d = Driver(w, cap_usd, max_hours, claude, log)
+            d = Driver(w, cap_usd, max_hours, stand_in(w) if rehearse else "claude", log)
             try:
                 {"session": run_session, "team": run_team}[setup](d, task, brief, rules, info)
                 info["ended"] = "finished"
@@ -316,7 +323,7 @@ def run_task(setup, task_file, brief_path, root, cap_usd, max_hours, rehearse=Fa
             finally:
                 main = d.transcript(info["main"]) if "main" in info else None
                 d.end()
-            info.update(usd=round(d.spent, 4), seconds=round(time.time() - begin), ended_at=now(),
+            info.update(usd=round(d.spent, 4), usd_by_model=d.models, seconds=round(time.time() - begin), ended_at=now(),
                         words_to_user=words_written(main) if main else 0,
                         commits=len(common.git(clone, "rev-list", "%s..bench" % start).split()),
                         uncommitted=bool(common.git(clone, "status", "--porcelain").strip()))
@@ -343,6 +350,10 @@ def main(argv=None):
                              log=lambda *t: print(*t, flush=True))
     print("%s: %s, $%.2f, %d minutes, %d commits%s" % (run_dir, info["ended"], info["usd"], info["seconds"] // 60, info["commits"],
                                                       ", UNCOMMITTED WORK LEFT" if info["uncommitted"] else ""))
+    others = [m for m in info["usd_by_model"] if m != walls.MODEL]
+    if others:
+        # Claude Code itself can change a session's model, for one when a safeguard flags a message.
+        print("WARNING: a part of this run used another model than %s: %s" % (walls.MODEL, ", ".join(others)))
     return 0 if info["ended"] == "finished" else 1
 
 

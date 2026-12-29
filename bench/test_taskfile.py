@@ -2,6 +2,7 @@ import contextlib
 import io
 import json
 import os
+import shutil
 import tempfile
 import unittest
 
@@ -14,13 +15,19 @@ import taskfile
 class TaskFile(unittest.TestCase):
     """The history: base -> target (the real change) -> repair (fixes the known defect)."""
 
+    @classmethod
+    def setUpClass(cls):
+        d = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(d.cleanup)
+        cls.made = g.init(os.path.join(d.name, "shop"))
+        cls.base = g.commit(cls.made, {"cart.py": "total = 0\n"})
+        cls.target = g.commit(cls.made, {"cart.py": "total = 1\n", "tests/test_cart.py": "assert True\n"})
+        cls.repair = g.commit(cls.made, {"cart.py": "total = 2\n"})
+
     def setUp(self):
         self.d = tempfile.TemporaryDirectory()
         self.addCleanup(self.d.cleanup)
-        self.repo = g.init(os.path.join(self.d.name, "shop"))
-        self.base = g.commit(self.repo, {"cart.py": "total = 0\n"})
-        self.target = g.commit(self.repo, {"cart.py": "total = 1\n", "tests/test_cart.py": "assert True\n"})
-        self.repair = g.commit(self.repo, {"cart.py": "total = 2\n"})
+        self.repo = shutil.copytree(self.made, os.path.join(self.d.name, "shop"))  # some tests add to it
         self.fields = {"task": "cart", "repo": self.repo, "base": self.base[:10], "target": self.target[:10],
                        "test_files": ["tests/test_cart.py"], "setup": None, "test": "pytest {files} --junitxml={junit}",
                        "size": "medium", "defect": "the total ignores the discount", "repair": self.repair[:10],

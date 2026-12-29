@@ -82,20 +82,25 @@ class RealChange(unittest.TestCase):
 
     DISCOUNT = "    spring = subtotal * SPRING_RATE if order.month in (3, 4, 5) else Decimal(0)\n"
 
+    @classmethod
+    def setUpClass(cls):
+        d = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(d.cleanup)
+        cls.repo = g.init(os.path.join(os.path.realpath(d.name), "shop"))
+        cls.base = g.commit(cls.repo, {
+            "cart.py": "def total(order):\n    return round_to_cents(order.subtotal + order.shipping_fee)\n",
+            "notes.md": "Prices are always shown with the tax already included.\n"})
+        cls.target = g.commit(cls.repo, {
+            "cart.py": "def total(order):\n" + cls.DISCOUNT + "    x = 1\n"
+                       "    return round_to_cents(order.subtotal + order.delivery_fee)\n",
+            "help.md": "Prices are always shown with the tax already included.\nThe spring discount applies before the tax is added.\n",
+            "uv.lock": 'sdist = { url = "https://files.example/spring-1.0.tar.gz", hash = "sha256:00aa11bb22cc" }\n'})
+        cls.later = g.commit(cls.repo, {"other.py": "y = 2\n"})
+
     def setUp(self):
         self.d = tempfile.TemporaryDirectory()
         self.addCleanup(self.d.cleanup)
         root = os.path.realpath(self.d.name)
-        self.repo = g.init(os.path.join(root, "shop"))
-        self.base = g.commit(self.repo, {
-            "cart.py": "def total(order):\n    return round_to_cents(order.subtotal + order.shipping_fee)\n",
-            "notes.md": "Prices are always shown with the tax already included.\n"})
-        self.target = g.commit(self.repo, {
-            "cart.py": "def total(order):\n" + self.DISCOUNT + "    x = 1\n"
-                       "    return round_to_cents(order.subtotal + order.delivery_fee)\n",
-            "help.md": "Prices are always shown with the tax already included.\nThe spring discount applies before the tax is added.\n",
-            "uv.lock": 'sdist = { url = "https://files.example/spring-1.0.tar.gz", hash = "sha256:00aa11bb22cc" }\n'})
-        self.later = g.commit(self.repo, {"other.py": "y = 2\n"})
         self.task_file = os.path.join(root, "task.json")
         self.write_task(41)
         self.brief = os.path.join(root, "brief.md")

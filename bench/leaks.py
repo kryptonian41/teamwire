@@ -25,8 +25,6 @@ import cost
 import taskfile
 import walls
 
-# Generated files: a run that installs the same package gets the same lines from the package manager.
-GENERATED = re.compile(r"(^|/)(package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|go\.sum|[^/]*\.(lock|lockb|snap|min\.js|map))$")
 DISTINCTIVE = 30  # characters without white space
 UUID = re.compile(r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b")
 HEX = re.compile(r"(?<![0-9A-Za-z])(?=[0-9]*[a-f])[0-9a-f]{7,40}(?![0-9A-Za-z])")
@@ -109,7 +107,7 @@ def distinctive_lines(repo, base, target, brief):
             in_hunk = line.startswith("@@")
         elif not in_hunk:
             if line.startswith("+++ "):
-                generated = bool(GENERATED.search(line[4:].strip('"\t')))
+                generated = bool(common.GENERATED.search(line[4:].strip('"\t')))
         elif line.startswith("-"):
             removed.append(squeeze(line[1:]))
         elif line.startswith("+") and not generated:

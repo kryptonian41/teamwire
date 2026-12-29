@@ -4,6 +4,7 @@ Never writes outside the paths a caller gives it. Reads transcripts only.
 """
 import json
 import os
+import re
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PRICES_PATH = os.path.join(HERE, "prices.json")
@@ -11,6 +12,8 @@ PRICES_PATH = os.path.join(HERE, "prices.json")
 TYPES = ("input", "output", "cache_read", "cache_write_5m", "cache_write_1h", "cache_creation_unsplit")
 
 
+# Files that a program writes. Two changes that install the same package hold the same lines in them.
+GENERATED = re.compile(r"(^|/)(package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|go\.sum|[^/]*\.(lock|lockb|snap|min\.js|map))$")
 # Models with a second, higher price for a request whose whole prompt is over this many tokens.
 LONG_PROMPT = {"claude-haiku-5-5": 100_000}
 
@@ -196,5 +199,4 @@ def is_protected(path):
 
 def is_test_only(path):
     """A file that holds tests and nothing else: crates/<crate>/tests/**, ui/**/*.test.ts(x)."""
-    import re
     return bool(re.match(r"crates/[^/]+/tests/.+", path) or re.match(r"ui/.+\.test\.tsx?$", path))

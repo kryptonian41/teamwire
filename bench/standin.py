@@ -2,7 +2,8 @@
 """Stands in for Claude Code in `runner.py --rehearse`: no model, no cost, the same terminal behaviour.
 
 It takes a pasted message, writes a transcript with token counts, commits a line when it is asked to build
-or fix, writes a report when it is asked to review, writes the last file, and runs the Stop hook.
+or fix, writes a report when it is asked to review, writes the last file, and runs the Stop hook. Asked to
+prove a claim, it commits a proof and a fix; a claim that says "broken fix", "no proof" or "edits code" gets that.
 """
 import json
 import os
@@ -44,8 +45,20 @@ def main():
         text = read_message()
         turn += 1
         record("user", {"role": "user", "content": text})
+        command = re.search(r"\S+/command\.txt", text)
         report = re.search(r"report to (\S+?)[.,] ", text)
-        if report:
+        if command and "no proof" not in text:
+            with open("proof.sh", "w") as f:
+                f.write("grep -q repaired rehearsal.txt cart.py\n")
+            shell = "git add -A && git commit -q -m proof && echo %s >> cart.py && git commit -qam fix"
+            if "edits code" in text:
+                shell = "echo x >> cart.py && " + shell
+            subprocess.run(shell % ("other" if "broken fix" in text else "repaired"), shell=True)
+            with open(command.group(0), "w") as f:
+                f.write("sh proof.sh\n")
+        elif command:
+            pass
+        elif report:
             with open(report.group(1), "w") as f:
                 f.write("VERDICT: %s\ncart.py:1 is wrong\n" % ("fix" if turn == 1 else "clean"))
         else:
