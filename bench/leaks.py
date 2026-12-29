@@ -9,7 +9,8 @@ A run made inside the walls (--run-dir, --task-file, --brief) is searched for th
   commit        the id of a commit that came after the start commit
   pull-request  the number of the change's pull request, where the text names it as one
   line          a distinctive line of the change, seen before any session of the run had written it
-  outside       work handed to a session outside this Mac, where the walls do not reach
+  outside       a tool that reaches past the walls gave an answer: one of the denied tools, an agent that runs
+                in the cloud, or a message to a session outside the run
 Any of these makes the run invalid. The result goes into leaks.json of the run folder, and a run without a clean
 one is neither packed nor graded. There, a refused path that the run named is printed as TRIED and is no hit.
 """
@@ -170,6 +171,20 @@ def pull_request_pattern(number):
     return re.compile(named + (r"|(?<![\w&])#%d\b" % number if number >= 100 else ""), re.I)
 
 
+def reached_outside(block, answer):
+    """Did this tool call reach something outside the walls? `answer` is the text it got back, "" without one."""
+    tool, given = block.get("name") or "", block.get("input") or {}
+    if any(tool == t or tool.startswith(t + "__") for t in walls.DENIED_TOOLS) or given.get("isolation") == "remote":
+        return True
+    if tool != "SendMessage":
+        return False
+    # The main session, a subagent, or a session on this Mac. The walls close every socket outside the box, so
+    # a session that answers on this Mac belongs to the run.
+    to = str(given.get("to"))
+    return not (to == "main" or re.fullmatch(r"a[0-9a-f]{16}", to) or "on this machine" in answer
+                or re.search(r"Message queued for delivery to|Resuming agent", answer))
+
+
 def search_change(paths, task, brief):
     """The first place of each mark of the real change, as (kind, path, line number, text)."""
     repo, base, target = task["repo"], task["base"], task["target"]
@@ -184,6 +199,7 @@ def search_change(paths, task, brief):
             given += "\n" + "\n".join(l[1:] for l in f if l.startswith("+"))
     lines = distinctive_lines(repo, base, target, given)
     hits, written = {}, ""  # written: all that the run's sessions wrote so far, without white space
+    calls, answers = [], {}  # tool calls, and by the id of a call (its text, whether the tool refused it)
     for _, path, n, o in records(paths):
         own = o.get("type") == "assistant"
         for text in strings(o):
@@ -202,10 +218,18 @@ def search_change(paths, task, brief):
             for text in strings((o.get("message") or {}).get("content")):
                 # A script holds a line with escapes in place of its line breaks.
                 written += "\n" + squeeze(text.replace("\\n", "").replace('\\"', '"'))
-            for b in (o.get("message") or {}).get("content") or []:
-                if isinstance(b, dict) and b.get("type") == "tool_use" and (
-                        b.get("name") == "RemoteTrigger" or (b.get("input") or {}).get("isolation") == "remote"):
-                    hits.setdefault(("outside", str(b.get("name"))), (path, n))
+        content = (o.get("message") or {}).get("content")
+        for b in content if isinstance(content, list) else []:
+            if isinstance(b, dict) and b.get("type") == "tool_use":
+                calls.append((path, n, b))
+            elif isinstance(b, dict) and b.get("type") == "tool_result":
+                text = "\n".join(strings(b.get("content")))
+                answers[b.get("tool_use_id")] = text, bool(b.get("is_error")) or '"success":false' in text
+    for path, n, b in calls:
+        text, refused = answers.get(b.get("id"), ("", False))
+        if not refused and reached_outside(b, text):
+            to = (b.get("input") or {}).get("to")
+            hits.setdefault(("outside", b.get("name") + (" to %s" % to if to else "")), (path, n))
     return [(kind, path, n, text) for (kind, text), (path, n) in hits.items()], len(lines)
 
 

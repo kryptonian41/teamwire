@@ -129,6 +129,19 @@ class Cost(unittest.TestCase):
             self.assertEqual(cost.main(["--run-dir", run, "--out-dir", self.out, "--name", "clone"]), 0)
         self.assertAlmostEqual(self.result()["total_usd"], 12.0)
 
+    def test_a_run_folder_counts_a_session_with_its_own_config_folder_and_no_other_log(self):
+        run = os.path.join(os.path.realpath(self.d.name), "real")
+        self.projects = os.path.join(run, "box")
+        own = json.dumps(dict(json.loads(msg("m2", self.clone)), sessionId="s"))
+        self.write("claude/projects/a/lead.jsonl", msg("m1", self.clone))
+        self.write("tmp/cfg/projects/a/nested.jsonl", json.dumps({"type": "summary", "sessionId": "s"}), own)
+        self.write("tmp/copy.jsonl", own)  # one message in two files is paid once
+        self.write("tmp/fixture.jsonl", msg("m3", self.clone, "claude-mystery-9"))
+        self.write("tmp/broken.jsonl", "not json")
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(cost.main(["--run-dir", run, "--out-dir", self.out, "--name", "clone"]), 0)
+        self.assertAlmostEqual(self.result()["total_usd"], 8.0)
+
     def pi(self, provider, model, usd, i="r"):
         return json.dumps({"type": "message", "id": i, "message": {"role": "assistant", "provider": provider, "model": model, "usage": {
             "input": 1_000_000, "output": 100_000, "cacheRead": 0, "cacheWrite": 0, "cost": {"total": usd}}}})

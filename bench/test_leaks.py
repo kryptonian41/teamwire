@@ -201,6 +201,37 @@ class RealChange(unittest.TestCase):
         away = self.line("assistant", [{"type": "tool_use", "id": "t", "name": "Agent", "input": {"prompt": "x", "isolation": "remote"}}])
         self.assertEqual([k for k, _ in self.search(s=[away])], ["outside"])
 
+    def asked(self, answer, name="SendMessage", error=False, **given):
+        """The hits of a run with one tool call and its answer. No answer: the session ended before it came."""
+        call = self.line("assistant", [{"type": "tool_use", "id": "t", "name": name, "input": given}])
+        back = self.line("user", [{"type": "tool_result", "tool_use_id": "t", "content": answer, "is_error": error}])
+        return self.search(s=[call] + ([back] if answer else []))
+
+    def test_a_message_to_a_session_outside_the_run_is_a_hit(self):
+        self.assertEqual(self.asked('{"success":true,"message":"sent to shop-cloud (your cloud session)"}', to="shop-cloud"),
+                         [("outside", "SendMessage to shop-cloud")])
+        self.assertEqual(self.asked("", to="shop-cloud"), [("outside", "SendMessage to shop-cloud")])
+
+    def test_a_message_inside_the_run_is_no_hit(self):
+        for to, answer in (("main", "Message queued for the main session's next turn."), ("a6c436447377494df", "Resuming agent a6c436447377494df"),
+                           ("checker", "Message queued for delivery to checker at its next tool round."),
+                           ("shop-writer", "sent to shop-writer (another Claude session on this machine; in that session's inbox)")):
+            self.assertEqual(self.asked(answer, to=to), [], to)
+        self.assertEqual(self.asked("No agent is named shop-cloud", to="shop-cloud", error=True), [])
+        self.assertEqual(self.asked('{"success":false,"message":"no such session"}', to="shop-cloud"), [])
+
+    def test_a_denied_tool_that_answered_is_a_hit_and_a_refused_one_is_not(self):
+        for tool in ("RemoteTrigger", "SendToProject", "CronCreate", "WebSearch", "mcp__claude-code-remote__list_events"):
+            self.assertEqual(self.asked("done", name=tool), [("outside", tool)])
+            self.assertEqual(self.asked("No such tool available: " + tool, name=tool, error=True), [])
+
+    def test_a_session_with_its_own_config_folder_is_searched_too(self):
+        path = os.path.join(self.run, "box", "tmp", "other", "projects", "p", "s.jsonl")
+        os.makedirs(os.path.dirname(path))
+        with open(path, "w") as f:
+            f.write(json.dumps(dict(json.loads(self.saw("commit " + self.target)), sessionId="s")) + "\n")
+        self.assertEqual([k for k, _ in self.search(s=[self.saw("nothing")])], ["commit"])
+
     def test_a_run_without_transcripts_is_an_error_not_a_pass(self):
         os.makedirs(os.path.join(self.run, "box"))
         with contextlib.redirect_stderr(io.StringIO()) as err:

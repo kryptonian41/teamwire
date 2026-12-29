@@ -11,6 +11,7 @@ for each message, or the table's price for a Claude model on a subscription, for
 Reads transcripts only; writes one JSON file under --out-dir.
 """
 import argparse
+import itertools
 import json
 import os
 import sys
@@ -64,10 +65,34 @@ def _subagents(session_dir):
     return [os.path.join(sub, n) for n in sorted(os.listdir(sub)) if n.endswith(".jsonl")]
 
 
+def _is_transcript(path):
+    """Claude Code puts the session id on the lines of a transcript. Another program's log has none."""
+    try:
+        with open(path, errors="replace") as f:
+            for line in itertools.islice(f, 20):
+                try:
+                    o = json.loads(line)
+                except ValueError:
+                    return False
+                if isinstance(o, dict) and "sessionId" in o:
+                    return True
+    except OSError:  # a temp file that is gone again
+        pass
+    return False
+
+
 def run_transcripts(run_dir):
-    """Every transcript of a run made inside the walls: its box holds no other session's."""
-    root = os.path.join(run_dir, "box", "claude", "projects")
-    return sorted(os.path.join(d, n) for d, _, names in os.walk(root) for n in names if n.endswith(".jsonl"))
+    """Every transcript of a run made inside the walls: its box holds no other session's.
+
+    A session can start another Claude Code with a config folder of its own, so the whole box is searched.
+    """
+    box = os.path.join(run_dir, "box")
+    usual, found = os.path.join(box, "claude", "projects") + os.sep, []
+    for d, folders, names in os.walk(box):
+        folders[:] = [f for f in folders if f not in ("node_modules", ".git")]
+        paths = [os.path.join(d, n) for n in names if n.endswith(".jsonl")]
+        found += [p for p in paths if p.startswith(usual) or os.path.isfile(p) and _is_transcript(p)]
+    return sorted(found)
 
 
 def price_pi(paths, prices):
