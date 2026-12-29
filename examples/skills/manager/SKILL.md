@@ -25,9 +25,9 @@ what the user must decide. It does not hold code, long reports or chat logs.
 - **Never widen an approval.** A yes covers the exact action you asked about.
   A merge, a new pull request, a post and a flag change each need their own.
   The one exception is a `standing permission` line in `teamwire status <team>`:
-  the user allowed the actions it names, a push or a new pull request, in
-  advance for that repository. The lead acts on it. Never edit its keys in
-  `config.toml` unless the user asks for that exact change.
+  the user allowed the actions it names, a push to `origin` or a new pull
+  request there, in advance for the members it names. The lead acts on it.
+  Never edit its keys in `config.toml` unless the user asks for that exact change.
 - **Never start a sign-in without asking.** A sign-in prompt stops your whole
   session until the user acts. Say what needs it, and wait for their go-ahead.
 - **Never send as the user.** `teamwire send --from user` is the user's own.

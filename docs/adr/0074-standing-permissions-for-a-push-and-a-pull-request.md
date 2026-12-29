@@ -44,7 +44,9 @@ only. A merge is still asked about every time.
    advance.** The lead reads the line right before the push. When it names the
    member that pushes, the lead goes on and tells the user in one line.
    Otherwise, the lead asks. Verify, the review round and a required closer
-   still come first.
+   still come first. The permission covers a push to `origin` and a pull
+   request in the same project as `origin`. Another remote, or a pull request
+   into the project a fork came from, still needs a yes.
 6. **An AFK run never pushes** (ADR 0025), so `status` prints no line for one.
 7. **An evidence refresh still asks.** The user decided that separately on
    2026-12-03, and a general permission does not replace a specific decision.

@@ -503,9 +503,9 @@ Never widen `owns` or weaken a test to silence a flag.
 
 ## Standing permissions
 
-The user can allow two actions in advance, per repository: pushing the
-team's own branches to that repository's `origin`, and opening their pull
-requests. Two keys in `$TEAMWIRE_HOME/config.toml` hold the permissions. Each
+The user can allow two actions in advance, per repository, for the team's own
+branches: a push to `origin`, and a pull request in the same project as
+`origin`. Two keys in `$TEAMWIRE_HOME/config.toml` hold the permissions. Each
 is a comma-separated list of absolute checkout paths:
 
 ```toml
@@ -535,9 +535,13 @@ standing permission in /path/to/repo-b for docs: push a branch
 - **Who sees it.** Only the text of `teamwire status <team>` has the line.
   `--json`, `team_status`, a member's session and an AFK run never do. An AFK
   run never pushes.
-- **What still needs a yes each time**: a merge, a force push, a push to a
+- **What still needs a yes each time**: a push to another remote, a pull
+  request into the project a fork came from, a merge, a force push, a push to a
   branch the team did not create, a tag, a release, a deploy, a reply to a
   colleague, and an evidence refresh's own push and pull request.
+- **A fork.** `gh pr create` in a checkout of a fork can open the pull request
+  in the project the fork came from. Have the member pass
+  `--repo OWNER/REPO` with the project that `git remote get-url origin` names.
 - **The line is not a lock.** teamwire cannot stop a push. It tells you what
   the user allowed. Never edit the keys unless the user asks for that exact
   change.
@@ -611,7 +615,8 @@ step shows `skipped:` and the reason, and close goes on. Close and
 while the team has proposals no lead accepted or rejected. Those proposals
 stay proposed after close.
 
-Close prints the branches kept and any unpushed commits. Its last line names
+Close, with `--role` too, keeps each branch. It prints the branches kept and
+any unpushed commits. Its last line names
 the archive: `closed team <team>. Archive: <path>`. A close that crashed
 leaves a lock, and `teamwire doctor` reports it.
 `teamwire close <team> --clear-stale-lock` clears a lock whose owner process

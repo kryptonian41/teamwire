@@ -56,7 +56,7 @@ the current members stopped.
 3. Launch, then start the watch.
 4. Waves, each through the planning check, until the last planned member reports. One review round reads each finished diff: one reviewer, or a reviewer set the user chose.
 5. Integrator, when branches join.
-6. Closer (`teamwire preset closer`), new watch, when required below.
+6. Closer, new watch, when required below.
 7. Triage closer findings, at most two fix rounds per owner, then `teamwire verify`.
 8. Pull requests once the user agrees, then one comment round.
 9. `teamwire metrics`, accept or reject each fact proposal, then `teamwire close`.
@@ -400,11 +400,9 @@ and no MCP tools.
 
 ### Changing the team while it runs
 
-`teamwire launch --add --spec more.json` adds members, each through the
-planning check, never under a used role name. A member refused at setup never
-joined, so its name is free. Start a new team only for work that will not be
-integrated with this one. Each `--add` spec stands alone: give it `setup`, `plugins`, and `owns` checked
-against the running members.
+`teamwire launch --add --spec more.json` adds members, never under a used
+role name. A member refused at setup never joined, so its name is free. Start a new team only for work that will not be
+integrated with this one. Each `--add` spec stands alone: give it `setup`, `plugins` and `owns`.
 
 Remove a member with `teamwire close <team> --role <role>`, after a `--dry-run`:
 
@@ -421,7 +419,7 @@ It refuses an implementer with no passing
 verify at its current HEAD, and after an amend. It also refuses any other member while a closer runs in the team and has not reported since its latest start or reprompt.
 A team with no closer yet gets no closer refusal. It refuses a busy member
 unless you pass `--stop` and tell the user, and always refuses over
-uncommitted work. It keeps the branch.
+uncommitted work.
 
 A finished implementer whose verify is `FLAGGED` gets a waiver per flag,
 with the message that approved it as the reason. Use `--unverified` only when neither a waiver nor a fixed
@@ -506,10 +504,12 @@ That round is one reviewer, or one reviewer set and its reconciler.
    actions. The line covers only the members it names. Run the command right
    before the push. When it names the member that pushes, go on and tell the
    user in one line. Otherwise, ask. Verify, the review round and a required
-   closer still come first. A merge, force push, tag, release, deploy, push to
-   a branch the team did not create, reply to a colleague or evidence refresh
-   still needs a yes. Never edit its keys unless the user asks for that exact
-   change ("Standing permissions" in `reference.md`).
+   closer still come first. The line covers a push to `origin` and a pull
+   request in the same project as `origin`. Another remote, a pull request
+   into the project a fork came from, a merge, force push, tag, release,
+   deploy, push to a branch the team did not create, reply to a colleague or
+   evidence refresh needs a yes. Never edit its keys unless the user asks for
+   that exact change ("Standing permissions" in `reference.md`).
 
    Reprompt each owner, or the integrator, to push and open its pull request,
    and watch them with `teamwire pr-watch -R OWNER/REPO -i 45 3453` under `Monitor` and
@@ -554,8 +554,8 @@ The two flags do not combine, and both are
 for a whole-team close. `--expect` refuses unless the member's newest result is in that generation
 with that status; `skipped` and `clean` are not results. A refused reprompt starts no generation.
 A bare close refuses while a started member's current result is `blocked` or `failed`,
-or its current generation has no result after an older one had one. Never use `--abandon` to get past a refused send:
-fix the send and wait for its result. A close also refuses while a member's
+or its current generation has no result after an older one had one. Never use `--abandon` to get past a refused send.
+A close also refuses while a member's
 newest reprompt from you was refused or started no generation. Each member is checked on its own,
 and a later note or an `--expect` of the member's older result does not answer that reprompt.
 Send a new reprompt, check that `team_send` says `started generation N` or

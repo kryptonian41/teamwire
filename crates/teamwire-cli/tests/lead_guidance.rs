@@ -1359,8 +1359,10 @@ fn a_standing_permission_covers_a_push_and_a_pull_request_and_nothing_else() {
             "When it names the member that pushes, go on and tell the user in one line. \
              Otherwise, ask",
             "Verify, the review round and a required closer still come first",
-            "A merge, force push, tag, release, deploy, push to a branch the team did not create, \
-             reply to a colleague or evidence refresh still needs a yes",
+            "The line covers a push to `origin` and a pull request in the same project as `origin`",
+            "Another remote, a pull request into the project a fork came from, a merge, force \
+             push, tag, release, deploy, push to a branch the team did not create, reply to a \
+             colleague or evidence refresh needs a yes",
             "Never edit its keys unless the user asks for that exact change",
         ],
     );
@@ -1375,6 +1377,8 @@ fn a_standing_permission_covers_a_push_and_a_pull_request_and_nothing_else() {
             "TEAMWIRE_STANDING_PULL_REQUEST = \"/path/to/repo-a\"",
             "another clone does not",
             "A member that no line names has no permission",
+            "a push to `origin`, and a pull request in the same project as `origin`",
+            "a push to another remote, a pull request into the project a fork came from",
             "An environment variable with a key's name allows nothing",
             "An AFK run never pushes",
         ],
