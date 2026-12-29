@@ -25,7 +25,9 @@ only. A merge is still asked about every time.
    - Beaten: a general policy language. Two actions do not need one.
 2. **`teamwire status <team>` prints one line per repository** of the team's
    members, such as
-   `standing permission in /path/to/repo-a: push a branch, open a pull request`.
+   `standing permission in /path/to/repo-a for api, web: push a branch, open a pull request`.
+   The line names the members that work in the repository and covers no other
+   member, because one team can work in several repositories.
    The command reads the file on every run, so a removed permission stops at
    once.
 3. **Only the text for a lead or the user has the line.** A caller that
@@ -39,9 +41,10 @@ only. A merge is still asked about every time.
    a folder inside a checkout and an empty value allow nothing, and each
    prints one warning.
 5. **The lead skill treats the line as the user's agreement, given in
-   advance.** The lead reads the line right before the push. With it, the lead
-   goes on and tells the user in one line. Without it, the lead asks. Verify,
-   the review round and a required closer still come first.
+   advance.** The lead reads the line right before the push. When it names the
+   member that pushes, the lead goes on and tells the user in one line.
+   Otherwise, the lead asks. Verify, the review round and a required closer
+   still come first.
 6. **An AFK run never pushes** (ADR 0025), so `status` prints no line for one.
 7. **An evidence refresh still asks.** The user decided that separately on
    2026-12-03, and a general permission does not replace a specific decision.

@@ -709,9 +709,12 @@ fn status_shows_one_standing_permission_line_per_repository_until_the_grant_goes
     assert_eq!(
         standing_lines(&run.out),
         [
-            format!("standing permission in {}: push a branch", a.display()),
             format!(
-                "standing permission in {}: push a branch, open a pull request",
+                "standing permission in {} for one: push a branch",
+                a.display()
+            ),
+            format!(
+                "standing permission in {} for two, three: push a branch, open a pull request",
                 b.display()
             ),
         ]
@@ -726,7 +729,7 @@ fn status_shows_one_standing_permission_line_per_repository_until_the_grant_goes
         .unwrap();
     let left = teamwire(&bed, &["status", "alpha"]).out;
     assert_eq!(standing_lines(&left).len(), 1, "{left}");
-    assert!(!left.contains(&format!("in {}:", a.display())), "{left}");
+    assert!(!left.contains(&format!("in {} for", a.display())), "{left}");
 
     // The file is read on every run, and a bad entry warns on stderr once.
     std::fs::write(

@@ -514,13 +514,15 @@ TEAMWIRE_STANDING_PULL_REQUEST = "/path/to/repo-a"
 ```
 
 `teamwire status <team>` then prints one line per repository that a member of
-the team works in:
+the team works in, with those members:
 
 ```
-standing permission in /path/to/repo-a: push a branch, open a pull request
-standing permission in /path/to/repo-b: push a branch
+standing permission in /path/to/repo-a for api, web: push a branch, open a pull request
+standing permission in /path/to/repo-b for docs: push a branch
 ```
 
+- **Only the named members are covered.** A member that no line names has no
+  permission, even when another member's line shows the same action.
 - **Each action stands alone.** In `repo-b` above, ask before the pull request.
 - **Matching.** A worktree of the named checkout matches, and another clone
   does not. A relative path, a path that does not exist, a folder inside a

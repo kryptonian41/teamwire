@@ -139,9 +139,8 @@ brief to files, run the planning check, then launch the plan reviewer alone
 from `teamwire preset plan-review`. When the user chose a plan-reviewer set, the set takes the place of the plan reviewer, from `teamwire preset plan-review-set`.
 Fix each finding that holds, contest one with a file the reviewer could
 read, and ask the user when the evidence is elsewhere. One review round reads each plan: one plan reviewer, or one plan-reviewer set.
-Never review the same plan twice, with one reviewer or with a set. Skip the
-plan reviewer for a team with one small, clear task. Fix the briefs once,
-then add the implementers with `teamwire launch --add`.
+Never review the same plan twice, with one reviewer or with a set.
+Fix the briefs once, then add the implementers with `teamwire launch --add`.
 
 **Settle the open questions.** With the user present, ask every question
 you would otherwise answer yourself, with your recommended answer: unclear
@@ -231,7 +230,7 @@ you write the briefs.
 
 ## Write the spec
 
-Start from `teamwire preset <name>`. Give every implementer `mode: worktree`, a `check` and `owns`, and a reader
+Give every implementer `mode: worktree`, a `check` and `owns`, and a reader
 `mode: pane`. Verify runs `check` with `sh -c`, so list paths in full, never
 in an unquoted variable. Add `.worktrees/` to `.gitignore` first.
 
@@ -502,10 +501,11 @@ That round is one reviewer, or one reviewer set and its reconciler.
    status is its last command's, and so is a pipe's: `verify | tee` returns
    `tee`'s 0. End with the test above. zsh keeps `$var` whole, so loop over
    a literal list: `rc=0; for r in api web; do teamwire verify <team> --role "$r" || rc=1; done; test "$rc" -eq 0`.
-5. **Open the pull requests once the user agrees.** A line `standing permission in <path>: <actions>`
+5. **Open the pull requests once the user agrees.** A line `standing permission in <path> for <members>: <actions>`
    in `teamwire status <team>` is that agreement, given in advance, for those
-   actions. Run it right before the push. With the line, go on and tell the
-   user in one line. Without it, ask. Verify, the review round and a required
+   actions. The line covers only the members it names. Run the command right
+   before the push. When it names the member that pushes, go on and tell the
+   user in one line. Otherwise, ask. Verify, the review round and a required
    closer still come first. A merge, force push, tag, release, deploy, push to
    a branch the team did not create, reply to a colleague or evidence refresh
    still needs a yes. Never edit its keys unless the user asks for that exact

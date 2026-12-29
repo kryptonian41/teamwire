@@ -1352,10 +1352,12 @@ fn a_standing_permission_covers_a_push_and_a_pull_request_and_nothing_else() {
         "step 5",
         &step,
         &[
-            "`standing permission in <path>: <actions>`",
+            "`standing permission in <path> for <members>: <actions>`",
+            "The line covers only the members it names",
             "is that agreement, given in advance, for those actions",
             "right before the push",
-            "Without it, ask",
+            "When it names the member that pushes, go on and tell the user in one line. \
+             Otherwise, ask",
             "Verify, the review round and a required closer still come first",
             "A merge, force push, tag, release, deploy, push to a branch the team did not create, \
              reply to a colleague or evidence refresh still needs a yes",
@@ -1372,6 +1374,7 @@ fn a_standing_permission_covers_a_push_and_a_pull_request_and_nothing_else() {
             "TEAMWIRE_STANDING_PUSH = \"/path/to/repo-a,/path/to/repo-b\"",
             "TEAMWIRE_STANDING_PULL_REQUEST = \"/path/to/repo-a\"",
             "another clone does not",
+            "A member that no line names has no permission",
             "An environment variable with a key's name allows nothing",
             "An AFK run never pushes",
         ],

@@ -155,8 +155,9 @@ fn render(view: &StatusView, role: Option<&Role>, grants: &[Grant]) -> String {
     }
     for grant in grants {
         out.push(format!(
-            "standing permission in {}: {}",
+            "standing permission in {} for {}: {}",
             grant.path,
+            grant.members.join(", "),
             grant.actions.join(", ")
         ));
     }
@@ -357,16 +358,16 @@ fn standing_of(home: &Path, team: &TeamName, view: &StatusView, wiring: &Wiring)
     if claims_member(&caller_env(None)) || view.afk.is_some() || unreadable(view) {
         return Standing::default();
     }
-    let dirs = Store::open_read_only(home, team).and_then(|store| {
+    let members = Store::open_read_only(home, team).and_then(|store| {
         let members = store.read(|tx| tx.members()?.all_or_corrupt())?;
         Ok(members
             .into_iter()
             .filter(|m| m.state != MemberState::Removed)
-            .map(|m| m.cwd)
+            .map(|m| (m.role.to_string(), m.cwd))
             .collect::<Vec<_>>())
     });
-    match dirs {
-        Ok(dirs) => standing(home, wiring.platform.as_ref(), &dirs),
+    match members {
+        Ok(members) => standing(home, wiring.platform.as_ref(), &members),
         Err(e) => Standing {
             warnings: vec![format!("the standing permissions could not be read: {e}")],
             ..Standing::default()

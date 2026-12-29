@@ -354,11 +354,14 @@ the member's `current_tool`, `{"name", "started_at": "<RFC 3339>",
 **Standing permissions** (ADR 0074). The text of `status <team>` has one line
 after the lead's line for each repository that a member works in and that the
 user allowed an action in:
-`standing permission in <path>: push a branch, open a pull request`. `<path>`
-is the path as the user wrote it. The line names only the allowed actions, in
-that order. Two keys in `$TEAMWIRE_HOME/config.toml` hold the permissions,
-one per action, each a comma-separated list of absolute checkout paths.
-Spaces around a path are dropped:
+`standing permission in <path> for <roles>: push a branch, open a pull request`.
+`<path>` is the path as the user wrote it. `<roles>` names the members that
+work in that repository, such as `api, web`, and the permission covers no
+other member. The line names only the allowed actions, in that order.
+
+Two keys in `$TEAMWIRE_HOME/config.toml` hold the permissions, one per
+action, each a comma-separated list of absolute checkout paths. Spaces around
+a path are dropped:
 
 ```toml
 TEAMWIRE_STANDING_PUSH = "/path/to/repo-a,/path/to/repo-b"

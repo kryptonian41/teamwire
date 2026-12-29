@@ -5,7 +5,6 @@
 //! stops at once. An entry this file cannot match to a checkout grants
 //! nothing: a wrong "no" costs one question, a wrong "yes" a push.
 
-use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use teamwire_core::Platform;
@@ -33,13 +32,19 @@ pub(crate) struct Standing {
 pub(crate) struct Grant {
     /// The path as the user wrote it first.
     pub(crate) path: String,
+    /// The members that work in the repository, in the order given.
+    pub(crate) members: Vec<String>,
     pub(crate) actions: Vec<&'static str>,
 }
 
-/// The grants for the repositories that `dirs` are in. Two paths are the same
+/// The grants for `members`, each a role with the folder it works in. Two paths are the same
 /// repository when they share one `.git` folder, the fact sheet's rule, so a
 /// worktree matches its checkout and another clone does not.
-pub(crate) fn standing(home: &Path, platform: &dyn Platform, dirs: &[PathBuf]) -> Standing {
+pub(crate) fn standing(
+    home: &Path,
+    platform: &dyn Platform,
+    members: &[(String, PathBuf)],
+) -> Standing {
     let mut out = Standing::default();
     let Ok(file) = std::fs::read_to_string(home.join("config.toml")) else {
         return out;
@@ -78,6 +83,7 @@ pub(crate) fn standing(home: &Path, platform: &dyn Platform, dirs: &[PathBuf]) -
                     repo.key,
                     Grant {
                         path: path.to_owned(),
+                        members: Vec::new(),
                         actions: vec![action],
                     },
                 )),
@@ -87,16 +93,18 @@ pub(crate) fn standing(home: &Path, platform: &dyn Platform, dirs: &[PathBuf]) -
     if allowed.is_empty() {
         return out;
     }
-    let asked: HashSet<String> = dirs
-        .iter()
-        .collect::<HashSet<_>>()
-        .into_iter()
-        .filter_map(|dir| Some(repo_of(platform, dir)?.key))
-        .collect();
+    for (role, dir) in members {
+        let Some(repo) = repo_of(platform, dir) else {
+            continue;
+        };
+        if let Some((_, grant)) = allowed.iter_mut().find(|(k, _)| *k == repo.key) {
+            grant.members.push(role.clone());
+        }
+    }
     out.grants = allowed
         .into_iter()
-        .filter(|(key, _)| asked.contains(key))
         .map(|(_, grant)| grant)
+        .filter(|grant| !grant.members.is_empty())
         .collect();
     out
 }
@@ -177,14 +185,24 @@ mod tests {
                 .unwrap();
         }
 
-        fn read(&self, dirs: &[PathBuf]) -> Standing {
-            standing(self.dir.path(), teamwire_platform::native().as_ref(), dirs)
+        /// The permissions for `members`, each a role with its folder's name.
+        fn read(&self, members: &[(&str, &str)]) -> Standing {
+            let members: Vec<(String, PathBuf)> = members
+                .iter()
+                .map(|(role, name)| ((*role).to_owned(), self.path(name)))
+                .collect();
+            standing(
+                self.dir.path(),
+                teamwire_platform::native().as_ref(),
+                &members,
+            )
         }
     }
 
-    fn grant(path: &str, actions: &[&'static str]) -> Grant {
+    fn grant(path: &str, members: &[&str], actions: &[&'static str]) -> Grant {
         Grant {
             path: path.to_owned(),
+            members: members.iter().map(|m| (*m).to_owned()).collect(),
             actions: actions.to_vec(),
         }
     }
@@ -197,31 +215,43 @@ mod tests {
         bed.git("a", &["clone", "-q", ".", "../b"]);
         bed.config(&format!("{PUSH} = \"{}\"\n", bed.text("a")));
 
-        let got = bed.read(&[bed.path("wt")]);
-        assert_eq!(got.grants, [grant(&bed.text("a"), &["push a branch"])]);
+        let got = bed.read(&[("api", "wt"), ("db", "b")]);
+        assert_eq!(
+            got.grants,
+            [grant(&bed.text("a"), &["api"], &["push a branch"])]
+        );
         assert_eq!(got.warnings, [""; 0]);
-        assert_eq!(bed.read(&[bed.path("b")]), Standing::default());
+        assert_eq!(bed.read(&[("db", "b")]), Standing::default());
 
         // The other way round: the user may name a worktree.
         bed.config(&format!("{PUSH} = \"{}\"\n", bed.text("wt")));
-        let got = bed.read(&[bed.path("a")]);
-        assert_eq!(got.grants, [grant(&bed.text("wt"), &["push a branch"])]);
+        let got = bed.read(&[("web", "a")]);
+        assert_eq!(
+            got.grants,
+            [grant(&bed.text("wt"), &["web"], &["push a branch"])]
+        );
     }
 
     #[test]
     fn both_keys_make_one_grant_per_repository_and_spaces_are_dropped() {
         let bed = Bed::new();
-        let dirs = [bed.repo("a"), bed.repo("b c"), bed.path("a"), bed.repo("d")];
+        for name in ["a", "b c", "d"] {
+            bed.repo(name);
+        }
         let (a, b) = (bed.text("a"), bed.text("b c"));
         bed.config(&format!(
             "{PULL_REQUEST} = \"{a}\"\n{PUSH} = \"  {b} ,, {a}  ,\"\n"
         ));
-        let got = bed.read(&dirs);
+        let got = bed.read(&[("one", "a"), ("two", "b c"), ("three", "a"), ("four", "d")]);
         assert_eq!(
             got.grants,
             [
-                grant(&b, &["push a branch"]),
-                grant(&a, &["push a branch", "open a pull request"]),
+                grant(&b, &["two"], &["push a branch"]),
+                grant(
+                    &a,
+                    &["one", "three"],
+                    &["push a branch", "open a pull request"]
+                ),
             ]
         );
         assert_eq!(got.warnings, [""; 0]);
@@ -231,7 +261,7 @@ mod tests {
     /// and gives one warning that names the key and holds `named`.
     fn assert_one_warning(bed: &Bed, value: &str, named: &str) {
         bed.config(&format!("{PUSH} = {value}\n"));
-        let got = bed.read(&[bed.path("a")]);
+        let got = bed.read(&[("api", "a")]);
         assert_eq!(got.grants, [], "{value}");
         assert_eq!(got.warnings.len(), 1, "{value}: {:?}", got.warnings);
         let warning = got.warnings.first().unwrap();
@@ -264,17 +294,20 @@ mod tests {
     #[test]
     fn a_bad_entry_leaves_the_good_ones_and_no_key_gives_nothing() {
         let bed = Bed::new();
-        let a = bed.repo("a");
-        assert_eq!(bed.read(std::slice::from_ref(&a)), Standing::default());
+        bed.repo("a");
+        assert_eq!(bed.read(&[("api", "a")]), Standing::default());
         bed.config(&format!(
             "# {PUSH} = \"{}\"\nOTHER = \"x\"\n",
             bed.text("a")
         ));
-        assert_eq!(bed.read(std::slice::from_ref(&a)), Standing::default());
+        assert_eq!(bed.read(&[("api", "a")]), Standing::default());
 
         bed.config(&format!("{PUSH} = \"nope,{}\"\n", bed.text("a")));
-        let got = bed.read(&[a, bed.path("gone")]);
-        assert_eq!(got.grants, [grant(&bed.text("a"), &["push a branch"])]);
+        let got = bed.read(&[("api", "a"), ("web", "gone")]);
+        assert_eq!(
+            got.grants,
+            [grant(&bed.text("a"), &["api"], &["push a branch"])]
+        );
         assert_eq!(got.warnings.len(), 1, "{:?}", got.warnings);
     }
 }
