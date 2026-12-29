@@ -4,9 +4,10 @@ runner.py writes result.json into the run folder, and leaks.py writes leaks.json
 technical reason is no result of its setup and must be repeated. A run that reached its spending or time
 limit is a result: it is graded as it stands, and the person who packs or grades it is told.
 
-A session that went silent is either. The refusal prints its last screen and its API errors. Someone reads them
-and writes ruling.txt into the run folder, one line: `no: <reason>` after an API or login error, so the run is
-repeated, or `yes: <reason>` when the setup gave up, so the run counts and did not finish.
+Two ends can be either: a session went silent, or a limit stopped a run that had API or login errors in any of its
+transcripts. The refusal prints the evidence. Someone reads it and writes ruling.txt into the run folder, one line:
+`no: <reason>` when the errors stopped the work, so the run is repeated, or `yes: <reason>` when the setup itself
+did not finish, so the run counts.
 """
 import json
 import os
@@ -37,15 +38,20 @@ def ruling(folder):
     return m.group(1) == "yes", m.group(2)
 
 
+def needs_ruling(result):
+    return result.get("end") == "silent" or result.get("end") == "limit" and bool(result.get("api_errors"))
+
+
 def of_result(result, ruled=None):
-    """The reasons that result.json holds, with the ruling on a run that went silent."""
+    """The reasons that result.json holds, with the ruling on a run that needs one."""
     found = []
-    if result.get("end") == "silent":
+    if needs_ruling(result):
+        errors = result.get("api_errors") or []
         if ruled is None:
-            found.append("%s. Read the evidence and write %s into the run folder.\n  API errors: %s\n  last screen:\n%s" % (
-                result.get("ended"), RULING, json.dumps(result.get("api_errors") or "none"), result.get("last_screen")))
+            found.append("%s. Read the evidence and write %s into the run folder.\n  API errors: %d, the last ones: %s\n  last screen:\n%s" % (
+                result.get("ended"), RULING, len(errors), json.dumps(errors[-5:]), result.get("last_screen", "not kept")))
         elif not ruled[0]:
-            found.append("it went silent for a technical reason: %s" % ruled[1])
+            found.append("it stopped for a technical reason: %s" % ruled[1])
     elif result.get("end") not in ("finished", "limit"):
         found.append("it ended for a technical reason: %s" % result.get("ended"))
     others = [m for m in result.get("models") or [] if m != walls.MODEL]
@@ -80,6 +86,6 @@ def require(run_dir):
     if found:
         raise SystemExit("error: the run %s does not count, repeat it:\n%s" % (run_dir, "\n".join("  " + r for r in found)))
     result = _read(run_dir, RESULT)
-    if result["end"] == "silent":
+    if needs_ruling(result):
         return "did not finish: %s (ruling: %s)" % (result.get("ended"), ruling(run_dir)[1])
     return "did not finish: %s" % result.get("ended") if result["end"] == "limit" else ""

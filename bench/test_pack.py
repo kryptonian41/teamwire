@@ -162,6 +162,10 @@ class Pack(unittest.TestCase):
             self.pack()
         self.assertIn("did not finish: session builder went silent", printed.getvalue())
         self.assertIn("it waited for an answer", printed.getvalue())
+        g.ended(self.session, "session", self.target, ruling="yes: one error early on, and it worked for hours after it", **g.LIMITED)
+        with contextlib.redirect_stdout(io.StringIO()) as printed:
+            self.pack()
+        self.assertIn("did not finish: time limit reached (ruling: one error early on", printed.getvalue())
 
 
 if __name__ == "__main__":

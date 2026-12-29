@@ -35,12 +35,13 @@ def main():
             f.write(json.dumps({"type": kind, "cwd": os.getcwd(), "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime()),
                                 "message": message}) + "\n")
 
-    with open(args["--settings"]) as f:
+    with open(os.path.join(os.environ["CLAUDE_CONFIG_DIR"], "settings.json")) as f:
         stop = json.load(f)["hooks"]["Stop"][0]["hooks"][0]["command"]
     tty.setraw(0, termios.TCSANOW)
     turn = 0
     while True:
-        sys.stdout.write("\x1b[?2004h\r\n\u276f ")
+        rule = "\u2500" * 40
+        sys.stdout.write("\x1b[?2004h\r\n%s\r\n\u276f \r\n%s\r\n  bypass permissions on\r\n" % (rule, rule))
         sys.stdout.flush()
         text = read_message()
         turn += 1
@@ -71,7 +72,7 @@ def main():
         time.sleep(1)
         with open(re.search(r"done into the file (\S+)", text).group(1), "w") as f:
             f.write("done\n")
-        subprocess.run(stop, shell=True)
+        subprocess.run(stop, shell=True, input=json.dumps({"session_id": args["--session-id"]}), universal_newlines=True)
 
 
 if __name__ == "__main__":

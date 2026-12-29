@@ -21,6 +21,7 @@ import argparse
 import datetime
 import json
 import os
+import re
 import shutil
 import sqlite3
 import subprocess
@@ -32,6 +33,7 @@ import uuid
 import clone as clonemod
 import common
 import cost
+import leaks
 import runcheck
 import taskfile
 import walls
@@ -98,22 +100,35 @@ class LimitReached(RunEnded):
 
 
 class WentSilent(RunEnded):
-    """A session stopped without finishing. The evidence tells an API failure from a setup that gave up."""
+    """A session stopped without finishing. Its screen and the API errors tell a failure from a setup that gave up."""
 
-    def __init__(self, text, screen, errors):
+    def __init__(self, text, screen):
         super().__init__(text)
-        self.screen, self.errors = screen, errors
+        self.screen = screen
 
 
 def now():
     return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-class Driver:
-    """Starts sessions inside the walls, types into them, and waits for them within the limits."""
+def at_prompt(screen):
+    """Does the screen show Claude Code's empty input box, and no question? A question also has a pointer:
+    text that is pasted there would answer it. The box is a pointer line with a drawn line right under it."""
+    last = [l.strip(" \u2502\u00a0") for l in screen.splitlines() if l.strip()][-8:]
+    if any(re.match(r"\u276f\s*\d+\.", l) or re.search(r"Enter to confirm|Esc to cancel", l) for l in last):
+        return False
+    return any(l.startswith("\u276f") and re.fullmatch("\u2500{3,}", below) for l, below in zip(last, last[1:]))
 
-    def __init__(self, w, cap_usd, max_hours, claude="claude", log=print):
-        self.w, self.cap, self.claude, self.log = w, cap_usd, claude, log
+
+class Driver:
+    """Starts sessions inside the walls, types into them, and waits for them within the limits.
+
+    `one_model` ends the run when any session answers on another model. Such a run does not count, so it
+    must not cost its whole limit.
+    """
+
+    def __init__(self, w, cap_usd, max_hours, claude="claude", log=print, one_model=False):
+        self.w, self.cap, self.claude, self.log, self.one_model = w, cap_usd, claude, log, one_model
         self.deadline = time.time() + max_hours * 3600
         self.ctl = os.path.join(w.box, "ctl")
         self.socket = os.path.join(w.box, "tmp", "tmux.sock")
@@ -130,37 +145,49 @@ class Driver:
             raise RunEnded("tmux %s failed: %s" % (args[0], r.stderr.strip()))
         return r.stdout
 
-    def screen(self, name):
-        return self.tmux("capture-pane", "-p", "-t", name, check=False)
+    def pane(self, sid):
+        """The tmux pane that runs this session, or None. The lead's members have panes beside it, and a handoff moves it."""
+        return self.tmux("list-panes", "-a", "-f", "#{m:*--session-id %s*,#{pane_start_command}}" % sid, "-F", "#{pane_id}",
+                         check=False).strip() or None
 
-    def alive(self, name):
-        return name in self.tmux("list-sessions", "-F", "#{session_name}", check=False).split()
+    def screen(self, sid):
+        pane = self.pane(sid)
+        return self.tmux("capture-pane", "-p", "-t", pane, check=False) if pane else None
+
+    def newest(self, sid):
+        """The session that leads now, after any handoff of the session `sid`."""
+        try:
+            return lead_sessions(self.w.env["TEAMWIRE_HOME"], sid)[-1]
+        except sqlite3.Error:  # teamwire is writing its database: the next look will do
+            return sid
 
     def start(self, name, patience_s=90):
         """Open an interactive session in a tmux session called `name`. Returns its session id."""
         sid = str(uuid.uuid4())
-        settings = os.path.join(self.ctl, name + "-settings.json")
-        with open(settings, "w") as f:
-            json.dump({"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "touch '%s'" % self.stop_file(name)}]}]}}, f)
         self.tmux("new-session", "-d", "-s", name, "-x", "200", "-y", "50", "-c", os.path.join(self.w.run_dir, "clone"),
-                  self.claude, "--session-id", sid, "--settings", settings, "--permission-mode", "bypassPermissions",
+                  self.claude, "--session-id", sid, "--permission-mode", "bypassPermissions",
                   "--model", walls.MODEL, "--effort", walls.EFFORT)
         self.log("session %s started; watch it with: tmux -S %s attach -r -t %s" % (name, self.socket, name))
         old, end = None, time.time() + patience_s
         while time.time() < end:
-            screen = self.screen(name)
-            if not self.alive(name):
+            screen = self.screen(sid)
+            if screen is None:
                 raise RunEnded("session %s ended at its start. Its last screen:\n%s" % (name, old))
-            if "\u276f" in screen and screen == old:
+            if at_prompt(screen) and screen == old:
                 break
             old = screen
             time.sleep(1.5)
         else:
-            raise RunEnded("session %s showed no prompt within %d seconds. Its screen:\n%s" % (name, patience_s, old))
+            raise RunEnded("session %s showed no empty input box within %d seconds. It may ask a question. Its screen:\n%s" % (
+                name, patience_s, old))
         return sid
 
-    def stop_file(self, name):
-        return os.path.join(self.ctl, name + "-stopped")
+    def stopped_at(self, sid):
+        """When the session last ended a turn, or 0."""
+        try:
+            return os.path.getmtime(walls.turn_marker(self.w.box, sid))
+        except OSError:
+            return 0
 
     def transcript(self, sid):
         for p in cost.run_transcripts(self.w.run_dir):
@@ -170,20 +197,22 @@ class Driver:
 
     def send(self, name, sid, text):
         """Paste a message as one block, submit it, and see it arrive in the session's transcript."""
-        if os.path.exists(self.stop_file(name)):
-            os.remove(self.stop_file(name))
-        before = self._size(sid)
+        if self.stopped_at(sid):
+            os.remove(walls.turn_marker(self.w.box, sid))
+        before, pane = self._size(sid), self.pane(sid)
+        if not pane:
+            raise RunEnded("session %s is gone" % name)
         self.tmux("load-buffer", "-b", "message", "-", text=text)
-        self.tmux("paste-buffer", "-p", "-d", "-b", "message", "-t", name)
+        self.tmux("paste-buffer", "-p", "-d", "-b", "message", "-t", pane)
         for _ in range(4):
             time.sleep(2)
-            self.tmux("send-keys", "-t", name, "Enter")
+            self.tmux("send-keys", "-t", pane, "Enter")
             end = time.time() + 15
             while time.time() < end:
                 if self._size(sid) > before:
                     return
                 time.sleep(1)
-        raise RunEnded("session %s did not take the message. Its screen:\n%s" % (name, self.screen(name)))
+        raise RunEnded("session %s did not take the message. Its screen:\n%s" % (name, self.screen(sid)))
 
     def _size(self, sid):
         p = self.transcript(sid)
@@ -192,6 +221,7 @@ class Driver:
     def price(self):
         priced = cost.price_run(cost.run_transcripts(self.w.run_dir), self.prices)
         self.spent, self.models = priced["total_usd"], {m: round(v["usd"], 4) for m, v in priced["by_model"].items()}
+        return priced
 
     def check_limits(self):
         if time.time() > self.deadline:
@@ -199,9 +229,13 @@ class Driver:
         if time.time() < self.next_price:
             return
         try:
-            self.price()
+            priced = self.price()
         except common.PriceError as e:
             raise RunEnded("no spending limit is possible: %s" % e)
+        for f in priced["files"] if self.one_model else []:
+            others = [m for m in f["models"] if m != walls.MODEL]
+            if others:
+                raise RunEnded("a session answered on another model, %s: %s" % (", ".join(others), os.path.relpath(f["path"], self.w.box)))
         self.next_price = time.time() + 20
         if int(self.spent // 2) > self.shown:
             self.shown = int(self.spent // 2)
@@ -210,20 +244,28 @@ class Driver:
             raise LimitReached("spending limit reached: $%.2f of $%.2f" % (self.spent, self.cap))
 
     def wait(self, name, sid, done):
-        """Until the session has written `done` and its turn has ended. A silent session gets a reminder."""
+        """Until the session has written `done` and has ended the turn in which it did. A silent session gets a
+        reminder. A lead ends a turn each time it waits for members, so an older end of a turn proves nothing.
+        A lead that hands off is followed to its new session."""
         nudges, active = 0, time.time()
         while True:
             self.check_limits()
-            stopped = os.path.exists(self.stop_file(name))
-            if os.path.exists(done) and (stopped or time.time() - os.path.getmtime(done) > 300):
+            stopped = self.stopped_at(sid)
+            if os.path.exists(done) and (stopped >= os.path.getmtime(done) or time.time() - os.path.getmtime(done) > 300):
                 return
-            if not self.alive(name):
+            quiet = time.time() - max([active] + [os.path.getmtime(p) for p in cost.run_transcripts(self.w.run_dir)]) > IDLE_S
+            gone = not self.pane(sid)
+            if gone or quiet:
+                follower = self.newest(sid)
+                if follower != sid:
+                    self.log("%s %s handed off to session %s" % (now(), name, follower))
+                    sid, active = follower, time.time()
+                    continue
+            if gone:
                 raise RunEnded("session %s is gone" % name)
-            newest = max([os.path.getmtime(p) for p in cost.run_transcripts(self.w.run_dir)] or [0])
-            if stopped and time.time() - max(newest, active) > IDLE_S:
+            if stopped and quiet:
                 if nudges == NUDGES:
-                    raise WentSilent("session %s went silent after %d reminders" % (name, NUDGES), self.screen(name),
-                                     api_errors(self.transcript(sid)))
+                    raise WentSilent("session %s went silent after %d reminders" % (name, NUDGES), self.screen(sid))
                 nudges, active = nudges + 1, time.time()
                 self.log("%s reminder %d to %s" % (now(), nudges, name))
                 self.send(name, sid, NUDGE % done)
@@ -268,34 +310,35 @@ def words_written(path):
     return total
 
 
-def api_errors(path):
-    """The last five API and login errors in a transcript, as "time kind: text"."""
+def api_errors(paths):
+    """Every API and login error in these transcripts, in order, as "time session kind: text"."""
     found = []
-    with open(path, errors="replace") as f:
-        for line in f:
-            try:
-                o = json.loads(line)
-            except ValueError:
-                continue
-            if o.get("type") == "assistant" and o.get("isApiErrorMessage"):
-                kind, text = o.get("error"), " ".join(b.get("text", "") for b in o["message"].get("content") or [])
-            elif o.get("type") == "system" and o.get("subtype") == "api_error":  # Claude Code tried again after this one
-                e = o.get("error") if isinstance(o.get("error"), dict) else {}
-                kind, text = "retried", e.get("formatted") or e.get("message")
-            else:
-                continue
-            found.append("%s %s: %s" % (o.get("timestamp"), kind, str(text)[:300]))
-    return found[-5:]
+    for _, path, _, o in leaks.records(paths):
+        if o.get("type") == "assistant" and o.get("isApiErrorMessage"):
+            kind, text = o.get("error"), " ".join(b.get("text", "") for b in o["message"].get("content") or [])
+        elif o.get("type") == "system" and o.get("subtype") == "api_error":  # Claude Code tried again after this one
+            e = o.get("error") if isinstance(o.get("error"), dict) else {}
+            kind, text = "retried", e.get("formatted") or e.get("message")
+        else:
+            continue
+        found.append("%s %s %s: %s" % (o.get("timestamp"), os.path.basename(path)[:-6], kind, str(text)[:300]))
+    return found
 
 
 def models_used(paths):
     """Every model that answered in these transcripts. Apart from the price, which stops at a model without one."""
-    return sorted({model for p in paths for _, model, _, _, _ in common.assistant_records(p)})
+    found = set()
+    for p in paths:
+        try:
+            found.update(model for _, model, _, _, _ in common.assistant_records(p))
+        except common.PriceError:
+            found.add("a model that the transcript does not name")
+    return sorted(found)
 
 
-def members_launched(twhome):
-    """How many members the lead's teams started, open and closed teams together. teamwire keeps one database per team."""
-    total = 0
+def team_rows(twhome, query):
+    """The rows of `query` from every team of the run, open and closed. teamwire keeps one database per team."""
+    rows = []
     for folder in ("teams", "archive"):
         root = os.path.join(twhome, folder)
         for team in sorted(os.listdir(root)) if os.path.isdir(root) else []:
@@ -307,10 +350,32 @@ def members_launched(twhome):
                         shutil.copy(os.path.join(root, team, name), tmp)
                 db = sqlite3.connect(os.path.join(tmp, "team.db"))
                 try:
-                    total += db.execute("SELECT count(*) FROM members WHERE session_id IS NOT NULL AND state IN ('started', 'removed')").fetchone()[0]
+                    rows += db.execute(query).fetchall()
                 finally:
                     db.close()
-    return total
+    return rows
+
+
+def members_launched(twhome):
+    """How many members the lead's teams started."""
+    return len(team_rows(twhome, "SELECT role FROM members WHERE session_id IS NOT NULL AND state IN ('started', 'removed')"))
+
+
+def lead_sessions(twhome, first):
+    """The session `first` and each one that took over the lead from it, in order."""
+    events = [json.loads(d) for d, in team_rows(twhome, "SELECT data FROM events WHERE type = 'team.lead_adopted' ORDER BY seq")]
+    after, chain = {e.get("old_session"): e.get("new_session") for e in events}, [first]
+    while after.get(chain[-1]) and after[chain[-1]] not in chain:
+        chain.append(after[chain[-1]])
+    return chain
+
+
+def read_verdict(path):
+    """FIX, CLEAN or another word from the report's first line, or None when it gives no verdict. Markdown around it is fine."""
+    with open(path) as f:
+        first = f.read().lstrip().split("\n")[0]
+    m = re.match(r"[\s#>*_`-]*VERDICT[*_`]*\s*:[\s*_`]*(\w+)", first, re.I)
+    return m.group(1).upper() if m else None
 
 
 def fill(text, **values):
@@ -331,11 +396,10 @@ def run_session(d, task, brief, rules, info):
     for n in range(1, FIX_ROUNDS + 1):
         if not os.path.exists(report):
             raise RunEnded("the reviewer wrote no report")
-        with open(report) as f:
-            verdict = f.readline().strip().upper()
-        info["reviewed"] = info["reviewed"] or verdict.startswith("VERDICT:")
-        d.log("%s report %d: %s" % (now(), n, verdict))
-        if verdict == "VERDICT: CLEAN":
+        verdict = read_verdict(report)
+        info["reviewed"] = info["reviewed"] or verdict is not None
+        d.log("%s report %d: %s" % (now(), n, verdict or "no verdict in its first line"))
+        if verdict == "CLEAN":
             break
         d.turn("builder", builder, "fix-%d" % n, fill(FIX, report=report, n=n, of=FIX_ROUNDS))
         info["fix_rounds"] = n
@@ -384,27 +448,29 @@ def run_task(setup, task_file, brief_path, root, cap_usd, max_hours, rehearse=Fa
     awake = subprocess.Popen(["/usr/bin/caffeinate", "-ims", "-w", str(os.getpid())])
     try:
         with walls.Walls(run_dir, task) as w:
-            d = Driver(w, cap_usd, max_hours, stand_in(w) if rehearse else "claude", log)
+            d = Driver(w, cap_usd, max_hours, stand_in(w) if rehearse else "claude", log, one_model=True)
             try:
                 {"session": run_session, "team": run_team}[setup](d, task, brief, rules, info)
                 info.update(end="finished", ended="finished")
             except LimitReached as e:
                 info.update(end="limit", ended=str(e))
             except WentSilent as e:
-                info.update(end="silent", ended=str(e), last_screen=e.screen, api_errors=e.errors)
+                info.update(end="silent", ended=str(e), last_screen=e.screen)
             except RunEnded as e:
                 info.update(end="technical", ended=str(e))
             finally:
-                main = d.transcript(info["main"]) if "main" in info else None
                 d.end()
+            leads = [info["main"]] if "main" in info else []
             if setup == "team":
                 try:
                     info["members"] = members_launched(w.env["TEAMWIRE_HOME"])
+                    leads = lead_sessions(w.env["TEAMWIRE_HOME"], leads[0]) if leads else []
                 except sqlite3.Error as e:
                     info["members"] = None
-                    log("cannot count the members: %s" % e)
-            info.update(models=models_used(cost.run_transcripts(run_dir)), usd=round(d.spent, 4), usd_by_model=d.models, seconds=round(time.time() - begin), ended_at=now(),
-                        words_to_user=words_written(main) if main else 0,
+                    log("cannot read teamwire's database: %s" % e)
+            paths = cost.run_transcripts(run_dir)
+            info.update(models=models_used(paths), api_errors=api_errors(paths), usd=round(d.spent, 4), usd_by_model=d.models, seconds=round(time.time() - begin), ended_at=now(),
+                        words_to_user=sum(words_written(p) for p in map(d.transcript, leads) if p),
                         commits=len(common.git(clone, "rev-list", "%s..bench" % start).split()),
                         uncommitted=bool(common.git(clone, "status", "--porcelain").strip()))
     finally:

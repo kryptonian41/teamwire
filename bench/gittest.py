@@ -66,14 +66,17 @@ def ended(run_dir, setup, target, leaks=0, **changes):
 
 SILENT = {"end": "silent", "ended": "session builder went silent after 2 reminders", "last_screen": "> _", "reviewed": False,
           "api_errors": ["10:00 rate_limit: You've hit your limit"]}
+LIMITED = {"end": "limit", "ended": "time limit reached", "api_errors": ["10:00 rate_limit: You've hit your limit"]}
 # Every kind of run that does not count: (setup, what is wrong, a part of the refusal).
 UNCOUNTED = (
     ("session", {"end": "technical", "ended": "session builder is gone"}, "technical reason: session builder is gone"),
     ("session", {"models": ["claude-opus-4-8", walls.MODEL]}, "another model than %s: claude-opus-4-8" % walls.MODEL),
     ("session", {"models": []}, "another model"),
-    ("session", SILENT, "API errors: [\"10:00 rate_limit: You've hit your limit\"]"),
+    ("session", SILENT, "API errors: 1, the last ones: [\"10:00 rate_limit: You've hit your limit\"]"),
     ("session", SILENT, "last screen:\n> _"),
     ("session", dict(SILENT, ruling="no: the login had ended"), "technical reason: the login had ended"),
+    ("session", LIMITED, "time limit reached. Read the evidence"),
+    ("session", dict(LIMITED, ruling="no: the account had no usage left"), "technical reason: the account had no usage left"),
     ("session", {"reviewed": False}, "reviewer did no review"),
     ("team", {"members": 0}, "launched no member"),
     ("team", {"members": 0, "end": "limit", "ended": "time limit reached"}, "launched no member"),
