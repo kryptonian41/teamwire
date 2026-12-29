@@ -299,6 +299,7 @@ def run_task_tests(task, clone, out, timeout):
     if os.path.exists(report):
         os.remove(report)
     command = task["test"].replace("{files}", " ".join(shlex.quote(p) for p in task["test_files"])).replace("{junit}", shlex.quote(report))
+    command = command.replace("{tests}", " ".join(shlex.quote(t) for t in task["tests"]))
     code, _ = run(["/bin/sh", "-c", command], clone, os.path.join(out, "raw-test.txt"), timeout)
     if code is None:
         problems.append("the test command timed out")
@@ -309,6 +310,8 @@ def run_task_tests(task, clone, out, timeout):
             results = parse_junit(f.read())
     except (OSError, ET.ParseError) as e:
         problems.append("no usable JUnit report: %s" % e)
+    if len(results) < len(task["tests"]):
+        problems.append("%d tests are listed and %d ran" % (len(task["tests"]), len(results)))
     return results, problems, {}
 
 
@@ -436,6 +439,8 @@ def cmd_reference(a):
         dest = os.path.join(os.path.realpath(base), "clone")
         if a.commit:
             cherry_picked_clone(a.repo, commits, dest)
+        elif task["file"]:
+            taskfile.checkout_ends(task["file"], dest)
         else:
             checkout_clone(a.repo, commits[0], dest)
         if task["file"]:

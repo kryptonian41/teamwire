@@ -89,8 +89,8 @@ def squeeze(text):
 def distinctive_lines(repo, base, target, brief):
     """{line without white space: line} for the added lines that only the real change can have supplied.
 
-    Left out: short lines, generated files, lines that the brief or any file of the start commit holds,
-    and small edits of an existing line, which a run makes with one search and replace.
+    Left out: short lines, generated files, lines that the brief, the start patch or any file of the start
+    commit holds, and small edits of an existing line, which a run makes with one search and replace.
     """
     found, removed, added, generated = {}, [], [], False
 
@@ -177,7 +177,11 @@ def search_change(paths, task, brief):
     for sha in common.git(repo, "rev-list", "--all", target, "--not", base).split():
         later.setdefault(sha[:7], []).append(sha)
     pull = pull_request_pattern(task["pull_request"]) if task["pull_request"] else None
-    lines = distinctive_lines(repo, base, target, brief)
+    given = brief
+    if task["start_patch"]:
+        with open(task["start_patch"], errors="replace") as f:
+            given += "\n" + "\n".join(l[1:] for l in f if l.startswith("+"))
+    lines = distinctive_lines(repo, base, target, given)
     hits, written = {}, ""  # written: all that the run's sessions wrote so far, without white space
     for _, path, n, o in records(paths):
         own = o.get("type") == "assistant"

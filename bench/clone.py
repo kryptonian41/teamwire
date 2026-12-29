@@ -114,7 +114,7 @@ def task_range(repo, base, target):
     return base, target
 
 
-def write_run_files(base, clone, task, setup, parent, commits, target=None):
+def write_run_files(base, clone, task, setup, parent, commits, target=None, start=None):
     settings = os.path.join(base, "settings.json")
     with open(settings, "w") as f:
         json.dump({"enabledPlugins": {"claude-mem@thedotmack": False}}, f, indent=2)
@@ -123,8 +123,8 @@ def write_run_files(base, clone, task, setup, parent, commits, target=None):
     with open(run, "w") as f:
         info = {"task": task, "setup": setup, "parent": parent, "commits": commits, "clone": clone,
                 "started_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
-        if target:  # range mode: the clone ends at the start commit, so parent is the start
-            info.update(base=parent, target=target)
+        if target:  # range mode: the clone ends at the start commit, or at the start patch on top of it
+            info.update(base=parent, target=target, parent=start or parent)
         json.dump(info, f, indent=2)
         f.write("\n")
     return settings, run
@@ -180,19 +180,20 @@ def main(argv=None):
         base = tempfile.mkdtemp(prefix="bn", dir=a.root)
         clone = os.path.join(os.path.realpath(base), "clone")
         make_clone(a.repo, parent, clone)
+        start = taskfile.commit_start_patch(task, clone) if task else parent
         if task and task["setup"]:
             run_setup(task["setup"], clone, os.path.join(base, "setup.log"))
             try:
-                verify_clone(clone, parent)
+                verify_clone(clone, start)
             except LeakError as e:
                 raise LeakError("after the setup command the clone is no longer leak-free: %s" % e)
-    except (LeakError, RuntimeError) as e:
+    except (LeakError, RuntimeError, taskfile.TaskError) as e:
         if "base" in locals():
             shutil.rmtree(base, ignore_errors=True)
         print("clone failed: %s" % e, file=sys.stderr)
         return 1
-    settings, run = write_run_files(os.path.realpath(base), clone, a.task, a.setup, parent, commits, target)
-    print("clone:    %s (branch bench at %s)\nsettings: %s\nrun.json: %s" % (clone, parent[:12], settings, run))
+    settings, run = write_run_files(os.path.realpath(base), clone, a.task, a.setup, parent, commits, target, start)
+    print("clone:    %s (branch bench at %s)\nsettings: %s\nrun.json: %s" % (clone, start[:12], settings, run))
     return 0
 
 

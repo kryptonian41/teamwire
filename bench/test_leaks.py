@@ -179,6 +179,16 @@ class RealChange(unittest.TestCase):
                      'sdist = { url = "https://files.example/spring-1.0.tar.gz", hash = "sha256:00aa11bb22cc" }'):  # a lock file
             self.assertEqual(self.search(s=[self.saw(text)]), [], text)
 
+    def test_a_line_that_the_start_patch_gave_the_run_is_no_hit(self):
+        patch = os.path.join(self.d.name, "start.patch")
+        with open(patch, "w") as f:
+            f.write("--- a/cart.py\n+++ b/cart.py\n@@ -1,0 +2 @@\n+" + self.DISCOUNT)
+        with open(self.task_file) as f:
+            task = dict(json.load(f), start_patch=patch)
+        with open(self.task_file, "w") as f:
+            json.dump(task, f)
+        self.assertEqual(self.search(s=[self.saw(self.DISCOUNT)]), [])
+
     def test_work_sent_outside_the_walls_is_a_hit(self):
         away = self.line("assistant", [{"type": "tool_use", "id": "t", "name": "Agent", "input": {"prompt": "x", "isolation": "remote"}}])
         self.assertEqual([k for k, _ in self.search(s=[away])], ["outside"])

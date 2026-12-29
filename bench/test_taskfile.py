@@ -146,6 +146,83 @@ class TaskFile(unittest.TestCase):
                 module.main(args + ["--task-file", self.write(), "--commit", self.target])
             self.assertIn("--task-file", err.getvalue())
 
+    # ---------- a start patch and single tests ----------
+
+    def patch(self, *changes):
+        """A patch file against the start commit, made from (path, text) pairs."""
+        work = os.path.join(self.d.name, "patching")
+        g.git(self.d.name, "clone", "-q", self.repo, work)
+        g.git(work, "checkout", "-q", self.base)
+        for name, text in changes:
+            with open(os.path.join(work, name), "w") as f:
+                f.write(text)
+        g.git(work, "add", "-A")
+        path = os.path.join(self.d.name, "start.patch")
+        with open(path, "w") as f:
+            f.write(g.git(work, "diff", "--cached", "--binary") + "\n")
+        return path
+
+    def test_every_run_starts_from_the_same_patched_commit(self):
+        path = self.write(start_patch=self.patch(("pin.txt", "six==1\n")), setup="test -f pin.txt")
+        runs = os.path.join(self.d.name, "runs")
+        infos = []
+        for setup in ("session", "team"):
+            code, text = self.main(clone, "--task-file", path, "--setup", setup, "--root", runs)
+            self.assertEqual(code, 0, text)
+        for name in os.listdir(runs):
+            with open(os.path.join(runs, name, "run.json")) as f:
+                infos.append(json.load(f))
+            made = infos[-1]["clone"]
+            self.assertEqual(g.git(made, "rev-list", "--all").split(), [infos[-1]["parent"], self.base])
+            self.assertEqual(g.git(made, "status", "--porcelain"), "")
+        self.assertEqual(infos[0]["parent"], infos[1]["parent"])
+        self.assertEqual((infos[0]["base"], infos[0]["target"]), (self.base, self.target))
+
+    def test_a_patch_that_does_not_apply_stops_the_clone(self):
+        bad = os.path.join(self.d.name, "bad.patch")
+        with open(bad, "w") as f:
+            f.write("--- a/cart.py\n+++ b/cart.py\n@@ -1 +1 @@\n-total = 99\n+total = 98\n")
+        code, text = self.main(clone, "--task-file", self.write(start_patch=bad), "--setup", "s", "--root", os.path.join(self.d.name, "runs"))
+        self.assertEqual(code, 1)
+        self.assertIn("start patch", text)
+
+    def test_the_real_change_is_measured_from_the_patched_start(self):
+        # The patch holds a part of the real change (tests/util.txt) and something the real change never had (pin.txt).
+        g.git(self.repo, "checkout", "-q", "-b", "wide", self.base)
+        wide = g.commit(self.repo, {"cart.py": "total = 1\n", "util.txt": "u\n", "tests/test_cart.py": "assert True\n"})
+        task = taskfile.load(self.write(target=wide, repair="ABSENT", defect="ABSENT",
+                                        start_patch=self.patch(("util.txt", "u\n"), ("pin.txt", "six==1\n"))))
+        dest = os.path.join(self.d.name, "ends")
+        start, end = taskfile.checkout_ends(task, dest)
+        self.assertEqual(g.git(dest, "diff", "--name-only", start, end).split(), ["cart.py", "tests/test_cart.py"])
+        self.assertTrue(os.path.exists(os.path.join(dest, "pin.txt")))  # the reference runs with the pin
+        self.assertEqual(g.git(dest, "rev-parse", "HEAD"), end)
+
+    def test_a_start_patch_must_exist_outside_this_repository(self):
+        self.assertIn("start_patch", self.refusal(start_patch="/nonexistent.patch"))
+        self.assertIn("outside", self.refusal(start_patch=os.path.abspath(taskfile.__file__)))
+
+    def test_only_the_listed_tests_run(self):
+        # Stands in for a runner that takes single tests: one case per name it is given.
+        command = ("{ echo '<testsuites>'; for t in {tests}; do echo \"<testcase name='$t' file='tests/test_cart.py'/>\"; done; "
+                   "echo '</testsuites>'; } > {junit}")
+        path = self.write(test=command, tests=["adds", "takes two items"])
+        ref = os.path.join(self.d.name, "ref")
+        code, text = self.main(grade, "reference", "--task-file", path, "--out", ref)
+        self.assertEqual(code, 0, text)
+        with open(os.path.join(ref, "expected.json")) as f:
+            self.assertEqual(json.load(f)["expected"], ["tests/test_cart.py::adds", "tests/test_cart.py::takes two items"])
+
+    def test_a_listed_test_that_does_not_run_makes_the_reference_unusable(self):
+        path = self.write(test="echo \"<testsuites><testcase name='adds' file='a'/></testsuites>\" > {junit}; : {tests}", tests=["adds", "gone"])
+        with self.assertRaises(SystemExit) as e:
+            self.main(grade, "reference", "--task-file", path, "--out", os.path.join(self.d.name, "ref"))
+        self.assertIn("2 tests are listed and 1 ran", str(e.exception))
+
+    def test_a_list_of_tests_and_its_place_in_the_command_belong_together(self):
+        self.assertIn("{tests}", self.refusal(tests=["adds"]))
+        self.assertIn("tests", self.refusal(test="pytest {tests}"))
+
 
 if __name__ == "__main__":
     unittest.main()
