@@ -1332,3 +1332,56 @@ fn a_routine_event_gets_one_line_and_a_full_update_has_one_shape() {
         ],
     );
 }
+
+/// A standing permission is the user's yes given in advance (ADR 0074), so
+/// the step that opens the pull requests says what the line covers, what it
+/// leaves to a question, and that the lead never writes one for itself. The
+/// manager skill names it as the one exception to a yes per action.
+#[test]
+fn a_standing_permission_covers_a_push_and_a_pull_request_and_nothing_else() {
+    let after = section(
+        &example("skills/teamwire/SKILL.md"),
+        "## After the last wave: integrate, then verify",
+    );
+    let step = between(
+        &after,
+        "5. **Open the pull requests once the user agrees.**",
+        "6. **Run one more round on the pull request.**",
+    );
+    assert_has(
+        "step 5",
+        &step,
+        &[
+            "`standing permission in <path>: <actions>`",
+            "is that agreement, given in advance, for those actions",
+            "right before the push",
+            "Without it, ask",
+            "Verify, the review round and a required closer still come first",
+            "A merge, force push, tag, release, deploy, push to a branch the team did not create, \
+             reply to a colleague or evidence refresh still needs a yes",
+            "Never edit its keys unless the user asks for that exact change",
+        ],
+    );
+    assert_has(
+        "\"Standing permissions\"",
+        &section(
+            &example("skills/teamwire/reference.md"),
+            "## Standing permissions",
+        ),
+        &[
+            "TEAMWIRE_STANDING_PUSH = \"/path/to/repo-a,/path/to/repo-b\"",
+            "TEAMWIRE_STANDING_PULL_REQUEST = \"/path/to/repo-a\"",
+            "another clone does not",
+            "An environment variable with a key's name allows nothing",
+            "An AFK run never pushes",
+        ],
+    );
+    assert_has(
+        "the manager skill",
+        &example("skills/manager/SKILL.md"),
+        &[
+            "A merge, a new pull request, a post and a flag change each need their own. \
+             The one exception is a `standing permission` line",
+        ],
+    );
+}

@@ -15,6 +15,8 @@ section you need:
 - `send` refuses a message, or you message the user's members or another team: "Messages";
 - a `verify` flag you do not know: "Verify flags";
 - a pr-watch line: "Pull request lines";
+- `teamwire status` shows a `standing permission` line, or the user wants one:
+  "Standing permissions";
 - a close that refused: "Close";
 - you read or write the fact sheet, or verify prints `fact-stale`: "Facts";
 - any other command: "Other commands".
@@ -154,6 +156,8 @@ siblings. Launch refuses a repeated title. A team name matches
 `^[a-z][a-z0-9]{0,11}$` and a role name `^[a-z][a-z0-9_]{0,15}$`, so neither
 has a hyphen, and `lead` is reserved.
 
+- `kind`: the member's role. Without it, a worktree member is an implementer
+  and a pane member an investigator.
 - `mode`: `worktree` for a member that writes code, with its own branch and
   checkout under `<repo>/.worktrees/`. `pane` for reading and research, in a
   tab that shares an existing directory.
@@ -496,6 +500,48 @@ Read the evidence in the report, and leave the code review to the reviewer.
 Waive each flag the evidence proves with the reason
 `brought in by merge <sha> of <branch>`. A flag that verify still raises at the final HEAD needs evidence for that HEAD.
 Never widen `owns` or weaken a test to silence a flag.
+
+## Standing permissions
+
+The user can allow two actions in advance, per repository: pushing the
+team's own branches to that repository's `origin`, and opening their pull
+requests. Two keys in `$TEAMWIRE_HOME/config.toml` hold the permissions. Each
+is a comma-separated list of absolute checkout paths:
+
+```toml
+TEAMWIRE_STANDING_PUSH = "/path/to/repo-a,/path/to/repo-b"
+TEAMWIRE_STANDING_PULL_REQUEST = "/path/to/repo-a"
+```
+
+`teamwire status <team>` then prints one line per repository that a member of
+the team works in:
+
+```
+standing permission in /path/to/repo-a: push a branch, open a pull request
+standing permission in /path/to/repo-b: push a branch
+```
+
+- **Each action stands alone.** In `repo-b` above, ask before the pull request.
+- **Matching.** A worktree of the named checkout matches, and another clone
+  does not. A relative path, a path that does not exist, a folder inside a
+  checkout and an empty value allow nothing. Each one prints a `warning:` line
+  on stderr that names it. Keep one line per key: a second line for the same
+  key is not read.
+- **The file is the only source.** An environment variable with a key's name
+  allows nothing. teamwire reads the file on each run, so a removed path stops
+  at once. Run `teamwire status` again right before each push.
+- **Who sees it.** Only the text of `teamwire status <team>` has the line.
+  `--json`, `team_status`, a member's session and an AFK run never do. An AFK
+  run never pushes.
+- **What still needs a yes each time**: a merge, a force push, a push to a
+  branch the team did not create, a tag, a release, a deploy, a reply to a
+  colleague, and an evidence refresh's own push and pull request.
+- **The line is not a lock.** teamwire cannot stop a push. It tells you what
+  the user allowed. Never edit the keys unless the user asks for that exact
+  change.
+
+A pull request notifies colleagues and starts bots, so tell the user in one
+line what you pushed and opened.
 
 ## Pull request lines
 

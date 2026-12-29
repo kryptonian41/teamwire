@@ -351,6 +351,35 @@ the member's `current_tool`, `{"name", "started_at": "<RFC 3339>",
 "seconds"}`, or `null`; a plain `status` reads no transcript and leaves it
 `null`.
 
+**Standing permissions** (ADR 0074). The text of `status <team>` has one line
+after the lead's line for each repository that a member works in and that the
+user allowed an action in:
+`standing permission in <path>: push a branch, open a pull request`. `<path>`
+is the path as the user wrote it. The line names only the allowed actions, in
+that order. Two keys in `$TEAMWIRE_HOME/config.toml` hold the permissions,
+one per action, each a comma-separated list of absolute checkout paths.
+Spaces around a path are dropped:
+
+```toml
+TEAMWIRE_STANDING_PUSH = "/path/to/repo-a,/path/to/repo-b"
+TEAMWIRE_STANDING_PULL_REQUEST = "/path/to/repo-a"
+```
+
+The command reads the file on every run. An environment variable with a
+key's name is ignored. A path matches a member when both resolve to the same
+shared `.git` folder, as on the fact sheet, so a worktree matches and another
+clone does not. A relative path, a path that cannot be opened, a path that is
+no checkout, a folder inside a checkout and a key with no path allow nothing.
+Each one prints one `warning:` line on stderr that names the key, and the
+exit code stays the same. When a key has several lines, the first one with a
+value counts.
+
+No permission line and no such warning is printed for a caller that carries a
+member identity, for an AFK team, without a team, or with `--json`. The JSON
+and `team_status` do not carry the permissions. teamwire does not enforce
+them: it cannot stop a `git push`, and the line tells the lead what the user
+allowed.
+
 ### `teamwire reopen <team> [--role R] [--dry-run] [--accept-moved] [--setup CMD] [--restore [--archive DIR]]`
 
 Resumes the sessions of a team whose sessions are gone, for example after the
