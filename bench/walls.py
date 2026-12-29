@@ -67,9 +67,12 @@ def checkouts(repo):
 
 
 def listening_ports():
-    """TCP ports that some process on this Mac listens on now."""
-    out = subprocess.run(["/usr/sbin/netstat", "-an", "-p", "tcp"], stdout=subprocess.PIPE, universal_newlines=True, check=True).stdout
-    return sorted({int(m.group(1)) for m in re.finditer(r"^tcp\S*\s+\d+\s+\d+\s+\S*\.(\d+)\s.*LISTEN", out, re.M)})
+    """TCP ports that a process of this user listens on now. (netstat prints nothing on macOS 27 and exits 0.)"""
+    out = subprocess.run(["/usr/sbin/lsof", "-nP", "-iTCP", "-sTCP:LISTEN", "-Fn"], stdout=subprocess.PIPE, universal_newlines=True).stdout
+    ports = sorted({int(m.group(1)) for m in re.finditer(r"^n.*:(\d+)$", out, re.M)})
+    if not ports:
+        raise WallError("lsof names no listening port, so the local services cannot be closed")
+    return ports
 
 
 def user_temp():
