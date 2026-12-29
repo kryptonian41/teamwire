@@ -223,6 +223,24 @@ class TaskFile(unittest.TestCase):
         self.assertTrue(os.path.exists(os.path.join(dest, "pin.txt")))  # the reference runs with the pin
         self.assertEqual(g.git(dest, "rev-parse", "HEAD"), end)
 
+    def test_the_score_keeps_the_start_patch_in_the_test_files_that_it_puts_back(self):
+        # The start has a test that contradicts the right fix. The patch corrects it, and the real change adds another test.
+        old, new = "a\nassert total == 0\nb\nc\nd\n", "a\nassert total == 1\nb\nc\nd\n"
+        g.git(self.repo, "checkout", "-q", "-b", "wrong-test", self.base)
+        base = g.commit(self.repo, {"check.txt": old})
+        target = g.commit(self.repo, {"check.txt": old + "real\n", "cart.py": "total = 1\n"})
+        self.base = base  # patch() starts from it
+        path = self.write(base=base, target=target, repair="ABSENT", defect="ABSENT", test_files=["check.txt"],
+                          start_patch=self.patch(("check.txt", new)), test="grep -q real {files} && grep -q 'total == 1' {files}")
+        ref, out = os.path.join(self.d.name, "ref"), os.path.join(self.d.name, "out")
+        self.assertEqual(self.main(grade, "reference", "--task-file", path, "--out", ref)[0], 0)
+        run = self.make_run(path)
+        g.ended(run, "session", target)
+        code, printed = self.main(grade, "score", "--task-file", path, "--run-dir", run, "--ref", "bench",
+                                  "--expected", os.path.join(ref, "expected.json"), "--out", out)
+        self.assertEqual(code, 0, printed)
+        self.assertIn("hidden tests 1/1", printed)
+
     def test_a_start_patch_must_exist_outside_this_repository(self):
         self.assertIn("start_patch", self.refusal(start_patch="/nonexistent.patch"))
         self.assertIn("outside", self.refusal(start_patch=os.path.abspath(taskfile.__file__)))

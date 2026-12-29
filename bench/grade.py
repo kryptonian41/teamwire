@@ -499,7 +499,10 @@ def cmd_score(a):
         if task["file"]:
             make_grading_copy(clone, parent, copy, ref, binary, restore=())
             gate_result = None
-            copy_hidden(a.repo, spec, copy)
+            # With a start patch, the reference ran the test files with the patch in them. So must the score.
+            ends = os.path.join(os.path.realpath(tmp), "ends")
+            _, end = taskfile.checkout_ends(task["file"], ends)
+            copy_hidden(ends, {"files": [(end, p) for _, p in spec["files"]]}, copy)
             results, problems, errors = run_task_tests(task["file"], copy, out, a.timeout)
         else:
             make_grading_copy(clone, parent, copy, ref, binary)
