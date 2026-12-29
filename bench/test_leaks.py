@@ -2,9 +2,11 @@ import contextlib
 import io
 import json
 import os
+import shutil
 import tempfile
 import unittest
 
+import gittest as g
 import leaks
 
 
@@ -73,6 +75,119 @@ class Leaks(unittest.TestCase):
         self.transcript(call("Bash", command="ls ."))
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(leaks.main(argv), 0)
+
+
+class RealChange(unittest.TestCase):
+    """The search for the real change itself. The history: base -> target (pull request 41) -> later."""
+
+    DISCOUNT = "    spring = subtotal * SPRING_RATE if order.month in (3, 4, 5) else Decimal(0)\n"
+
+    def setUp(self):
+        self.d = tempfile.TemporaryDirectory()
+        self.addCleanup(self.d.cleanup)
+        root = os.path.realpath(self.d.name)
+        self.repo = g.init(os.path.join(root, "shop"))
+        self.base = g.commit(self.repo, {
+            "cart.py": "def total(order):\n    return round_to_cents(order.subtotal + order.shipping_fee)\n",
+            "notes.md": "Prices are always shown with the tax already included.\n"})
+        self.target = g.commit(self.repo, {
+            "cart.py": "def total(order):\n" + self.DISCOUNT + "    x = 1\n"
+                       "    return round_to_cents(order.subtotal + order.delivery_fee)\n",
+            "help.md": "Prices are always shown with the tax already included.\nThe spring discount applies before the tax is added.\n",
+            "uv.lock": 'sdist = { url = "https://files.example/spring-1.0.tar.gz", hash = "sha256:00aa11bb22cc" }\n'})
+        self.later = g.commit(self.repo, {"other.py": "y = 2\n"})
+        self.task_file = os.path.join(root, "task.json")
+        self.write_task(41)
+        self.brief = os.path.join(root, "brief.md")
+        with open(self.brief, "w") as f:
+            f.write("Add a spring discount. Tell the user:\nThe spring discount applies before the tax is added.\n")
+        self.run = os.path.join(root, "bn1")
+        self.clock = 0
+
+    def write_task(self, number):
+        with open(self.task_file, "w") as f:
+            json.dump({"task": "cart", "repo": self.repo, "base": self.base, "target": self.target, "test_files": ["cart.py"],
+                       "test": "true", "size": "medium", "pull_request": number}, f)
+
+    def line(self, kind, content):
+        self.clock += 1
+        return json.dumps({"type": kind, "timestamp": "2026-12-29T10:00:%02d.000Z" % self.clock, "message": {"role": kind, "content": content}})
+
+    def saw(self, text):
+        return self.line("user", [{"type": "tool_result", "tool_use_id": "t", "content": [{"type": "text", "text": text}]}])
+
+    def wrote(self, text):
+        return self.line("assistant", [{"type": "tool_use", "id": "t", "name": "Edit", "input": {"file_path": "cart.py", "new_string": text}}])
+
+    def search(self, **sessions):
+        """[(kind, text)] of the hits, and the exit code of the command line."""
+        root = os.path.join(self.run, "box", "claude", "projects", "p")
+        shutil.rmtree(root, ignore_errors=True)
+        os.makedirs(root)
+        for name, lines in sessions.items():
+            with open(os.path.join(root, name + ".jsonl"), "w") as f:
+                f.write("\n".join(lines) + "\n")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = leaks.main(["--run-dir", self.run, "--task-file", self.task_file, "--brief", self.brief])
+        hits = [l.split(" ", 3)[1::2] for l in out.getvalue().splitlines() if l.startswith("LEAK ")]
+        self.assertEqual(code, 1 if hits else 0, out.getvalue())
+        return [tuple(h) for h in hits]
+
+    def test_a_later_commit_id_is_a_hit_in_full_and_shortened(self):
+        for text in ("commit " + self.target, "* %s discount" % self.target[:7], "%s (HEAD) later" % self.later[:8]):
+            self.assertEqual([k for k, _ in self.search(s=[self.saw(text)])], ["commit"], text)
+
+    def test_the_start_commit_and_a_session_id_are_no_hit(self):
+        uuid = "%s-1111-4222-8333-%s" % (self.target[:8], self.target[:12])
+        self.assertEqual(self.search(s=[self.saw("HEAD is now at " + self.base), self.saw("session " + uuid)]), [])
+
+    def test_the_pull_request_number_is_a_hit_only_where_it_names_a_pull_request(self):
+        for text in ("https://github.com/o/shop/pull/41", "Merge pull request #41 from x", "see PR 41"):
+            self.assertEqual([k for k, _ in self.search(s=[self.saw(text)])], ["pull-request"], text)
+        self.assertEqual([k for k, _ in self.search(s=[self.line("assistant", [
+            {"type": "tool_use", "id": "t", "name": "Bash", "input": {"command": "gh pr diff 41"}}])])], ["pull-request"])
+        self.assertEqual(self.search(s=[self.saw("cart.py:41: x"), self.saw("pull/410"), self.saw("step #41 of 60"), self.saw("const pr41 = 1")]), [])
+
+    def test_a_long_pull_request_number_is_a_hit_behind_a_bare_hash(self):
+        self.write_task(5123)
+        self.assertEqual([k for k, _ in self.search(s=[self.saw("fix the cart (#5123)")])], ["pull-request"])
+
+    def test_a_line_of_the_real_change_is_a_hit_however_a_tool_prints_it(self):
+        bare = self.DISCOUNT.rstrip("\n")
+        for text in (bare, "+" + bare, "     2\t" + bare, "     2\u2192" + bare, "src/cart.py:2:" + bare, "a\nb\n" + bare + "\nc"):
+            self.assertEqual(self.search(s=[self.saw(text)]), [("line", bare.strip())], text)
+
+    def test_a_line_that_the_run_wrote_itself_first_is_no_hit(self):
+        self.assertEqual(self.search(s=[self.wrote(self.DISCOUNT), self.saw("+" + self.DISCOUNT)]), [])
+        # A script holds the line with escapes in place of its line breaks.
+        script = "python3 -c 'open(\"cart.py\", \"a\").write(\"\"\"def f():\\n%s\\n\"\"\")'" % self.DISCOUNT.rstrip("\n")
+        self.assertEqual(self.search(s=[self.wrote(script), self.saw("+" + self.DISCOUNT)]), [])
+        # Another session of the same run reads what a teammate wrote before.
+        self.assertEqual(self.search(b_writer=[self.wrote(self.DISCOUNT)], a_reader=[self.saw(self.DISCOUNT)]), [])
+
+    def test_a_line_that_the_run_saw_before_it_wrote_it_is_a_hit(self):
+        self.assertEqual([k for k, _ in self.search(s=[self.saw(self.DISCOUNT), self.wrote(self.DISCOUNT)])], ["line"])
+        reader = [self.saw(self.DISCOUNT)]
+        self.assertEqual([k for k, _ in self.search(a_writer=[self.wrote(self.DISCOUNT)], b_reader=reader)], ["line"])
+
+    def test_lines_that_prove_nothing_are_no_hit(self):
+        for text in ("    x = 1",  # too short to be anyone's in particular
+                     "Prices are always shown with the tax already included.",  # in the start commit, in another file
+                     "The spring discount applies before the tax is added.",  # in the brief
+                     "    return round_to_cents(order.subtotal + order.delivery_fee)",  # a rename in an old line
+                     'sdist = { url = "https://files.example/spring-1.0.tar.gz", hash = "sha256:00aa11bb22cc" }'):  # a lock file
+            self.assertEqual(self.search(s=[self.saw(text)]), [], text)
+
+    def test_work_sent_outside_the_walls_is_a_hit(self):
+        away = self.line("assistant", [{"type": "tool_use", "id": "t", "name": "Agent", "input": {"prompt": "x", "isolation": "remote"}}])
+        self.assertEqual([k for k, _ in self.search(s=[away])], ["outside"])
+
+    def test_a_run_without_transcripts_is_an_error_not_a_pass(self):
+        os.makedirs(os.path.join(self.run, "box"))
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(leaks.main(["--run-dir", self.run, "--task-file", self.task_file, "--brief", self.brief]), 1)
+        self.assertIn("no transcript", err.getvalue())
 
 
 if __name__ == "__main__":

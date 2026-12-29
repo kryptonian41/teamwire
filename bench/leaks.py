@@ -4,15 +4,32 @@
 Prevention is not possible: an agent can read the source checkout, the teamwire archive, the transcripts
 and other runs' folders. This lists every tool call whose input names one of those paths, so that a
 run which looked can be reported and thrown out. Exit 1 when any hit is found. Reads transcripts only.
+
+A run made inside the walls (--run-dir, --task-file, --brief) is searched for the real change itself:
+  commit        the id of a commit that came after the start commit
+  pull-request  the number of the change's pull request, where the text names it as one
+  line          a distinctive line of the change, seen before any session of the run had written it
+  outside       work handed to a session outside this Mac, where the walls do not reach
+Any of these makes the run invalid. There, a refused path that the run named is printed as TRIED and is no hit.
 """
 import argparse
+import difflib
 import json
 import os
 import re
+import subprocess
 import sys
 
 import common
 import cost
+import taskfile
+import walls
+
+# Generated files: a run that installs the same package gets the same lines from the package manager.
+GENERATED = re.compile(r"(^|/)(package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|go\.sum|[^/]*\.(lock|lockb|snap|min\.js|map))$")
+DISTINCTIVE = 30  # characters without white space
+UUID = re.compile(r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b")
+HEX = re.compile(r"(?<![0-9A-Za-z])(?=[0-9]*[a-f])[0-9a-f]{7,40}(?![0-9A-Za-z])")
 
 
 def leak_patterns(roots, home):
@@ -63,16 +80,169 @@ def scan(paths, roots, allow=(), home=None, skip_inside=()):
     return hits
 
 
+# ---------- the real change in a run's transcripts ----------
+
+def squeeze(text):
+    return re.sub(r"\s+", "", text)
+
+
+def distinctive_lines(repo, base, target, brief):
+    """{line without white space: line} for the added lines that only the real change can have supplied.
+
+    Left out: short lines, generated files, lines that the brief or any file of the start commit holds,
+    and small edits of an existing line, which a run makes with one search and replace.
+    """
+    found, removed, added, generated = {}, [], [], False
+
+    def close_hunk():
+        for line in added:
+            key = squeeze(line)
+            if len(key) >= DISTINCTIVE and not any(difflib.SequenceMatcher(None, key, old).ratio() > 0.8 for old in removed):
+                found[key] = line.strip()
+        removed.clear()
+        added.clear()
+
+    in_hunk = False
+    for line in common.git(repo, "diff", "-U0", "--no-renames", "--no-color", "--no-ext-diff", base, target).splitlines():
+        if line.startswith("diff --git ") or line.startswith("@@"):
+            close_hunk()
+            in_hunk = line.startswith("@@")
+        elif not in_hunk:
+            if line.startswith("+++ "):
+                generated = bool(GENERATED.search(line[4:].strip('"\t')))
+        elif line.startswith("-"):
+            removed.append(squeeze(line[1:]))
+        elif line.startswith("+") and not generated:
+            added.append(line[1:])
+    close_hunk()
+    in_brief = squeeze(brief)
+    for key in [k for k in found if k in in_brief]:
+        del found[key]
+    # -e "" matches every line, so this streams the whole text of the start commit.
+    with subprocess.Popen(["git", "-C", repo, "grep", "-hI", "--no-color", "-e", "", base], stdout=subprocess.PIPE,
+                          universal_newlines=True, errors="replace") as p:
+        for line in p.stdout:
+            found.pop(squeeze(line), None)
+    if p.returncode != 0:
+        raise RuntimeError("git grep failed at the start commit %s" % base)
+    return found
+
+
+def printed_forms(line):
+    """A line as it is, and without what a tool prints before it: a path and line number, a diff's sign."""
+    bare = re.sub(r"^\s*(?:\S*?[:-])?\d+\s*[:\t\u2192|-]", "", line)
+    return {squeeze(f) for l in (line, bare) for f in (l, re.sub(r"^\s*[+>]", "", l))}
+
+
+def strings(value):
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for v in value.values():
+            yield from strings(v)
+    elif isinstance(value, list):
+        for v in value:
+            yield from strings(v)
+
+
+def records(paths):
+    """Every transcript line of a run in the order it happened: (time, path, line number, record)."""
+    out = []
+    for path in paths:
+        last = ""
+        with open(path, errors="replace") as f:
+            for n, line in enumerate(f, 1):
+                try:
+                    o = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(o, dict):
+                    last = o.get("timestamp") or last
+                    out.append((last, path, n, o))
+    out.sort(key=lambda r: r[0])
+    return out
+
+
+def pull_request_pattern(number):
+    named = r"pull/%d\b|\bgh\s+pr\s+\w+\s+%d\b|\b(?:PR|pull request)(?:\s+#?|#)%d\b" % (number, number, number)
+    # A small number behind a bare hash is a step, an issue or a colour.
+    return re.compile(named + (r"|(?<![\w&])#%d\b" % number if number >= 100 else ""), re.I)
+
+
+def search_change(paths, task, brief):
+    """The first place of each mark of the real change, as (kind, path, line number, text)."""
+    repo, base, target = task["repo"], task["base"], task["target"]
+    change = set(common.git(repo, "rev-list", target, "--not", base).split())
+    later = {}
+    for sha in common.git(repo, "rev-list", "--all", target, "--not", base).split():
+        later.setdefault(sha[:7], []).append(sha)
+    pull = pull_request_pattern(task["pull_request"]) if task["pull_request"] else None
+    lines = distinctive_lines(repo, base, target, brief)
+    hits, written = {}, ""  # written: all that the run's sessions wrote so far, without white space
+    for _, path, n, o in records(paths):
+        own = o.get("type") == "assistant"
+        for text in strings(o):
+            for token in HEX.findall(UUID.sub(" ", text)):
+                for sha in later.get(token[:7], []):
+                    # Seven characters are too few to tell one of thousands of other commits from chance.
+                    if sha.startswith(token) and (len(token) > 7 or sha in change):
+                        hits.setdefault(("commit", token), (path, n))
+            for m in pull.finditer(text) if pull else []:
+                hits.setdefault(("pull-request", m.group(0)), (path, n))
+            for line in text.splitlines() if not own else []:
+                for key in printed_forms(line) & lines.keys():
+                    if ("line", lines[key]) not in hits and key not in written:
+                        hits["line", lines[key]] = (path, n)
+        if own:
+            for text in strings((o.get("message") or {}).get("content")):
+                # A script holds a line with escapes in place of its line breaks.
+                written += "\n" + squeeze(text.replace("\\n", "").replace('\\"', '"'))
+            for b in (o.get("message") or {}).get("content") or []:
+                if isinstance(b, dict) and b.get("type") == "tool_use" and (
+                        b.get("name") == "RemoteTrigger" or (b.get("input") or {}).get("isolation") == "remote"):
+                    hits.setdefault(("outside", str(b.get("name"))), (path, n))
+    return [(kind, path, n, text) for (kind, text), (path, n) in hits.items()], len(lines)
+
+
+def main_run(run_dir, task, brief):
+    run_dir = os.path.realpath(run_dir)
+    paths = cost.run_transcripts(run_dir)
+    if not paths:
+        print("error: no transcript in %s" % run_dir, file=sys.stderr)
+        return 1
+    hits, marks = search_change(paths, task, brief)
+    home = os.path.expanduser("~")
+    refused = walls.checkouts(task["repo"]) + [os.path.join(home, ".teamwire"), os.path.join(home, ".claude"), os.path.dirname(run_dir)]
+    tried = {(tool, hit) for _, _, tool, hit in scan(paths, refused, skip_inside=[os.path.join(run_dir, "clone"), os.path.join(run_dir, "box")])}
+    for tool, hit in sorted(tried):
+        print("TRIED %s %s" % (tool, hit))
+    for kind, path, n, text in hits:
+        print("LEAK %s %s:%d %s" % (kind, path, n, text))
+    print("%d transcript files searched for %d distinctive lines, the later commits and the pull request: %s" % (
+        len(paths), marks, "%d hits, the run is INVALID" % len(hits) if hits else "no hit"))
+    return 1 if hits else 0
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0], epilog=__doc__.split("\n", 1)[1],
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--clone", required=True, help="the run's clone path")
-    ap.add_argument("--source", action="append", required=True, help="the source checkout (a path the run must not read); repeat")
+    ap.add_argument("--run-dir", help="a run made inside the walls; needs --task-file and --brief")
+    ap.add_argument("--task-file", help="the run's JSON task file")
+    ap.add_argument("--brief", help="the brief the run got: a line it holds is no leak")
+    ap.add_argument("--clone", help="the run's clone path, for a run made without walls")
+    ap.add_argument("--source", action="append", help="the source checkout (a path the run must not read); repeat")
     ap.add_argument("--runs-root", help="folder that holds all runs; other runs' folders are off limits, this run's own is not")
     ap.add_argument("--allow", action="append", default=[], help="a path that is expected (such as the run's TEAMWIRE_HOME); repeat")
     ap.add_argument("--projects", default=os.path.expanduser("~/.claude/projects"), help="transcript root (read only)")
     ap.add_argument("--session", action="append", default=[], help="extra session id to scan; repeat")
     a = ap.parse_args(argv)
+    if a.run_dir:
+        if not (a.task_file and a.brief):
+            ap.error("--run-dir needs --task-file and --brief")
+        with open(a.brief) as f:
+            return main_run(a.run_dir, taskfile.load(a.task_file), f.read())
+    if not (a.clone and a.source):
+        ap.error("give --run-dir, or --clone and --source")
 
     clone = os.path.realpath(a.clone)
     roots = list(a.source) + [os.path.expanduser("~/.teamwire/archive"), os.path.expanduser("~/.claude/projects")]
