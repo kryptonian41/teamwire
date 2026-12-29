@@ -175,6 +175,20 @@ def _write(path, text):
         f.write(text)
 
 
+def project_mcp_servers(clone):
+    """The names of the MCP servers that the task's own repository sets up. Both setups run without them."""
+    try:
+        with open(os.path.join(clone, ".mcp.json")) as f:
+            return sorted(json.load(f).get("mcpServers") or {})
+    except (OSError, ValueError, AttributeError):  # Claude Code cannot read such a file either
+        return []
+
+
+def turn_marker(box, session):
+    """The empty file whose time says when this session last ended a turn."""
+    return os.path.join(box, "ctl", "turns", session)
+
+
 def make_box(run_dir):
     """The run's own config, temp and state folders. Safe to call again on the same run."""
     box, clone = os.path.join(run_dir, "box"), os.path.join(run_dir, "clone")
@@ -184,7 +198,12 @@ def make_box(run_dir):
     if not os.path.exists(state):
         _write(state, json.dumps({"hasCompletedOnboarding": True, "theme": "dark", "bypassPermissionsModeAccepted": True,
                                   "projects": {clone: {"hasTrustDialogAccepted": True, "hasCompletedProjectOnboarding": True}}}))
+        # A hook here holds for every session of the run, also for a lead that teamwire starts after a handoff.
+        turns = turn_marker(box, "")
+        ended = "id=$(/usr/bin/sed -n 's/.*\"session_id\" *: *\"\\([0-9a-f-]*\\)\".*/\\1/p') && mkdir -p '%s' && touch '%s'\"$id\"" % (turns, turns)
         _write(os.path.join(box, "claude", "settings.json"), json.dumps({
+            "hooks": {"Stop": [{"hooks": [{"type": "command", "command": ended}]}]},
+            "disabledMcpjsonServers": project_mcp_servers(clone),
             "model": MODEL, "effortLevel": EFFORT, "skipDangerousModePermissionPrompt": True, "autoMemoryEnabled": False,
             "permissions": {"deny": list(DENIED_TOOLS)}}, indent=2) + "\n")
         _write(os.path.join(box, "home", "gitconfig"), "[user]\n\tname = bench\n\temail = bench@localhost\n[init]\n\tdefaultBranch = main\n")
@@ -218,7 +237,10 @@ def environment(run_dir, proxy_port):
         "CLAUDE_CONFIG_DIR": box + "/claude",
         # Claude Code keeps one login per config folder. Empty means: use the login of the usual folder.
         "CLAUDE_SECURESTORAGE_CONFIG_DIR": "",
-        "CLAUDE_CODE_TMPDIR": box + "/tmp", "CLAUDE_CODE_EFFORT_LEVEL": EFFORT, "ANTHROPIC_MODEL": MODEL, "CLAUDE_CODE_SUBAGENT_MODEL": MODEL,
+        "CLAUDE_CODE_TMPDIR": box + "/tmp", "CLAUDE_CODE_EFFORT_LEVEL": EFFORT, "ANTHROPIC_MODEL": MODEL,
+        # Without FORCE, a model that Claude picks for a subagent wins, and so does the one in the agent's definition.
+        # https://code.claude.com/docs/en/sub-agents#run-every-subagent-on-one-model, read 2026-12-29.
+        "CLAUDE_CODE_SUBAGENT_MODEL": MODEL, "CLAUDE_CODE_SUBAGENT_MODEL_FORCE": "1",
         "ENABLE_CLAUDEAI_MCP_SERVERS": "false", "DISABLE_AUTOUPDATER": "1", "CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL": "1",
         "NO_PROXY": "localhost,127.0.0.1,::1", "no_proxy": "localhost,127.0.0.1,::1"})
     env.update({k: proxy for k in ("HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy")})
