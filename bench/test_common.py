@@ -107,7 +107,7 @@ class Prices(unittest.TestCase):
 
     def test_table_has_source_and_date(self):
         pr = common.load_prices()
-        self.assertTrue(pr["source"] and pr["read_on"] == "2026-10-26")
+        self.assertTrue(pr["source"] and pr["read_on"] == "2026-12-29")
 
 
 if __name__ == "__main__":

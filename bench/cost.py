@@ -5,7 +5,10 @@ A transcript belongs to the run when any of its lines has a `cwd` equal to the c
 (teamwire members work in <clone>/.worktrees/...).
 When run.json sits beside the clone, a transcript that began before its `started_at` is left out. Subagent transcripts beside such a session count too.
 Use --session for a member whose cwd is elsewhere. Each assistant message id is counted once across all files.
-Reads ~/.claude/projects only; writes one JSON file under --out-dir.
+--run-dir takes a run made inside the walls instead: every transcript in its box counts, whatever its cwd.
+--pi-session prices a session file of pi, such as a grader from another vendor: what the provider charged
+for each message, or the table's price for a Claude model on a subscription, for which pi records 0.
+Reads transcripts only; writes one JSON file under --out-dir.
 """
 import argparse
 import json
@@ -61,6 +64,38 @@ def _subagents(session_dir):
     return [os.path.join(sub, n) for n in sorted(os.listdir(sub)) if n.endswith(".jsonl")]
 
 
+def run_transcripts(run_dir):
+    """Every transcript of a run made inside the walls: its box holds no other session's."""
+    root = os.path.join(run_dir, "box", "claude", "projects")
+    return sorted(os.path.join(d, n) for d, _, names in os.walk(root) for n in names if n.endswith(".jsonl"))
+
+
+def price_pi(paths, prices):
+    """The same result as price_run, for session files of pi."""
+    files, by_model = [], {}
+    for path in paths:
+        mine = {}
+        with open(path, errors="replace") as f:
+            for line in f:
+                if '"assistant"' not in line:
+                    continue
+                m = json.loads(line).get("message") or {}
+                u = m.get("usage")
+                if m.get("role") != "assistant" or not u:
+                    continue
+                tokens = {"input": u.get("input") or 0, "output": u.get("output") or 0, "cache_read": u.get("cacheRead") or 0,
+                          "cache_creation_unsplit": u.get("cacheWrite") or 0}
+                charged = (u.get("cost") or {}).get("total")
+                if not charged and any(tokens.values()):
+                    charged = common.usd(prices, common.priced_as(m.get("model"), tokens), tokens)
+                for into in (mine, by_model):
+                    v = into.setdefault(m.get("model"), {"tokens": {}, "usd": 0.0})
+                    common.add(v["tokens"], tokens)
+                    v["usd"] += charged or 0
+        files.append({"path": path, "usd": sum(v["usd"] for v in mine.values()), "models": mine})
+    return {"files": files, "by_model": dict(sorted(by_model.items())), "total_usd": sum(f["usd"] for f in files)}
+
+
 def claude_total(path):
     """total_cost_usd from the JSON that `claude -p --output-format json` printed."""
     with open(path) as f:
@@ -87,7 +122,9 @@ def main(argv=None):
     here = os.path.dirname(os.path.abspath(__file__))
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0], epilog=__doc__.split("\n", 1)[1],
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--clone", required=True, help="the run's clone path")
+    ap.add_argument("--clone", help="the run's clone path")
+    ap.add_argument("--run-dir", help="folder of a run made inside the walls; use in place of --clone")
+    ap.add_argument("--pi-session", action="append", help="a session file of pi; use in place of --clone; repeat")
     ap.add_argument("--projects", default=os.path.expanduser("~/.claude/projects"), help="transcript root (read only)")
     ap.add_argument("--session", action="append", default=[], help="extra session id to include; repeat")
     ap.add_argument("--claude-json", help="file holding the JSON that `claude -p --output-format json` printed")
@@ -95,29 +132,35 @@ def main(argv=None):
     ap.add_argument("--out-dir", default=os.path.join(here, "results"))
     ap.add_argument("--name", help="name for the result file (default: the clone folder's name)")
     a = ap.parse_args(argv)
+    if sum(map(bool, (a.clone, a.run_dir, a.pi_session))) != 1:
+        ap.error("give one of --clone, --run-dir and --pi-session")
 
     prices = common.load_prices(a.prices)
-    since = None
-    run_json = os.path.join(os.path.dirname(os.path.realpath(a.clone)), "run.json")
-    if os.path.exists(run_json):
-        with open(run_json) as f:
-            since = json.load(f).get("started_at")
-    paths = find_transcripts(a.projects, a.clone, a.session, since)
+    source = os.path.realpath(a.clone or a.run_dir or a.pi_session[0])
+    if a.clone:
+        since = None
+        run_json = os.path.join(os.path.dirname(source), "run.json")
+        if os.path.exists(run_json):
+            with open(run_json) as f:
+                since = json.load(f).get("started_at")
+        paths = find_transcripts(a.projects, a.clone, a.session, since)
+    else:
+        paths = a.pi_session or run_transcripts(source)
     if not paths:
-        print("error: no transcript has a cwd under %s" % os.path.realpath(a.clone), file=sys.stderr)
+        print("error: no transcript %s %s" % ("has a cwd under" if a.clone else "in", source), file=sys.stderr)
         return 1
     try:
-        result = price_run(paths, prices)
+        result = price_pi(paths, prices) if a.pi_session else price_run(paths, prices)
     except common.PriceError as e:
         print("error: %s" % e, file=sys.stderr)
         return 1
-    result.update(clone=os.path.realpath(a.clone), prices_read_on=prices["read_on"])
+    result.update(clone=source, prices_read_on=prices["read_on"])
     if a.claude_json:
         result["claude_total_cost_usd"] = claude_total(a.claude_json)
         result["difference_usd"] = result["total_usd"] - result["claude_total_cost_usd"]
 
     os.makedirs(a.out_dir, exist_ok=True)
-    out = os.path.join(a.out_dir, "cost-%s.json" % (a.name or os.path.basename(os.path.realpath(a.clone)) or "run"))
+    out = os.path.join(a.out_dir, "cost-%s.json" % (a.name or os.path.basename(source) or "run"))
     with open(out, "w") as f:
         json.dump(result, f, indent=2)
         f.write("\n")
