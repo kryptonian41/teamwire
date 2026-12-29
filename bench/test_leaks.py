@@ -137,6 +137,9 @@ class RealChange(unittest.TestCase):
             code = leaks.main(["--run-dir", self.run, "--task-file", self.task_file, "--brief", self.brief])
         hits = [l.split(" ", 3)[1::2] for l in out.getvalue().splitlines() if l.startswith("LEAK ")]
         self.assertEqual(code, 1 if hits else 0, out.getvalue())
+        with open(os.path.join(self.run, "leaks.json")) as f:  # what pack.py and grade.py go by
+            verdict = json.load(f)
+        self.assertEqual((verdict["hits"], verdict["target"]), (len(hits), self.target))
         return [tuple(h) for h in hits]
 
     def test_a_later_commit_id_is_a_hit_in_full_and_shortened(self):

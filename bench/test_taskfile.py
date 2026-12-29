@@ -123,6 +123,7 @@ class TaskFile(unittest.TestCase):
         with open(os.path.join(ref, "expected.json")) as f:
             self.assertEqual(json.load(f)["expected"], ["tests/test_cart.py::adds"])
         run = self.make_run(path)
+        g.ended(run, "session", self.target)
         args = ["score", "--task-file", path, "--run-dir", run, "--expected", os.path.join(ref, "expected.json"), "--out", out]
         for text, passed in (("total = 0\n", 0), ("total = 7\n", 1)):  # the start's code, then a correct result
             with open(os.path.join(run, "clone", "cart.py"), "w") as f:
@@ -133,6 +134,23 @@ class TaskFile(unittest.TestCase):
                 score = json.load(f)
             self.assertEqual((score["hidden_passed"], score["hidden_total"], score["gate"]), (passed, 1, None))
         self.assertFalse(os.path.exists(os.path.join(run, "clone", "tests")))  # the hidden tests stay out of the run
+
+    def test_score_refuses_a_run_that_does_not_count_and_names_the_reason(self):
+        path = self.write(test="true")
+        run, expected = self.make_run(path), os.path.join(self.d.name, "expected.json")
+        with open(expected, "w") as f:
+            json.dump({"commits": [], "base": self.base, "target": self.target, "expected": ["test command"]}, f)
+        out = os.path.join(self.d.name, "out")
+        args = ["score", "--task-file", path, "--run-dir", run, "--ref", "bench", "--expected", expected, "--out", out]
+        for setup, change, reason in g.UNCOUNTED:
+            g.ended(run, setup, self.target, **change)
+            with self.assertRaises(SystemExit, msg=reason) as e:
+                self.main(grade, *args)
+            self.assertIn(reason, str(e.exception))
+        g.ended(run, "session", self.target, end="limit", ended="time limit reached", reviewed=False)
+        code, printed = self.main(grade, *args)
+        self.assertEqual(code, 0)
+        self.assertIn("did not finish: time limit reached", printed)
 
     def test_a_test_command_without_a_report_is_graded_by_its_exit_code(self):
         path = self.write(test="test -f {files} && grep -q 'total = 1' cart.py")

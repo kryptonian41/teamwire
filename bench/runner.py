@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run one task in one setup, inside the walls, from the brief to a finished branch, with no person present.
 
-  runner.py session --task-file <task.json> --brief <brief.md> --root ~/bench-runs --cap-usd 40 --max-hours 6
+  runner.py session --task-file <task.json> --brief <brief.md> --root ~/bench-runs --cap-usd 45 --max-hours 6
   runner.py team    (the same flags)
 
 session  One Claude Code session builds. A fresh session reviews the finished diff. The builder fixes what
@@ -10,7 +10,8 @@ team     One Claude Code session leads a teamwire team with the lead skill, with
 
 Both are interactive sessions in a tmux server of their own, get the same brief and rules, run on the same
 model and effort, and stop at the same limits. The result is the branch `bench` of the run's clone.
-result.json in the run folder holds how the run ended, its time, its price and the words the user got.
+result.json in the run folder holds how the run ended, its models, whether the reviewer reviewed, how many
+members the lead launched, its time, its price and the words the user got. runcheck.py reads it.
 Watch a run with the tmux command that the script prints.
 
 WARNING: this starts real sessions that act without permission prompts and spend money. --rehearse starts a
@@ -21,14 +22,17 @@ import datetime
 import json
 import os
 import shutil
+import sqlite3
 import subprocess
 import sys
+import tempfile
 import time
 import uuid
 
 import clone as clonemod
 import common
 import cost
+import runcheck
 import taskfile
 import walls
 
@@ -86,7 +90,11 @@ NUDGE = "Nobody will answer a question here. Decide yourself and carry on. When 
 
 
 class RunEnded(Exception):
-    """The run stops here; the text says why."""
+    """The run stops here for a technical reason; the text says why. Such a run is repeated."""
+
+
+class LimitReached(RunEnded):
+    """The run used up its money or its time. It counts as it stands."""
 
 
 def now():
@@ -105,8 +113,11 @@ class Driver:
         self.spent, self.next_price, self.shown, self.models = 0.0, 0.0, 0, {}
 
     def tmux(self, *args, check=True, text=None):
-        r = self.w.run(["tmux", "-S", self.socket, "-f", "/dev/null"] + list(args), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                       universal_newlines=True, input=text, timeout=30)
+        try:
+            r = self.w.run(["tmux", "-S", self.socket, "-f", "/dev/null"] + list(args), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                           universal_newlines=True, input=text, timeout=30)
+        except subprocess.TimeoutExpired:
+            raise RunEnded("tmux %s gave no answer within 30 seconds" % args[0])
         if check and r.returncode != 0:
             raise RunEnded("tmux %s failed: %s" % (args[0], r.stderr.strip()))
         return r.stdout
@@ -176,7 +187,7 @@ class Driver:
 
     def check_limits(self):
         if time.time() > self.deadline:
-            raise RunEnded("time limit reached")
+            raise LimitReached("time limit reached")
         if time.time() < self.next_price:
             return
         try:
@@ -188,7 +199,7 @@ class Driver:
             self.shown = int(self.spent // 2)
             self.log("%s spent $%.2f" % (now(), self.spent))
         if self.spent >= self.cap:
-            raise RunEnded("spending limit reached: $%.2f of $%.2f" % (self.spent, self.cap))
+            raise LimitReached("spending limit reached: $%.2f of $%.2f" % (self.spent, self.cap))
 
     def wait(self, name, sid, done):
         """Until the session has written `done` and its turn has ended. A silent session gets a reminder."""
@@ -219,11 +230,11 @@ class Driver:
         self.log("%s %s finished" % (now(), label))
 
     def end(self):
-        self.tmux("kill-server", check=False)
-        try:
-            self.price()
-        except common.PriceError:
-            pass
+        for last in (lambda: self.tmux("kill-server", check=False), self.price):
+            try:
+                last()
+            except (RunEnded, common.PriceError) as e:
+                self.log("at the end of the run: %s" % e)
 
 
 def stand_in(w):
@@ -239,9 +250,37 @@ def words_written(path):
     total = 0
     with open(path, errors="replace") as f:
         for line in f:
-            o = json.loads(line)
+            try:
+                o = json.loads(line)
+            except ValueError:  # the session was killed while it wrote this line
+                continue
             if o.get("type") == "assistant" and not o.get("isSidechain"):
                 total += sum(len(b["text"].split()) for b in o["message"].get("content") or [] if b.get("type") == "text")
+    return total
+
+
+def models_used(paths):
+    """Every model that answered in these transcripts. Apart from the price, which stops at a model without one."""
+    return sorted({model for p in paths for _, model, _, _, _ in common.assistant_records(p)})
+
+
+def members_launched(twhome):
+    """How many members the lead's teams started, open and closed teams together. teamwire keeps one database per team."""
+    total = 0
+    for folder in ("teams", "archive"):
+        root = os.path.join(twhome, folder)
+        for team in sorted(os.listdir(root)) if os.path.isdir(root) else []:
+            if not os.path.exists(os.path.join(root, team, "team.db")):
+                continue
+            with tempfile.TemporaryDirectory(prefix="bench-members-") as tmp:  # reading a copy changes nothing in the box
+                for name in ("team.db", "team.db-wal"):
+                    if os.path.exists(os.path.join(root, team, name)):
+                        shutil.copy(os.path.join(root, team, name), tmp)
+                db = sqlite3.connect(os.path.join(tmp, "team.db"))
+                try:
+                    total += db.execute("SELECT count(*) FROM members WHERE session_id IS NOT NULL AND state IN ('started', 'removed')").fetchone()[0]
+                finally:
+                    db.close()
     return total
 
 
@@ -265,6 +304,7 @@ def run_session(d, task, brief, rules, info):
             raise RunEnded("the reviewer wrote no report")
         with open(report) as f:
             verdict = f.readline().strip().upper()
+        info["reviewed"] = info["reviewed"] or verdict.startswith("VERDICT:")
         d.log("%s report %d: %s" % (now(), n, verdict))
         if verdict == "VERDICT: CLEAN":
             break
@@ -308,6 +348,7 @@ def run_task(setup, task_file, brief_path, root, cap_usd, max_hours, rehearse=Fa
                   if task["setup"] else "The repository needs no setup command.")
     rules = fill(RULES, clone=clone, setup=setup_rule)
     info = {"setup": setup, "task": task["task"], "model": walls.MODEL, "effort": walls.EFFORT, "fix_rounds": 0 if setup == "session" else None,
+            "reviewed": False if setup == "session" else None,
             "cap_usd": cap_usd, "max_hours": max_hours, "start": start, "started_at": now()}
     begin = time.time()
     # The Mac must not sleep during a run.
@@ -317,19 +358,27 @@ def run_task(setup, task_file, brief_path, root, cap_usd, max_hours, rehearse=Fa
             d = Driver(w, cap_usd, max_hours, stand_in(w) if rehearse else "claude", log)
             try:
                 {"session": run_session, "team": run_team}[setup](d, task, brief, rules, info)
-                info["ended"] = "finished"
+                info.update(end="finished", ended="finished")
+            except LimitReached as e:
+                info.update(end="limit", ended=str(e))
             except RunEnded as e:
-                info["ended"] = str(e)
+                info.update(end="technical", ended=str(e))
             finally:
                 main = d.transcript(info["main"]) if "main" in info else None
                 d.end()
-            info.update(usd=round(d.spent, 4), usd_by_model=d.models, seconds=round(time.time() - begin), ended_at=now(),
+            if setup == "team":
+                try:
+                    info["members"] = members_launched(w.env["TEAMWIRE_HOME"])
+                except sqlite3.Error as e:
+                    info["members"] = None
+                    log("cannot count the members: %s" % e)
+            info.update(models=models_used(cost.run_transcripts(run_dir)), usd=round(d.spent, 4), usd_by_model=d.models, seconds=round(time.time() - begin), ended_at=now(),
                         words_to_user=words_written(main) if main else 0,
                         commits=len(common.git(clone, "rev-list", "%s..bench" % start).split()),
                         uncommitted=bool(common.git(clone, "status", "--porcelain").strip()))
     finally:
         awake.terminate()
-    with open(os.path.join(run_dir, "result.json"), "w") as f:
+    with open(os.path.join(run_dir, runcheck.RESULT), "w") as f:
         json.dump(info, f, indent=2)
         f.write("\n")
     return run_dir, info
@@ -350,11 +399,10 @@ def main(argv=None):
                              log=lambda *t: print(*t, flush=True))
     print("%s: %s, $%.2f, %d minutes, %d commits%s" % (run_dir, info["ended"], info["usd"], info["seconds"] // 60, info["commits"],
                                                       ", UNCOMMITTED WORK LEFT" if info["uncommitted"] else ""))
-    others = [m for m in info["usd_by_model"] if m != walls.MODEL]
-    if others:
-        # Claude Code itself can change a session's model, for one when a safeguard flags a message.
-        print("WARNING: a part of this run used another model than %s: %s" % (walls.MODEL, ", ".join(others)))
-    return 0 if info["ended"] == "finished" else 1
+    # Claude Code itself can change a session's model, for one when a safeguard flags a message.
+    for reason in runcheck.of_result(info):
+        print("WARNING: this run does not count, repeat it: %s" % reason)
+    return 0 if info["end"] == "finished" else 1
 
 
 if __name__ == "__main__":

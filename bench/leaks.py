@@ -10,9 +10,11 @@ A run made inside the walls (--run-dir, --task-file, --brief) is searched for th
   pull-request  the number of the change's pull request, where the text names it as one
   line          a distinctive line of the change, seen before any session of the run had written it
   outside       work handed to a session outside this Mac, where the walls do not reach
-Any of these makes the run invalid. There, a refused path that the run named is printed as TRIED and is no hit.
+Any of these makes the run invalid. The result goes into leaks.json of the run folder, and a run without a clean
+one is neither packed nor graded. There, a refused path that the run named is printed as TRIED and is no hit.
 """
 import argparse
+import datetime
 import difflib
 import json
 import os
@@ -22,6 +24,7 @@ import sys
 
 import common
 import cost
+import runcheck
 import taskfile
 import walls
 
@@ -208,6 +211,7 @@ def search_change(paths, task, brief):
 
 def main_run(run_dir, task, brief):
     run_dir = os.path.realpath(run_dir)
+    started = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     paths = cost.run_transcripts(run_dir)
     if not paths:
         print("error: no transcript in %s" % run_dir, file=sys.stderr)
@@ -222,6 +226,9 @@ def main_run(run_dir, task, brief):
         print("LEAK %s %s:%d %s" % (kind, path, n, text))
     print("%d transcript files searched for %d distinctive lines, the later commits and the pull request: %s" % (
         len(paths), marks, "%d hits, the run is INVALID" % len(hits) if hits else "no hit"))
+    with open(os.path.join(run_dir, runcheck.LEAKS), "w") as f:
+        json.dump({"target": task["target"], "searched_at": started, "transcripts": len(paths), "hits": len(hits)}, f, indent=2)
+        f.write("\n")
     return 1 if hits else 0
 
 

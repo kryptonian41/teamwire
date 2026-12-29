@@ -1,3 +1,5 @@
+import contextlib
+import io
 import json
 import os
 import re
@@ -52,6 +54,7 @@ class Pack(unittest.TestCase):
         g.commit(clone, {"cart.py": "never on the branch\n"})
         with open(os.path.join(run, "run.json"), "w") as f:
             json.dump({"task": "cart", "setup": setup, "clone": clone, "parent": self.base, "base": self.base, "target": self.target}, f)
+        g.ended(run, setup, self.target)
         return run
 
     def pack(self, seed=1, runs=None):
@@ -124,6 +127,29 @@ class Pack(unittest.TestCase):
             self.pack()
         with self.assertRaisesRegex(SystemExit, "key"):
             pack.pack(self.task, "b", [self.session, self.team], os.path.join(self.root, "o"), os.path.join(self.root, "o", "key.json"))
+
+
+    def test_a_run_that_does_not_count_is_refused_and_the_reason_is_named(self):
+        for setup, change, reason in g.UNCOUNTED:
+            run = getattr(self, setup)
+            g.ended(run, setup, self.target, **change)
+            with self.assertRaises(SystemExit, msg=reason) as e:
+                self.pack()
+            self.assertIn(reason, str(e.exception))
+            self.assertIn(os.path.basename(run), str(e.exception))
+            g.ended(run, setup, self.target)
+
+    def test_a_run_that_a_limit_stopped_is_packed_and_only_the_caller_is_told(self):
+        # The limit came before the review. The run still counts.
+        g.ended(self.session, "session", self.target, end="limit", ended="spending limit reached: $45.10 of $45.00", reviewed=False)
+        self.addCleanup(g.ended, self.session, "session", self.target)
+        printed = io.StringIO()
+        with contextlib.redirect_stdout(printed):
+            out, _ = self.pack()
+        self.assertIn("did not finish: spending limit reached", printed.getvalue())
+        self.assertIn("bnaaa111", printed.getvalue())
+        text = "".join(self.diffs(out).values())
+        self.assertNotRegex(text, r"(?i)did not finish|spending limit")
 
 
 if __name__ == "__main__":

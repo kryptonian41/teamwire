@@ -5,7 +5,8 @@
       --out <folder> --key-out <file outside it>
 
 Writes one file per diff, named by a random id, and rubric.md. A grader gets the folder and nothing else.
-The key says which diff is which. Names that would give a setup away are taken out: the run's folder,
+Refuses a run that does not count (runcheck.py). Prints when a run did not finish, and the graders' files do
+not say it. The key says which diff is which. Names that would give a setup away are taken out: the run's folder,
 teamwire's own names and files, and the ids of git objects. The content of generated files is left out of
 all three. Read the diffs once before you send them: a comment can still tell how a change was made.
 """
@@ -18,6 +19,7 @@ import sys
 import tempfile
 
 import common
+import runcheck
 import taskfile
 
 EXCLUDES = (":(exclude).worktrees", ":(exclude)TASK.md")
@@ -71,6 +73,9 @@ def collect(task, run_dirs):
             info = json.load(f)
         if (info.get("base"), info.get("target")) != (task["base"], task["target"]):
             raise SystemExit("error: %s belongs to another task" % run_dir)
+        note = runcheck.require(run_dir)
+        if note:
+            print("%s, %s: %s" % (info["setup"], run_dir, note))
         found.append((info["setup"], run_dir, shown_diff(os.path.join(run_dir, "clone"), info["parent"], "bench")))
     if len({f[0] for f in found}) != len(found):
         raise SystemExit("error: give one run of each setup")

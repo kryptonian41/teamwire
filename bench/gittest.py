@@ -1,6 +1,9 @@
 """Helpers that build tiny throwaway git repositories for tests."""
+import json
 import os
 import subprocess
+
+import walls
 
 ENV = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t",
            GIT_COMMITTER_EMAIL="t@t", GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_SYSTEM=os.devnull)
@@ -34,6 +37,39 @@ def commit(repo, files, msg="c", remove=()):
     git(repo, "add", "-A")
     git(repo, "commit", "-q", "-m", msg)
     return git(repo, "rev-parse", "HEAD")
+
+
+def ended(run_dir, setup, target, leaks=0, **changes):
+    """Write what runner.py and leaks.py leave in the folder of a run that counts, with `changes` to its result.
+    `leaks` is the number of hits, or None for a run that was not searched."""
+    result = {"setup": setup, "end": "finished", "ended": "finished", "ended_at": "2026-12-29T10:00:00Z", "models": [walls.MODEL],
+              "reviewed": True if setup == "session" else None, "members": 2 if setup == "team" else None}
+    searched_at = changes.pop("searched_at", "2026-12-29T10:05:00Z")
+    searched_for = changes.pop("searched_for", target)
+    files = {"result.json": dict(result, **changes)}
+    if leaks is not None:
+        files["leaks.json"] = {"target": searched_for, "searched_at": searched_at, "hits": leaks}
+    for name in ("result.json", "leaks.json"):
+        path = os.path.join(run_dir, name)
+        if os.path.exists(path):
+            os.remove(path)
+        if name in files:
+            with open(path, "w") as f:
+                json.dump(files[name], f)
+
+
+# Every kind of run that does not count: (setup, what is wrong, a part of the refusal).
+UNCOUNTED = (
+    ("session", {"end": "technical", "ended": "session builder is gone"}, "technical reason: session builder is gone"),
+    ("session", {"models": ["claude-opus-4-8", walls.MODEL]}, "another model than %s: claude-opus-4-8" % walls.MODEL),
+    ("session", {"models": []}, "another model"),
+    ("session", {"reviewed": False}, "reviewer did no review"),
+    ("team", {"members": 0}, "launched no member"),
+    ("team", {"members": 0, "end": "limit", "ended": "time limit reached"}, "launched no member"),
+    ("team", {"leaks": None}, "has not searched it"),
+    ("team", {"leaks": 2}, "found the real change in it: 2 hits"),
+    ("team", {"searched_for": "f" * 40}, "for another task"),
+    ("team", {"searched_at": "2026-12-29T09:00:00Z"}, "before its end"))
 
 
 def lines(n, tag="x"):
