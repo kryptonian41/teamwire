@@ -4,11 +4,18 @@ Never writes outside the paths a caller gives it. Reads transcripts only.
 """
 import json
 import os
+import re
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PRICES_PATH = os.path.join(HERE, "prices.json")
 # The tool-visible token types, in the order the CSV and reports print them.
 TYPES = ("input", "output", "cache_read", "cache_write_5m", "cache_write_1h", "cache_creation_unsplit")
+
+
+# Files that a program writes. Two changes that install the same package hold the same lines in them.
+GENERATED = re.compile(r"(^|/)(package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|go\.sum|[^/]*\.(lock|lockb|snap|min\.js|map))$")
+# Models with a second, higher price for a request whose whole prompt is over this many tokens.
+LONG_PROMPT = {"claude-haiku-5-5": 100_000}
 
 
 class PriceError(Exception):
@@ -55,6 +62,12 @@ def _split(usage, model):
     return out
 
 
+def priced_as(model, tokens):
+    """The price-table id for one request: the model, or its long-prompt entry."""
+    prompt = sum(v for k, v in tokens.items() if k != "output")
+    return model + ":long" if prompt > LONG_PROMPT.get(model, float("inf")) else model
+
+
 def assistant_records(path):
     """Yield (key, model, timestamp, {model: tokens}, cwd) per assistant line with billable usage.
 
@@ -80,7 +93,8 @@ def assistant_records(path):
             if not model:
                 raise PriceError("%s line %d: usage without a model id" % (path, n + 1))
             key = m.get("id") or o.get("requestId") or "%s:%d" % (path, n)
-            by_model = {model: _split(usage, model)}
+            tokens = _split(usage, model)
+            by_model = {priced_as(model, tokens): tokens}
             for it in usage.get("iterations") or []:
                 if it.get("type", "message") != "message":
                     im = it.get("model")
@@ -185,5 +199,4 @@ def is_protected(path):
 
 def is_test_only(path):
     """A file that holds tests and nothing else: crates/<crate>/tests/**, ui/**/*.test.ts(x)."""
-    import re
     return bool(re.match(r"crates/[^/]+/tests/.+", path) or re.match(r"ui/.+\.test\.tsx?$", path))

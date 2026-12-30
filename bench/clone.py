@@ -10,10 +10,12 @@ import datetime
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 
 import common
+import taskfile
 
 
 class LeakError(Exception):
@@ -112,7 +114,7 @@ def task_range(repo, base, target):
     return base, target
 
 
-def write_run_files(base, clone, task, setup, parent, commits, target=None):
+def write_run_files(base, clone, task, setup, parent, commits, target=None, start=None):
     settings = os.path.join(base, "settings.json")
     with open(settings, "w") as f:
         json.dump({"enabledPlugins": {"claude-mem@thedotmack": False}}, f, indent=2)
@@ -121,28 +123,52 @@ def write_run_files(base, clone, task, setup, parent, commits, target=None):
     with open(run, "w") as f:
         info = {"task": task, "setup": setup, "parent": parent, "commits": commits, "clone": clone,
                 "started_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
-        if target:  # range mode: the clone ends at the start commit, so parent is the start
-            info.update(base=parent, target=target)
+        if target:  # range mode: the clone ends at the start commit, or at the start patch on top of it
+            info.update(base=parent, target=target, parent=start or parent)
         json.dump(info, f, indent=2)
         f.write("\n")
     return settings, run
 
 
+def run_setup(command, clone, log):
+    """The task's setup command in the fresh clone, with its output in `log`. It runs outside the walls,
+    with the user's own environment, because installing dependencies can need the network and a login."""
+    with open(log, "w") as f:
+        code = subprocess.run(["/bin/sh", "-c", command], cwd=clone, stdout=f, stderr=subprocess.STDOUT).returncode
+    if code != 0:
+        with open(log) as f:
+            tail = f.read()[-800:]
+        raise RuntimeError("the setup command ended with exit %d:\n%s" % (code, tail))
+
+
 def main(argv=None):
     here = os.path.dirname(os.path.abspath(__file__))
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--repo", default=os.path.dirname(here), help="source repository (read only)")
+    ap.add_argument("--task-file", help="JSON task file (taskfile.py); replaces --repo, --commit, --base, --target and --task")
+    ap.add_argument("--repo", help="source repository (read only; default: this one)")
     ap.add_argument("--commit", action="append",
                     help="a task commit; repeat for a task of several, oldest first. The clone ends at the first one's parent")
     ap.add_argument("--base", help="range mode: the start commit; the clone ends at it (use with --target, not --commit)")
     ap.add_argument("--target", help="range mode: the end commit, which the clone must not hold")
-    ap.add_argument("--task", required=True, help="task id, for run.json")
+    ap.add_argument("--task", help="task id, for run.json")
     ap.add_argument("--setup", required=True, help="setup name, for run.json")
     ap.add_argument("--root", required=True,
                     help="folder that holds all runs; each run gets a new random sub-folder named bn<random>")
     a = ap.parse_args(argv)
+    task = None
+    if a.task_file:
+        if a.repo or a.commit or a.base or a.target or a.task:
+            ap.error("--task-file names the repository, the commits and the task: give no other flag for them")
+        try:
+            task = taskfile.load(a.task_file)
+        except taskfile.TaskError as e:
+            ap.error("%s: %s" % (a.task_file, e))
+        a.repo, a.base, a.target, a.task = task["repo"], task["base"], task["target"], task["task"]
+    a.repo = a.repo or os.path.dirname(here)
+    if not a.task:
+        ap.error("give --task, or --task-file")
     if bool(a.commit) == bool(a.base or a.target) or bool(a.base) != bool(a.target):
-        ap.error("give either --commit, or --base together with --target")
+        ap.error("give --task-file, --commit, or --base together with --target")
 
     try:
         if a.commit:
@@ -154,13 +180,20 @@ def main(argv=None):
         base = tempfile.mkdtemp(prefix="bn", dir=a.root)
         clone = os.path.join(os.path.realpath(base), "clone")
         make_clone(a.repo, parent, clone)
-    except (LeakError, RuntimeError) as e:
+        start = taskfile.commit_start_patch(task, clone) if task else parent
+        if task and task["setup"]:
+            run_setup(task["setup"], clone, os.path.join(base, "setup.log"))
+            try:
+                verify_clone(clone, start)
+            except LeakError as e:
+                raise LeakError("after the setup command the clone is no longer leak-free: %s" % e)
+    except (LeakError, RuntimeError, taskfile.TaskError) as e:
         if "base" in locals():
             shutil.rmtree(base, ignore_errors=True)
         print("clone failed: %s" % e, file=sys.stderr)
         return 1
-    settings, run = write_run_files(os.path.realpath(base), clone, a.task, a.setup, parent, commits, target)
-    print("clone:    %s (branch bench at %s)\nsettings: %s\nrun.json: %s" % (clone, parent[:12], settings, run))
+    settings, run = write_run_files(os.path.realpath(base), clone, a.task, a.setup, parent, commits, target, start)
+    print("clone:    %s (branch bench at %s)\nsettings: %s\nrun.json: %s" % (clone, start[:12], settings, run))
     return 0
 
 

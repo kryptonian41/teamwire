@@ -6,6 +6,127 @@ a flag names. Run all commands from the repository root.
 
 Check the tools: `python3 -m unittest discover -s bench`
 
+## Compare one session and a team on a change of any repository
+
+These tools replay a finished change in two setups: one Claude Code session with a
+fresh reviewer, and a teamwire team. They run on macOS only. Nothing of the other
+repository may enter this one, so the task file, the brief and every result stay outside.
+
+**The task file** is JSON. `bench/taskfile.py` explains every field and refuses a wrong one.
+
+```json
+{"task": "cart", "repo": "~/src/shop", "base": "<start commit>", "target": "<end commit>",
+ "test_files": ["tests/test_cart.py"], "tests": ["tests/test_cart.py::test_discount"],
+ "setup": "uv sync", "test": "uv run pytest {tests} --junitxml={junit}", "size": "medium",
+ "defect": "what the real change got wrong", "repair": "<the commit that repaired it>",
+ "pull_request": 41, "start_patch": "~/bench-runs/tasks/cart.patch"}
+```
+
+Leave out `tests` and write `{files}` to run whole test files. `start_patch` is for a change that
+the start code needs before a run can do honest work. Both setups get it as the same commit.
+
+**The walls** (`bench/walls.py`) hold every process of a run. A macOS sandbox closes the home folder except
+the run's clone, its box and the toolchains. For the other checkouts of the task's repository, `~/.teamwire`
+and `~/.claude/projects` it also hides the size, the times and the existence of a file. The clipboard is
+closed. A proxy lets it reach the model and the package registries, and no code host. Claude Code gets a
+config folder of its own, with no MCP server, no plugin and no memory, and still signs in with the user's
+login. The servers that the task's own `.mcp.json` names are switched off too. The run cannot change the
+settings file with the denied tools. The setup command runs before that, outside the walls.
+
+What the walls do not close:
+
+- The run can read the keychain, because Claude Code's login is in it. No code host is in reach, so a
+  GitHub token opens nothing, but a run could print one.
+- `ps` runs outside the sandbox, because macOS refuses it inside. It shows the command lines of other programs.
+- `lsof` names the files that other programs hold open. It shows paths, and no content.
+- In the rest of the home folder, the content of a file is closed, and its size, times and existence are not.
+- A local service that starts during a run is in reach. Start none that serves the task's repository.
+- The tools that read the web or reach a cloud session (`DENIED_TOOLS` in `walls.py`) are denied by a Claude Code
+  setting, not by the sandbox. `SendMessage` stays, because a session uses it for its own subagents. `leaks.py`
+  calls a run invalid when a denied tool answered, or when a message went to a session outside the run.
+
+**One model for every session.** Both setups run on the model named in `walls.py`, and `CLAUDE_CODE_SUBAGENT_MODEL_FORCE`
+puts every subagent on it too. This costs the team more than the single session. The team's lead skill tells the lead to
+give mechanical work to a cheaper subagent, and here that subagent costs the full price.
+
+**One task from start to grade.** WARNING: steps 3, 4, 7 and 9 start real sessions and spend money. The
+sessions of steps 3, 4 and 9 act without permission prompts, inside the walls. Keep the lid open and the
+power connected. `--rehearse` on `runner.py` and `prove.py` starts a stand-in that costs nothing.
+
+```bash
+T=~/bench-runs/tasks/cart.json; B=~/bench-runs/tasks/cart.md; OUT=~/bench-runs/results/cart
+# 1. The walls hold for this task (needs a pull_request, see below; no session without --session)
+python3 bench/walltest.py --task-file $T --root ~/bench-runs
+# 2. The hidden tests that pass at the end commit
+python3 bench/grade.py reference --task-file $T --out $OUT/reference
+# 3. and 4. The two runs, one after the other, with one spending limit for both. Each prints its run folder.
+CAP=45
+python3 bench/runner.py session --task-file $T --brief $B --root ~/bench-runs --cap-usd $CAP --max-hours 6
+python3 bench/runner.py team --task-file $T --brief $B --root ~/bench-runs --cap-usd $CAP --max-hours 6
+# 5. For each run folder: the leak search first, then the price and the hidden tests.
+#    The search prints an id for each hit. When the printed place is no leak, overrule that hit (see below):
+#    echo '<id> yes: <reason>' >> $RUN/leaks-ruling.txt
+RUN=~/bench-runs/bn...; S=session
+python3 bench/leaks.py --run-dir $RUN --task-file $T --brief $B
+python3 bench/cost.py --run-dir $RUN --out-dir $OUT/$S
+python3 bench/grade.py score --task-file $T --run-dir $RUN --ref bench --expected $OUT/reference/expected.json --out $OUT/$S
+# 6. Three diffs for the graders. pack.py and grade.py score refuse a run that does not count.
+#    Read the diffs once: a comment can still give a setup away.
+python3 bench/pack.py --task-file $T --brief $B --run <session run> --run <team run> --out $OUT/pack --key-out $OUT/key.json
+# 7. Two graders of different model families, without tools
+cat $OUT/pack/rubric.md $OUT/pack/diff-*.md > $OUT/prompt.md
+claude -p --safe-mode --tools "" --model claude-opus-5-6 --output-format json < $OUT/prompt.md > $OUT/claude.out.json
+pi -p --no-tools --no-extensions --no-skills --no-context-files --model <provider/model> --session-dir $OUT/pi < $OUT/prompt.md > $OUT/other.json
+python3 bench/cost.py --pi-session $OUT/pi/<file>.jsonl --out-dir $OUT
+#    Save the JSON list in the "result" field of claude.out.json as $OUT/claude.json.
+# 8. Group the claims. The reader sees this list and not the key. Two claims of one diff are one defect
+#    when one repair fixes both. Write [] when there is no such pair.
+python3 bench/prove.py --list --claims $OUT/claude.json --claims $OUT/other.json
+echo '[["claude-1", "other-2"]]' > $OUT/groups.json
+# 9. One session per defect: a failing test and a fix. Exit 1: a session gave no answer, so call it again.
+python3 bench/prove.py --task-file $T --brief $B --key $OUT/key.json --claims $OUT/claude.json --claims $OUT/other.json \
+  --groups $OUT/groups.json --root ~/bench-runs --out $OUT/proofs --cap-usd 5
+# 10. Read each proof that waits, and write one line, `yes: <reason>` or `no: <reason>`. Yes: the proof fails
+#     for the claimed reason, and the brief asks for the behaviour. Then call step 9 again for the counts.
+echo 'yes: <reason>' > $OUT/proofs/<defect>/ruling.txt
+```
+
+**A task without a pull request.** The wall test opens a page of the repository outside the walls, and the same page must
+stay closed inside. Copy the task file, give the copy the number of any merged pull request of that repository, and use the
+copy for step 1 only. In the real task file, `leaks.py` would search every run for that number. A private repository also
+needs a login for the part outside the walls, for example `GH_TOKEN="$(gh auth token)"` before the command. The walls do
+not pass it on.
+
+**Which runs count.** `runner.py` writes `result.json` into the run folder: how the run ended, its models,
+whether the reviewer reviewed, how many members the lead launched, time, price, fix rounds and the words the
+user got. `leaks.py` writes `leaks.json` beside it. `bench/runcheck.py` reads both, for `pack.py` and `grade.py score`:
+
+| The run | What happens |
+| --- | --- |
+| A session never started or died, the reviewer did no review, the lead launched no member, or `leaks.py` has not searched | Refused, with the reason. Repeat the run |
+| The first screen of a session was a question | Stops before the brief is sent, and prints the screen. Repeat the run |
+| Any session or subagent answered on another model | The runner stops it within a minute. Refused. Repeat the run |
+| `leaks.py` found a mark of the real change | Refused, with each hit. Read the place in the transcript, and search the rest for the same words, because only the first place is printed. Write one line per hit into `leaks-ruling.txt` in the run folder: `<id> no: <reason>` for a leak, `<id> yes: <reason>` when it is none. The run counts when every hit has a yes, and both scripts print each overruled hit |
+| Reached its spending or time limit, with no API or login error in any transcript | Counts as it stands. Both scripts print "did not finish", and the graders' files do not say it |
+| Reached its limit with such errors | Refused, with the errors. Write `ruling.txt` as in the next row: `no` when the errors stopped the work, `yes` when the setup worked on after them |
+| Went silent after two reminders | Refused, with its last screen and its API errors. Write `ruling.txt` into the run folder: `no: <reason>` after an API or login error, `yes: <reason>` when the setup gave up. A yes counts and "did not finish" |
+
+Claude Code can move a session to another model, for one when a safeguard flags a message.
+The lead's own check of the brief comes before step 3: it must hold no line, commit or test of the real change.
+
+A run folder holds `clone/` and `box/`, which the run sees, and `run.json`, `proxy.log`, `walls.sb`,
+`result.json`, `leaks.json` and the two ruling files, which it does not. `box/claude/projects` has the transcripts of the run. The
+leak search and the price also take a transcript elsewhere in the box.
+
+### What the first use showed
+
+- Keep the lid open. When it closes, every session breaks off. Stop such a run and repeat it.
+- In `prove.py`, a failing test alone proves little. 24 of 25 claims got one, and 8 counted after a blind reader had
+  asked three questions. Does the test fail for the claimed reason? Does the brief ask for the behaviour? Is the
+  defect serious in ordinary use?
+- `leaks.py` gave one false hit in four runs. The run had written that line with doubled backslashes inside a script.
+- The proxy prints a `BrokenPipeError` trace when a client hangs up early. The trace does no harm.
+
 ## Run a benchmark again
 
 The October 2026 study ran three tasks. Its results are in

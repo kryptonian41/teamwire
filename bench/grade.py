@@ -12,6 +12,7 @@ import json
 import os
 import random
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -20,6 +21,8 @@ import xml.etree.ElementTree as ET
 
 import clone as clonemod
 import common
+import runcheck
+import taskfile
 
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 GATE_FLAGS = re.compile(r"WEAKENED|PROTECTED-CHANGED")
@@ -286,6 +289,33 @@ def files_without_passing_tests(repo, commits, spec, results):
     return missing
 
 
+def run_task_tests(task, clone, out, timeout):
+    """run_hidden for a task file: its setup command, then its test command, in `clone`."""
+    results, problems = {}, []
+    if task["setup"]:
+        code, _ = run(["/bin/sh", "-c", task["setup"]], clone, os.path.join(out, "raw-setup.txt"), timeout)
+        if code != 0:
+            return {}, ["the setup command ended with exit %s" % code], {}
+    report = os.path.join(out, "raw-junit.xml")
+    if os.path.exists(report):
+        os.remove(report)
+    command = task["test"].replace("{files}", " ".join(shlex.quote(p) for p in task["test_files"])).replace("{junit}", shlex.quote(report))
+    command = command.replace("{tests}", " ".join(shlex.quote(t) for t in task["tests"]))
+    code, _ = run(["/bin/sh", "-c", command], clone, os.path.join(out, "raw-test.txt"), timeout)
+    if code is None:
+        problems.append("the test command timed out")
+    if "{junit}" not in task["test"]:
+        return {"test command": "pass" if code == 0 else "fail"}, problems, {}
+    try:
+        with open(report) as f:
+            results = parse_junit(f.read())
+    except (OSError, ET.ParseError) as e:
+        problems.append("no usable JUnit report: %s" % e)
+    if len(results) < len(task["tests"]):
+        problems.append("%d tests are listed and %d ran" % (len(task["tests"]), len(results)))
+    return results, problems, {}
+
+
 # ---------- the run's work ----------
 
 def snapshot(clone, parent, diff_args, ref=None):
@@ -324,12 +354,12 @@ def gate(copy, parent, out, timeout):
     return dict(parse_gate(text), exit=code)
 
 
-def make_grading_copy(clone, parent, dest, ref, binary_diff):
+def make_grading_copy(clone, parent, dest, ref, binary_diff, restore=("scripts", "xtask")):
     """A throwaway copy of the agent's tree, so grading never writes into the run's clone.
 
     The copy is a local clone of the run's clone, checked out at the agent's ref, or at the parent with
-    the working-tree diff applied. The agent's own scripts/ and xtask/ are replaced by the parent's:
-    the gate must run the parent's checks, not ones the agent rewrote.
+    the working-tree diff applied. The folders in `restore` are replaced by the parent's: teamwire's
+    gate must run the parent's checks, not ones the agent rewrote.
     """
     common.git(os.path.dirname(dest), "clone", "--quiet", "--local", "--no-checkout", clone, dest)
     common.git(dest, "checkout", "--quiet", "--detach", ref or parent)
@@ -339,7 +369,7 @@ def make_grading_copy(clone, parent, dest, ref, binary_diff):
             f.write(binary_diff)
         if binary_diff:
             common.git(dest, "apply", "--whitespace=nowarn", patch)
-    for d in ("scripts", "xtask"):
+    for d in restore:
         shutil.rmtree(os.path.join(dest, d), ignore_errors=True)
         if common.git(dest, "ls-tree", "--name-only", parent, d).strip():
             common.git(dest, "checkout", parent, "--", d)
@@ -356,17 +386,24 @@ def checkout_clone(repo, target, dest):
 
 
 def task_of(a):
-    """Resolve --commit or --base/--target into what both commands need."""
+    """Resolve --task-file, --commit or --base/--target into what both commands need."""
+    if a.task_file:
+        t = taskfile.load(a.task_file)
+        a.repo = t["repo"]
+        return {"file": t, "commits": [], "lookup": [t["target"]],
+                "spec": {"files": [(t["target"], p) for p in t["test_files"]], "crates": {}, "ui_files": []},
+                "changed": {p for _, p in range_status(a.repo, t["base"], t["target"])},
+                "ids": {"commits": [], "base": t["base"], "target": t["target"]}}
     rev = lambda r: common.git(a.repo, "rev-parse", "--verify", r + "^{commit}").strip()
     if a.commit:
         commits = [rev(c) for c in a.commit]
-        return {"commits": commits, "lookup": commits, "spec": hidden_spec(a.repo, commits),
+        return {"file": None, "commits": commits, "lookup": commits, "spec": hidden_spec(a.repo, commits),
                 "changed": changed_by_commits(a.repo, commits), "ids": {"commits": commits}}
     try:
         base, target = clonemod.task_range(a.repo, a.base, a.target)
     except clonemod.LeakError as e:
         raise SystemExit("error: %s" % e)
-    return {"commits": [], "lookup": [target], "spec": hidden_spec_range(a.repo, base, target),
+    return {"file": None, "commits": [], "lookup": [target], "spec": hidden_spec_range(a.repo, base, target),
             "changed": {p for _, p in range_status(a.repo, base, target)}, "ids": {"commits": [], "base": base, "target": target}}
 
 
@@ -403,13 +440,20 @@ def cmd_reference(a):
         dest = os.path.join(os.path.realpath(base), "clone")
         if a.commit:
             cherry_picked_clone(a.repo, commits, dest)
+        elif task["file"]:
+            taskfile.checkout_ends(task["file"], dest)
         else:
             checkout_clone(a.repo, commits[0], dest)
-        results, problems, errors = run_hidden(a.repo, commits, dest, spec, out, a.timeout)
+        if task["file"]:
+            results, problems, errors = run_task_tests(task["file"], dest, out, a.timeout)
+        else:
+            results, problems, errors = run_hidden(a.repo, commits, dest, spec, out, a.timeout)
     finally:
         if not a.keep:
             shutil.rmtree(base, ignore_errors=True)
     missing = files_without_passing_tests(a.repo, commits, spec, results)
+    if task["file"] and not any(passed(s) for s in results.values()):
+        problems.append("no hidden test passes at the end commit")
     if problems or missing:
         raise SystemExit("error: the reference run is not usable (raw output in %s)\n%s" % (out, "\n".join(
             ["  " + p for p in problems] + ["  hidden file with no passing test: " + m for m in missing])))
@@ -439,6 +483,8 @@ def cmd_score(a):
     if key(expected_info) != want or key(run_info) != want:
         raise SystemExit("error: the task differs: given %s, expected.json %s, run.json %s" % (
             short(want), short(key(expected_info)), short(key(run_info))))
+    # A run made with the flags of the October study has no result.json.
+    notes = runcheck.require(a.run_dir) if task["file"] else []
     clone, parent = run_info["clone"], run_info["parent"]
     ref = None if a.ref == "HEAD" else common.git(clone, "rev-parse", "--verify", a.ref + "^{commit}").strip()
     # The run's clone is only read. The outside-files list and the diff come from it untouched;
@@ -449,12 +495,22 @@ def cmd_score(a):
         f.write(diff)
     with tempfile.TemporaryDirectory(prefix="bench-grade-") as tmp:
         copy = os.path.join(os.path.realpath(tmp), "copy")
-        make_grading_copy(clone, parent, copy, ref, "" if ref else snapshot(clone, parent, ["--binary"]))
-        gate_result = gate(copy, parent, out, a.timeout)
-        copy_hidden(a.repo, spec, copy)
-        results, problems, errors = run_hidden(a.repo, task["lookup"], copy, spec, out, a.timeout)
+        binary = "" if ref else snapshot(clone, parent, ["--binary"])
+        if task["file"]:
+            make_grading_copy(clone, parent, copy, ref, binary, restore=())
+            gate_result = None
+            # With a start patch, the reference ran the test files with the patch in them. So must the score.
+            ends = os.path.join(os.path.realpath(tmp), "ends")
+            _, end = taskfile.checkout_ends(task["file"], ends)
+            copy_hidden(ends, {"files": [(end, p) for _, p in spec["files"]]}, copy)
+            results, problems, errors = run_task_tests(task["file"], copy, out, a.timeout)
+        else:
+            make_grading_copy(clone, parent, copy, ref, binary)
+            gate_result = gate(copy, parent, out, a.timeout)
+            copy_hidden(a.repo, spec, copy)
+            results, problems, errors = run_hidden(a.repo, task["lookup"], copy, spec, out, a.timeout)
     tests = score_tests(expected_info["expected"], results)
-    warnings = (["the diff is empty: nothing to grade (is the result on another branch? use --ref)"] if not diff.strip() else []) + problems
+    warnings = notes + (["the diff is empty: nothing to grade (is the result on another branch? use --ref)"] if not diff.strip() else []) + problems
     score = {"task": run_info["task"], "setup": run_info["setup"], "parent": parent, **task["ids"], "ref": a.ref,
              "hidden_passed": sum(1 for v in tests.values() if v == "pass"), "hidden_total": len(tests),
              "tests": tests, "compile_errors": errors, "gate": gate_result, "outside_files": outside, "diff_lines": diff.count("\n"),
@@ -462,9 +518,9 @@ def cmd_score(a):
     with open(os.path.join(out, "score.json"), "w") as f:
         json.dump(score, f, indent=2)
         f.write("\n")
-    print("%s/%s: hidden tests %d/%d, gate exit %s (last step %s), %d files outside the task" % (
-        score["task"], score["setup"], score["hidden_passed"], score["hidden_total"], gate_result["exit"],
-        gate_result["last_step"], len(outside)))
+    gate_text = "gate exit %s (last step %s), " % (gate_result["exit"], gate_result["last_step"]) if gate_result else ""
+    print("%s/%s: hidden tests %d/%d, %s%d files outside the task" % (
+        score["task"], score["setup"], score["hidden_passed"], score["hidden_total"], gate_text, len(outside)))
     for w in warnings:
         print("WARNING: " + w)
     return 0
@@ -517,6 +573,7 @@ def main(argv=None):
     sub = ap.add_subparsers(dest="cmd", required=True)
     for name in ("reference", "score"):
         p = sub.add_parser(name)
+        p.add_argument("--task-file", help="JSON task file (taskfile.py); replaces --repo, --commit, --base and --target")
         p.add_argument("--repo", default=os.path.dirname(here), help="source repository (read only)")
         p.add_argument("--commit", action="append", help="the original task commit; repeat for a task of several, oldest first")
         p.add_argument("--base", help="range mode: the start commit (use with --target, not --commit)")
@@ -537,8 +594,15 @@ def main(argv=None):
     p.add_argument("--out", default=os.path.join(here, "results", "blind"))
     p.add_argument("--key-out", required=True, help="where to write key.json; keep it outside --out, where the grader reads")
     a = ap.parse_args(argv)
-    if a.cmd in ("reference", "score") and (bool(a.commit) == bool(a.base or a.target) or bool(a.base) != bool(a.target)):
-        ap.error("give either --commit, or --base together with --target")
+    if a.cmd in ("reference", "score") and a.task_file:
+        if a.commit or a.base or a.target:
+            ap.error("--task-file names the commits: give no --commit, --base or --target")
+        try:
+            taskfile.load(a.task_file)
+        except taskfile.TaskError as e:
+            ap.error("%s: %s" % (a.task_file, e))
+    elif a.cmd in ("reference", "score") and (bool(a.commit) == bool(a.base or a.target) or bool(a.base) != bool(a.target)):
+        ap.error("give --task-file, --commit, or --base together with --target")
     return {"reference": cmd_reference, "score": cmd_score, "blind": cmd_blind}[a.cmd](a)
 
 
