@@ -157,6 +157,14 @@ leak search and the price also take a transcript elsewhere in the box.
 - `leaks.py` gave one false hit in four runs. The run had written that line with doubled backslashes inside a script.
 - The proxy prints a `BrokenPipeError` trace when a client hangs up early. The trace does no harm.
 
+**The second use.** Both graders of `grader.py` read four finished changes, once each and with the code at hand. Later repairs had shown 8 faults in
+those changes.
+
+- The graders found 3 of the 8 known faults. Both graders, of two vendors, found the same three. In one change neither found any.
+- They made 42 claims, 41 of them after the grader ran something.
+- A session took 2 to 6 minutes and cost $0.76 to $2.31. All eight ended by themselves, before their limits.
+- So test graders on changes with known faults before you trust a count of zero.
+
 ## Run a benchmark again
 
 The October 2026 study ran three tasks. Its results are in
