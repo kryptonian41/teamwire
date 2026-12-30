@@ -59,6 +59,23 @@ def clean(text, run_dir):
     return re.sub(r"teamwire", "the tool", text, flags=re.I)
 
 
+def setup_lines(run_dir):
+    """Every line and file name that the change of a run adds and that names its setup: what clean() would take out."""
+    with open(os.path.join(run_dir, "run.json")) as f:
+        start = json.load(f)["parent"]
+    clone, tell = os.path.join(run_dir, "clone"), lambda text: clean(text, run_dir) != text
+    diff = lambda *flags: common.git(clone, "-c", "core.quotePath=false", "diff", "--no-renames", "--no-color", "--no-ext-diff", *flags, start, "bench", "--", ".", *EXCLUDES)
+    found, name, inside = ["the file name %s" % n for n in diff("--name-only", "--diff-filter=d", "-z").split("\0") if tell(n)], None, False
+    for line in diff("-U0").split("\n"):
+        if line.startswith(("diff --git ", "@@ ")):
+            inside = line.startswith("@@ ")
+        elif inside and line.startswith("+") and tell(line[1:]):
+            found.append("%s: %s" % (name, line[1:].strip()))
+        elif not inside and line.startswith("+++ b/"):
+            name = line[len("+++ b/"):].rstrip("\t")
+    return found
+
+
 def shown_diff(repo, start, end):
     """The diff as a grader sees it: no object ids, and generated files by name only."""
     names = common.git(repo, "diff", "--no-renames", "--name-only", "-z", start, end, "--", ".", *EXCLUDES).split("\0")

@@ -68,6 +68,8 @@ def graded_session():
         save([dict(claim(1), title="a key of %d letters" % len(key), result="it prints %s" % key)])
         if asked("key, then wait"):
             time.sleep(300)
+    elif asked("many"):
+        save([claim(n) for n in range(1, 10)])
     elif asked("empty"):
         save([])
     elif not asked("nothing saved"):

@@ -8,6 +8,7 @@ import unittest
 
 import gittest as g
 import grader
+import pack
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CLAIM = {"diff": "abc", "file": "cart.py", "line": 3, "title": "wrong total", "fails_when": "empty", "result": "it stops", "checked": "ran"}
@@ -19,11 +20,22 @@ class Shop:
     def __init__(self, folder):
         self.d = os.path.realpath(folder)
         self.repo = g.init(os.path.join(self.d, "shop"))
-        self.base = g.commit(self.repo, {"cart.py": "total = 0\n"})
+        self.base = g.commit(self.repo, {"cart.py": "total = 0\n", "old.md": "Notes\nwritten with teamwire\n"})
         self.target = g.commit(self.repo, {"cart.py": "total = 1\n"}, msg="SECRET-7 real")
         self.write("task.json", {"task": "cart", "repo": self.repo, "base": self.base, "target": self.target, "test_files": ["cart.py"],
                                  "test": "true", "size": "medium", "setup": "echo \"the setup sees [$OPENROUTER_API_KEY]\""})
         self.write("key.json", {"known_defect": None, "diffs": {"abc12": {"source": "real change", "run_dir": None}}})
+
+    def run(self, name, files):
+        """The folder of a finished run that made this change."""
+        run_dir = self.path(name)
+        clone = os.path.join(run_dir, "clone")
+        g.git(self.d, "clone", "-q", self.repo, clone)
+        g.git(clone, "checkout", "-q", "-b", "bench", self.base)
+        g.commit(clone, files)
+        with open(os.path.join(run_dir, "run.json"), "w") as f:
+            json.dump({"parent": self.base}, f)
+        return run_dir
 
     def path(self, name):
         return os.path.join(self.d, name)
@@ -61,6 +73,7 @@ class CommandLine(unittest.TestCase):
           "pi-key": "key", "pi-keylimit": "keylimit", "pi-keyrefused": "keyrefused"}
     CALLS.update({"key": ("key",), "keylimit": ("key, then wait",), "keyrefused": ("key, rehearse no login",)})
     LIMITS["keylimit"] = ("--cap-usd", "5", "--max-minutes", "0.1")
+    CALLS["many"] = ("many",)
     CALLER = {"OPENROUTER_API_KEY": "the-callers-own-key"}  # a rehearsal must not pass it on
 
     @classmethod
@@ -108,6 +121,12 @@ class CommandLine(unittest.TestCase):
     def test_a_session_at_its_limit_without_a_claim_gave_no_answer(self):
         self.check("early", 1, "no answer", None, "NO ANSWER: it reached its limit (time limit: 0.05 minutes) before it saved a claim")
         self.check("emptylimit", 1, "no answer", None, "before it saved a claim")
+
+    def test_the_first_six_claims_count_and_the_output_says_how_many_were_cut(self):
+        self.check("many", 0, "finished", 6, "finished, 6 claims (3 more were cut)")
+        self.assertEqual([c["title"] for c in self.got["many"][2]], ["defect %d" % n for n in range(1, 7)])
+        self.assertEqual((self.got["many"][3]["cut"], self.got["good"][3]["cut"]), (3, 0))
+        self.assertNotIn("cut", self.got["good"][1])
 
     def test_the_second_grader_ends_in_the_same_three_ways(self):
         self.check("pi-good", 0, "finished", 1, "finished, 1 claim")
@@ -167,6 +186,38 @@ class CommandLine(unittest.TestCase):
         self.assertIn("is graded already", text)
         code, _, saved, result = self.shop.grade("death", "nothing special")
         self.assertEqual((code, len(saved), result["usd"], result["usd_all_tries"]), (0, 1, 1.0, 2.0))
+
+
+class Blind(unittest.TestCase):
+    """A grader sees the raw code of a run. So the change of a run must not name its setup."""
+
+    @classmethod
+    def setUpClass(cls):
+        d = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(d.cleanup)
+        cls.shop = Shop(d.name)
+
+    def test_a_run_that_names_its_setup_is_stopped_before_the_session_with_the_lines(self):
+        run = self.shop.run("bnaaa111", {"cart.py": "total = 1  # found by tw_shop_reviewer\n", "notes.md": "A plain line.\nBuilt with Teamwire.\n"})
+        clean = self.shop.run("bnbbb222", {"cart.py": "total = 2  # a team of two reviewed it\n"})
+        self.shop.write("key.json", {"known_defect": None, "diffs": {"abc12": {"source": "team", "run_dir": run}, "def34": {"source": "session", "run_dir": clean}}})
+        code, text, saved, result = self.shop.grade("named", "nothing special", "--diff", "abc12")
+        self.assertEqual((code, saved, result), (1, None, None))
+        for line in ("cart.py: total = 1  # found by tw_shop_reviewer", "notes.md: Built with Teamwire."):
+            self.assertIn(line, text)
+        self.assertNotIn("A plain line", text)
+        self.assertFalse(os.path.exists(self.shop.path("runs")))
+        code, text, _, _ = self.shop.grade("clean", "nothing special", "--diff", "def34")
+        self.assertEqual(code, 0, text)
+        self.assertIn("claude on def34: finished", text)
+
+    def test_every_added_line_and_file_name_is_searched_and_no_other_line(self):
+        run = self.shop.run("bnccc333", {"cart.py": "total = 0\npath = '%s/x'\n" % self.shop.path("bnccc333/clone"), "tw_shop_writer.py": "a = 1\n",
+                                         "yarn.lock": "teamwire 1\n", "b.md": "see .worktrees/shop-writer\nsee bnccc333\n", "old.md": "Notes\n"})
+        g.commit(self.shop.path("bnccc333/clone"), {"TASK.md": "for tw_shop_writer\n"})  # the graded change leaves this file out
+        self.assertEqual(sorted(pack.setup_lines(run)), sorted([
+            "cart.py: path = '%s/x'" % self.shop.path("bnccc333/clone"), "the file name tw_shop_writer.py", "yarn.lock: teamwire 1",
+            "b.md: see .worktrees/shop-writer", "b.md: see bnccc333"]))
 
 
 class Ending(unittest.TestCase):

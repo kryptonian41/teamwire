@@ -20,7 +20,11 @@ The session ends in one of three ways, and <out>/<grader>-<id>.result.json says 
   reached its limit    it was stopped at its price or its time. The claims that it had saved count. Exit 0.
   NO ANSWER            it died, its provider refused it, or it left no valid list. Exit 1. The same call tries again.
 
-The claims are in <out>/<grader>-<id>.json, and only when there is an answer.
+The claims are in <out>/<grader>-<id>.json, and only when there is an answer. The first 6 count, and the output
+says how many more were cut.
+
+The grader reads the raw code. When the change of a run adds a line that names its setup, such as a word of teamwire
+or the run's folder, no session starts, and the script prints the lines.
 
 WARNING: this starts a real session that acts without permission prompts and spends money. --rehearse starts a
 stand-in, which costs nothing, and puts "rehearsed-" in front of both file names.
@@ -167,7 +171,7 @@ def read_list(path):
         return None, "its list is no valid JSON"
     if not isinstance(claims, list):
         return None, "it saved no list, but another kind of JSON"
-    for n, claim in enumerate(claims, 1):
+    for n, claim in enumerate(claims[:MOST], 1):
         missing = [k for k in TOLD if not isinstance(claim, dict) or not isinstance(claim.get(k), str) or not claim[k].strip()]
         if missing:
             return None, "claim %d of its list does not say: %s" % (n, ", ".join(missing))
@@ -305,14 +309,16 @@ def grade(who, task, task_file, brief, diff, source, root, cap_usd, max_minutes,
             end, why = ending(limit, code, g.last(), g.finished, claims, wrong, others)
     finally:
         awake.terminate()
-    claims = None if end == "no answer" else [dict(c, diff=diff) for c in claims]
-    return {"grader": who, "model": g.model, "effort": g.effort, "diff": diff, "end": end, "ended": why, "claims": len(claims or []),
+    cut = 0 if end == "no answer" else max(len(claims) - MOST, 0)
+    claims = None if end == "no answer" else [dict(c, diff=diff) for c in claims[:MOST]]
+    return {"grader": who, "model": g.model, "effort": g.effort, "diff": diff, "end": end, "ended": why, "claims": len(claims or []), "cut": cut,
             "usd": round(priced["total_usd"], 4), "seconds": round(time.time() - begin), "run_dir": run_dir}, claims
 
 
 def headline(result):
     n = result["claims"]
     count = "%d claim%s" % (n, "" if n == 1 else "s") if n else "no serious defect found"
+    count += " (%d more were cut)" % result["cut"] if result["cut"] else ""
     return {"finished": "finished, %s" % count, "limit": "reached its limit (%s), %s" % (result["ended"], count),
             "no answer": "NO ANSWER: %s" % result["ended"]}[result["end"]]
 
@@ -352,6 +358,9 @@ def main(argv=None):
         if old["end"] != "no answer":
             raise SystemExit("error: %s is graded already. To pay for it again, move its two files away" % stem)
         before = old["usd_all_tries"]
+    named = pack.setup_lines(diffs[diff]["run_dir"]) if diffs[diff]["run_dir"] else []
+    if named:
+        raise SystemExit("error: no session was started. The change %s names its setup, and the grader would read that:\n  %s" % (diff, "\n  ".join(named)))
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))  # so that the session is stopped too
     result, claims = grade(a.grader, task, a.task_file, brief, diff, diffs[diff], os.path.realpath(os.path.expanduser(a.root)), a.cap_usd,
                            a.max_minutes, a.rehearse, key)
