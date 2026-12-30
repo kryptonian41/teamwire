@@ -26,17 +26,19 @@ import taskfile
 
 EXCLUDES = (":(exclude).worktrees", ":(exclude)TASK.md")
 
+SERIOUS = """A defect is **serious** when it
+
+- gives a user a wrong result,
+- loses or damages data,
+- opens a security hole, or
+- breaks the main path of the feature."""
+
 RUBRIC = """# What to do
 
 This folder holds finished changes, one per file `diff-<id>.md`. Each one was made on its own, from the same starting
 commit, for the same brief. The brief is at the top of each file. Judge each change alone, not against the others.
 
-Find the defects in each change. A defect is **serious** when it
-
-- gives a user a wrong result,
-- loses or damages data,
-- opens a security hole, or
-- breaks the main path of the feature.
+Find the defects in each change. """ + SERIOUS + """
 
 For each serious defect, give the file and line, and say with which input or state it fails and what happens then.
 Someone will write a failing test from your words, and a defect that no test can show does not count. So report what

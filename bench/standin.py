@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
-"""Stands in for Claude Code in `runner.py --rehearse`: no model, no cost, the same terminal behaviour.
+"""Stands in for Claude Code in `runner.py --rehearse`, and for both graders in `grader.py --rehearse`: no model, no cost.
 
 It takes a pasted message, writes a transcript with token counts, commits a line when it is asked to build
 or fix, writes a report when it is asked to review, writes the last file, and runs the Stop hook. Asked to
 prove a claim, it commits a proof and a fix; a claim that says "broken fix", "no proof" or "edits code" gets that.
+
+With -p it is a grader: it reads the prompt from its input, saves a list of claims and ends. A brief that holds one
+of the words in graded_session gets that ending instead.
 """
 import json
 import os
@@ -25,7 +28,58 @@ def read_message():
             return re.sub(rb"\x1b\[20[01]~", b"", data).decode("utf-8", "replace").replace("\r", "\n").strip()
 
 
+def graded_session():
+    """One print session of a grader, in the session format of Claude Code."""
+    arg = lambda name: sys.argv[sys.argv.index(name) + 1]
+    text = sys.stdin.read()
+    asked = lambda word: "rehearse " + word in text
+    listed = re.search(r"\S+/claims\.json", text).group(0)
+    path = os.path.join(os.environ["CLAUDE_CONFIG_DIR"], "projects", "stand-in", arg("--session-id") + ".jsonl")
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+
+    def answer(words, stop="end_turn", tokens=250_000, **more):
+        with open(path, "a") as f:
+            f.write(json.dumps(dict({"type": "assistant", "sessionId": arg("--session-id"), "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime()),
+                                     "message": {"id": "m-%d" % time.time_ns(), "model": "claude-opus-4-8" if asked("other model") else arg("--model"), "role": "assistant", "stop_reason": stop,
+                                                 "content": [{"type": "text", "text": words}], "usage": {"input_tokens": tokens, "output_tokens": 0}}}, **more)) + "\n")
+
+    def save(claims):
+        with open(listed, "w") as f:
+            f.write(claims if isinstance(claims, str) else json.dumps(claims))
+
+    claim = lambda n: {"diff": "x", "file": "cart.py", "line": n, "title": "defect %d" % n, "fails_when": "the cart is empty", "result": "it stops", "checked": "ran"}
+    if asked("empty"):
+        save([])
+    elif not asked("nothing saved"):
+        save([claim(1)])
+    if asked("broken list"):
+        save('[{"diff": "x", ')
+    if asked("wait"):  # it works on, and a program that it started has left its process group
+        answer("I look further.", "tool_use", 25_000_000 if asked("wait and spend") else 0)
+        started = subprocess.Popen(["/bin/sleep", "300"], start_new_session=True)
+        with open(os.path.join(os.path.dirname(listed), "started.txt"), "w") as f:
+            f.write(str(started.pid))
+        time.sleep(300)
+    if asked("half a line"):
+        save([claim(1), claim(2)])
+        time.sleep(4)
+        save('[{"diff": "x", ')
+        time.sleep(300)
+    if asked("death"):
+        answer("I look further.", "tool_use")
+        sys.exit(3)
+    if asked("refusal"):
+        answer("I cannot help with that.", "refusal")
+    elif asked("no login"):
+        answer("Your login has expired", "stop_sequence", 0, isApiErrorMessage=True)
+        sys.exit(1)
+    else:
+        answer("I am done.")
+
+
 def main():
+    if "-p" in sys.argv:
+        return graded_session()
     args = dict(zip(sys.argv[1::2], sys.argv[2::2]))
     path = os.path.join(os.environ["CLAUDE_CONFIG_DIR"], "projects", "stand-in", args["--session-id"] + ".jsonl")
     os.makedirs(os.path.dirname(path), exist_ok=True)
