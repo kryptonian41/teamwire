@@ -15,7 +15,7 @@ TYPES = ("input", "output", "cache_read", "cache_write_5m", "cache_write_1h", "c
 # Files that a program writes. Two changes that install the same package hold the same lines in them.
 GENERATED = re.compile(r"(^|/)(package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|go\.sum|[^/]*\.(lock|lockb|snap|min\.js|map))$")
 # Models with a second, higher price for a request whose whole prompt is over this many tokens.
-LONG_PROMPT = {"claude-haiku-5-5": 100_000}
+LONG_PROMPT = {"claude-haiku-5-5": 100_000, "openai/gpt-6.3-astra": 272_000}
 
 
 class PriceError(Exception):

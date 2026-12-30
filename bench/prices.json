@@ -1,5 +1,5 @@
 {
-  "source": "Anthropic list prices from https://platform.claude.com/docs/en/about-claude/pricing. Writes are 1.25x input (5m) and 2x input (1h). claude-haiku-5-5:long is the price of a request whose prompt is over 100,000 tokens.",
+  "source": "Anthropic list prices from https://platform.claude.com/docs/en/about-claude/pricing. Writes are 1.25x input (5m) and 2x input (1h). claude-haiku-5-5:long is the price of a request whose prompt is over 100,000 tokens. The prices of openai/gpt-6.3-astra are OpenRouter's, from https://openrouter.ai/api/v1/models, read on 2026-12-30, and :long is for a prompt over 272,000 tokens.",
   "read_on": "2026-12-29",
   "unit": "USD per million tokens",
   "aliases": {
@@ -124,6 +124,20 @@
       "cache_read": 0.1,
       "cache_write_5m": 1.25,
       "cache_write_1h": 2.0
+    },
+    "openai/gpt-6.3-astra": {
+      "input": 8.0,
+      "output": 40.0,
+      "cache_read": 0.4,
+      "cache_write_5m": 10.0,
+      "cache_write_1h": 10.0
+    },
+    "openai/gpt-6.3-astra:long": {
+      "input": 16.0,
+      "output": 60.0,
+      "cache_read": 0.8,
+      "cache_write_5m": 20.0,
+      "cache_write_1h": 20.0
     }
   }
 }

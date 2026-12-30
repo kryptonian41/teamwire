@@ -169,6 +169,34 @@ class Cost(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("vendor/model-x", err)
 
+    def listed(self, *lines):
+        path = self.write("pi.jsonl", json.dumps({"type": "session", "cwd": "/x"}), *lines)
+        return cost.price_pi([path], cost.common.load_prices(), at_list=True)["total_usd"]
+
+    @staticmethod
+    def used(tokens, kind="message", **more):
+        """A line of a pi session: a message, or another entry that cost something."""
+        usage = dict({"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0}, cost={"total": 0.01}, **tokens)
+        if kind == "message":
+            return json.dumps({"type": kind, "message": {"role": "assistant", "model": "openai/gpt-6.3-astra", "usage": usage}})
+        return json.dumps(dict({"type": kind, "usage": usage}, **more))
+
+    def test_the_list_price_of_a_pi_session_leaves_out_what_the_provider_charged(self):
+        # Per million tokens: input 8, output 40, cache read 0.4, cache write 10.
+        self.assertAlmostEqual(self.listed(self.used({"input": 100_000, "output": 10_000, "cacheRead": 100_000, "cacheWrite": 10_000})), 0.8 + 0.4 + 0.04 + 0.1)
+
+    def test_a_prompt_over_272000_tokens_costs_the_second_price_for_the_whole_request(self):
+        self.assertAlmostEqual(self.listed(self.used({"input": 72_000, "cacheRead": 200_000, "output": 10_000})), 0.576 + 0.08 + 0.4)
+        self.assertAlmostEqual(self.listed(self.used({"input": 72_001, "cacheRead": 200_000, "output": 10_000})), 72_001 * 16e-6 + 0.16 + 0.6)
+
+    def test_what_pi_pays_for_beside_its_messages_counts_too(self):
+        lines = [self.used({"input": 100_000}), self.used({"input": 100_000}, "compaction"),
+                 self.used({"output": 10_000}, "usage", model="claude-opus-5-6")]
+        self.assertAlmostEqual(self.listed(*lines), 0.8 + 0.8 + 0.2)
+
+    def test_a_line_that_pi_is_still_writing_is_left_out(self):
+        self.assertAlmostEqual(self.listed(self.used({"input": 100_000}), self.used({"input": 100_000})[:-9]), 0.8)
+
 
 if __name__ == "__main__":
     unittest.main()

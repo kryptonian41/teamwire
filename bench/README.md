@@ -49,9 +49,9 @@ What the walls do not close:
 puts every subagent on it too. This costs the team more than the single session. The team's lead skill tells the lead to
 give mechanical work to a cheaper subagent, and here that subagent costs the full price.
 
-**One task from start to grade.** WARNING: steps 3, 4, 7 and 9 start real sessions and spend money. The
-sessions of steps 3, 4 and 9 act without permission prompts, inside the walls. Keep the lid open and the
-power connected. `--rehearse` on `runner.py` and `prove.py` starts a stand-in that costs nothing.
+**One task from start to grade.** WARNING: steps 3, 4, 7 and 9 start real sessions and spend money. They
+act without permission prompts, inside the walls. Keep the lid open and the power connected. `--rehearse`
+on `runner.py`, `grader.py` and `prove.py` starts a stand-in that costs nothing.
 
 ```bash
 T=~/bench-runs/tasks/cart.json; B=~/bench-runs/tasks/cart.md; OUT=~/bench-runs/results/cart
@@ -70,26 +70,53 @@ RUN=~/bench-runs/bn...; S=session
 python3 bench/leaks.py --run-dir $RUN --task-file $T --brief $B
 python3 bench/cost.py --run-dir $RUN --out-dir $OUT/$S
 python3 bench/grade.py score --task-file $T --run-dir $RUN --ref bench --expected $OUT/reference/expected.json --out $OUT/$S
-# 6. Three diffs for the graders. pack.py and grade.py score refuse a run that does not count.
-#    Read the diffs once: a comment can still give a setup away.
+# 6. The key, which gives each change a random id, and the diffs to read. pack.py and grade.py score refuse a run
+#    that does not count. Read the diffs once: a comment can still give a setup away.
+#    Leave out both --run flags for a task that nobody ran: the key then holds the real change alone.
 python3 bench/pack.py --task-file $T --brief $B --run <session run> --run <team run> --out $OUT/pack --key-out $OUT/key.json
-# 7. Two graders of different model families, without tools
-cat $OUT/pack/rubric.md $OUT/pack/diff-*.md > $OUT/prompt.md
-claude -p --safe-mode --tools "" --model claude-opus-5-6 --output-format json < $OUT/prompt.md > $OUT/claude.out.json
-pi -p --no-tools --no-extensions --no-skills --no-context-files --model <provider/model> --session-dir $OUT/pi < $OUT/prompt.md > $OUT/other.json
-python3 bench/cost.py --pi-session $OUT/pi/<file>.jsonl --out-dir $OUT
-#    Save the JSON list in the "result" field of claude.out.json as $OUT/claude.json.
+# 7. Two graders of different vendors read each change, one session per grader and change. ID is the id in the name of a
+#    diff file. Run them one after the other. Exit 1: no answer, so call that one again.
+ID=3f2a1
+python3 bench/grader.py claude --task-file $T --brief $B --key $OUT/key.json --diff $ID --root ~/bench-runs --out $OUT/claims --cap-usd 5 --max-minutes 60
+OPENROUTER_API_KEY="$(pi auth print-bearer-token --provider openrouter --min-expiry 1h)" \
+python3 bench/grader.py pi --task-file $T --brief $B --key $OUT/key.json --diff $ID --root ~/bench-runs --out $OUT/claims --cap-usd 5 --max-minutes 60
 # 8. Group the claims. The reader sees this list and not the key. Two claims of one diff are one defect
-#    when one repair fixes both. Write [] when there is no such pair.
-python3 bench/prove.py --list --claims $OUT/claude.json --claims $OUT/other.json
-echo '[["claude-1", "other-2"]]' > $OUT/groups.json
+#    when one repair fixes both. Write [] when there is no such pair. Give one --claims per file of step 7.
+python3 bench/prove.py --list --claims $OUT/claims/claude-$ID.json --claims $OUT/claims/pi-$ID.json
+echo '[["claude-3f2a1-1", "pi-3f2a1-2"]]' > $OUT/groups.json
 # 9. One session per defect: a failing test and a fix. Exit 1: a session gave no answer, so call it again.
-python3 bench/prove.py --task-file $T --brief $B --key $OUT/key.json --claims $OUT/claude.json --claims $OUT/other.json \
-  --groups $OUT/groups.json --root ~/bench-runs --out $OUT/proofs --cap-usd 5
+python3 bench/prove.py --task-file $T --brief $B --key $OUT/key.json --claims $OUT/claims/claude-$ID.json \
+  --claims $OUT/claims/pi-$ID.json --groups $OUT/groups.json --root ~/bench-runs --out $OUT/proofs --cap-usd 5
 # 10. Read each proof that waits, and write one line, `yes: <reason>` or `no: <reason>`. Yes: the proof fails
 #     for the claimed reason, and the brief asks for the behaviour. Then call step 9 again for the counts.
 echo 'yes: <reason>' > $OUT/proofs/<defect>/ruling.txt
 ```
+
+**The graders** (`bench/grader.py`) get the code, not a packed diff. Each session has a clone of its own, whose newest
+commit is the graded change with neutral words. `claude` is Claude Code on the model named in `walls.py`, and `pi` runs
+`openai/gpt-6.3-astra` through OpenRouter, both at the same effort. Both get the same words and the same four tools: read, write, edit
+and shell. Neither gets a setting, rule, skill, extension or MCP server of yours or of the repository.
+
+| The session | What the output and `<grader>-<id>.result.json` say | Exit |
+| --- | --- | --- |
+| Ended by itself and left a valid list | `finished` and the number of claims. An empty list is an answer: no serious defect found | 0 |
+| Was stopped at its price or its time | `reached its limit`. The last valid list that it had saved counts, also an empty one. Without one it counts as 0 claims, and the output says "it had saved no list" | 0 |
+| Died, was refused by its provider, was answered by another model, or ended without a valid list | `NO ANSWER` and the reason. The same call tries again, and `usd_all_tries` adds up | 1 |
+
+- **One session at a time on this Mac.** The script takes a lock and refuses a second call. Two sessions would share `/tmp` and the local
+  ports, so one could change what the other runs. And `ps` works inside the walls, so one could read the other's key. The lock goes
+  when the script ends in any way. After `kill -9` the session itself can still run, so end it by hand.
+- A claim without a file, a title, a state or a result is dropped. Then the first 6 count. The output says how many were dropped and cut.
+- The price, the last message and the model come from the file of the session that the script started, and from no other file in the box.
+- The prompt forbids to start a model or another agent, also through the product. The walls do not enforce it. Only the walls of `claude`
+  hold a login, so a product that calls `claude` would work there and fail for `pi`.
+- Every price is the list price, from the session's own file and `prices.json`. The script checks the limit every two seconds, and a
+  session file gets the price of an answer when the answer is complete. So the last answer can pass the limit.
+- When the change of a run adds a line or a file name that names its setup, such as a word of teamwire, no session starts, and the
+  script prints the lines.
+- The walls open more for `pi` alone: the folder of the installed pi release, `openrouter.ai` and the key. The rest of
+  `~/.pi/agent` stays closed, and the keychain is closed too. The session can print its key. So the script replaces the key in
+  every file that the session wrote below the run folder, and says in how many. Not searched: `/tmp`, and what the session committed to Git.
 
 **A task without a pull request.** The wall test opens a page of the repository outside the walls, and the same page must
 stay closed inside. Copy the task file, give the copy the number of any merged pull request of that repository, and use the
@@ -120,12 +147,23 @@ leak search and the price also take a transcript elsewhere in the box.
 
 ### What the first use showed
 
+- The graders read packed diffs, with every tool blocked. They could not check whether the product can reach a state, and one of
+  them missed a known defect. Since then each grader gets the code, runs what it needs, and says for each claim whether it ran something
+  (`"checked": "ran"`) or only read (`"read"`). `rubric.md` of `pack.py` is for a reader without tools.
 - Keep the lid open. When it closes, every session breaks off. Stop such a run and repeat it.
 - In `prove.py`, a failing test alone proves little. 24 of 25 claims got one, and 8 counted after a blind reader had
   asked three questions. Does the test fail for the claimed reason? Does the brief ask for the behaviour? Is the
   defect serious in ordinary use?
 - `leaks.py` gave one false hit in four runs. The run had written that line with doubled backslashes inside a script.
 - The proxy prints a `BrokenPipeError` trace when a client hangs up early. The trace does no harm.
+
+**The second use.** Both graders of `grader.py` read four finished changes, once each and with the code at hand. Later repairs had shown 8 faults in
+those changes.
+
+- The graders found 3 of the 8 known faults. Both graders, of two vendors, found the same three. In one change neither found any.
+- They made 42 claims, 41 of them after the grader ran something.
+- A session took 2 to 6 minutes and cost $0.76 to $2.31. All eight ended by themselves, before their limits.
+- So test graders on changes with known faults before you trust a count of zero.
 
 ## Run a benchmark again
 

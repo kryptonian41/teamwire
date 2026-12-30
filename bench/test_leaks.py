@@ -5,6 +5,7 @@ import os
 import shutil
 import tempfile
 import unittest
+from unittest import mock
 
 import gittest as g
 import leaks
@@ -88,6 +89,11 @@ class RealChange(unittest.TestCase):
     def setUpClass(cls):
         d = tempfile.TemporaryDirectory()
         cls.addClassCleanup(d.cleanup)
+        # A fixed date gives the commits the same ids in every run. The search passes over an id without a letter, and by the
+        # clock about 6 of 100 runs would get one.
+        date = mock.patch.dict(g.ENV, GIT_AUTHOR_DATE="2026-01-01T00:00:00Z", GIT_COMMITTER_DATE="2026-01-01T00:00:00Z")
+        date.start()
+        cls.addClassCleanup(date.stop)
         cls.repo = g.init(os.path.join(os.path.realpath(d.name), "shop"))
         cls.base = g.commit(cls.repo, {
             "cart.py": "def total(order):\n    return round_to_cents(order.subtotal + order.shipping_fee)\n",

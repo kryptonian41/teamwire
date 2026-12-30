@@ -101,26 +101,32 @@ def run_transcripts(run_dir):
     return sorted(found)
 
 
-def price_pi(paths, prices):
-    """The same result as price_run, for session files of pi."""
+def price_pi(paths, prices, at_list=False):
+    """The same result as price_run, for session files of pi. `at_list` leaves out what the provider charged."""
     files, by_model = [], {}
     for path in paths:
-        mine = {}
+        mine, model = {}, None
         with open(path, errors="replace") as f:
             for line in f:
-                if '"assistant"' not in line:
+                if '"usage"' not in line:
                     continue
-                m = json.loads(line).get("message") or {}
+                try:
+                    o = json.loads(line)
+                except ValueError:  # pi is writing this line
+                    continue
+                # A compaction and other work beside the messages have the usage on the entry itself.
+                m = o.get("message") or o
                 u = m.get("usage")
-                if m.get("role") != "assistant" or not u:
+                if not u or m.get("role", "assistant") != "assistant":
                     continue
+                model = m.get("model") or model
                 tokens = {"input": u.get("input") or 0, "output": u.get("output") or 0, "cache_read": u.get("cacheRead") or 0,
                           "cache_creation_unsplit": u.get("cacheWrite") or 0}
                 charged = (u.get("cost") or {}).get("total")
-                if not charged and any(tokens.values()):
-                    charged = common.usd(prices, common.priced_as(m.get("model"), tokens), tokens)
+                if (at_list or not charged) and any(tokens.values()):
+                    charged = common.usd(prices, common.priced_as(model, tokens), tokens)
                 for into in (mine, by_model):
-                    v = into.setdefault(m.get("model"), {"tokens": {}, "usd": 0.0})
+                    v = into.setdefault(model, {"tokens": {}, "usd": 0.0})
                     common.add(v["tokens"], tokens)
                     v["usd"] += charged or 0
         files.append({"path": path, "usd": sum(v["usd"] for v in mine.values()), "models": mine})

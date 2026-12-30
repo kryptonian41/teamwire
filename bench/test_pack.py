@@ -164,6 +164,30 @@ class Pack(unittest.TestCase):
         text = "".join(open(os.path.join(out, n)).read() for n in self.read_names(out))
         self.assertNotRegex(text, r"(?i)overruled|two parts|add_up")
 
+    def call(self, *flags):
+        """(exit code, key) of one call at the command line."""
+        out, key, brief = [os.path.join(self.out, n) for n in ("alone", "alone.json", "brief.md")]
+        with open(brief, "w") as f:
+            f.write("Add up the cart.\n")
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as err:
+            try:
+                code = pack.main(["--task-file", os.path.join(self.root, "task.json"), "--brief", brief, "--out", out, "--key-out", key] + list(flags))
+            except SystemExit as e:
+                return e.code, err.getvalue()
+        with open(key) as f:
+            return code, json.load(f)
+
+    def test_a_task_without_runs_gets_a_key_that_holds_the_real_change_alone(self):
+        code, key = self.call()
+        self.assertEqual(code, 0, key)
+        self.assertEqual(list(key["diffs"].values()), [{"source": "real change", "run_dir": None}])
+        self.assertEqual(key["known_defect"], "wrong for an empty cart")
+
+    def test_one_run_alone_is_refused_at_the_command_line(self):
+        code, err = self.call("--run", self.session)
+        self.assertEqual(code, 2)
+        self.assertIn("one session run and one team run", err)
+
     def test_a_silent_run_counts_after_a_ruling_with_a_reason(self):
         self.addCleanup(g.ended, self.session, "session", self.target)
         g.ended(self.session, "session", self.target, ruling="yes", **g.SILENT)
