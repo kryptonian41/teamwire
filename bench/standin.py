@@ -35,7 +35,7 @@ def graded_session():
     text = sys.stdin.read()
     asked = lambda word: "rehearse " + word in text
     listed = re.search(r"\S+/claims\.json", text).group(0)
-    path = (os.path.join(arg("--session-dir"), "stand-in.jsonl") if pi else
+    path = (os.path.join(arg("--session-dir"), "stand-in_%s.jsonl" % arg("--session-id")) if pi else
             os.path.join(os.environ["CLAUDE_CONFIG_DIR"], "projects", "stand-in", arg("--session-id") + ".jsonl"))
     os.makedirs(os.path.dirname(path), exist_ok=True)
     model = "claude-opus-4-8" if asked("other model") else arg("--model").split("openrouter/")[-1]
@@ -47,6 +47,8 @@ def graded_session():
             said.update(stopReason="error" if failed else {"end_turn": "stop", "tool_use": "toolUse"}[stop], errorMessage=words if failed else None,
                         content=[] if failed else said["content"],
                         usage={"input": tokens, "output": 0, "cacheRead": 0, "cacheWrite": 0, "cost": {"total": 0.01}})
+            if asked("model named"):  # what the provider says answered, when it is not the name that pi asked for
+                said["responseModel"] = re.search(r"rehearse model named (\S+),", text).group(1)
             line = {"type": "message", "message": said}
         else:
             said.update(id="m-%d" % time.time_ns(), stop_reason=stop, usage={"input_tokens": tokens, "output_tokens": 0})
@@ -70,10 +72,24 @@ def graded_session():
             time.sleep(300)
     elif asked("many"):
         save([claim(n) for n in range(1, 10)])
+    elif asked("some incomplete"):
+        save([claim(1), dict(claim(2), result=" "), claim(3), "defect 4"] + [claim(n) for n in range(5, 10)])
+    elif asked("none complete"):
+        save([dict(claim(1), title=""), {"file": "cart.py"}])
     elif asked("empty"):
         save([])
     elif not asked("nothing saved"):
         save([claim(1)])
+    if asked("foreign files"):  # what a test or a model that the session started leaves in the box
+        box, claude = os.path.dirname(os.path.dirname(listed)), {"sessionId": "f", "type": "assistant"}
+        said = lambda model: {"id": model, "model": model, "role": "assistant", "stop_reason": "refusal", "content": [], "usage": {"input_tokens": 9_000_000}}
+        spent = {"role": "assistant", "model": "other/model-z", "stopReason": "error", "content": [], "usage": {"input": 9_000_000, "cost": {"total": 99}}}
+        for name, line in (("tmp/fixture/a.jsonl", dict(claude, message=said("claude-test"))), ("claude/projects/other/b.jsonl", dict(claude, message=said("claude-haiku-5-5"))),
+                           ("pi/sessions/--clone--/z_c.jsonl", {"type": "message", "message": spent})):
+            os.makedirs(os.path.dirname(os.path.join(box, name)), exist_ok=True)
+            with open(os.path.join(box, name), "w") as f:
+                f.write(json.dumps(line) + "\n")
+        time.sleep(5)  # the script looks at the price meanwhile
     if asked("broken list"):
         save('[{"diff": "x", ')
     if asked("wait"):  # it works on, and a program that it started has left its process group

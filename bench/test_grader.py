@@ -1,9 +1,12 @@
 import concurrent.futures
+import glob
 import json
 import os
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 import gittest as g
@@ -49,7 +52,7 @@ class Shop:
         self.write(name + ".md", "Add up the cart. rehearse %s.\n" % brief)
         out = self.path(name)
         r = subprocess.run([sys.executable, os.path.join(HERE, "grader.py"), who, "--rehearse", "--task-file", self.path("task.json"),
-                            "--brief", self.path(name + ".md"), "--key", self.path("key.json"), "--root", self.path("runs"), "--out", out, *limit, *flags],
+                            "--brief", self.path(name + ".md"), "--key", self.path("key.json"), "--root", self.path("runs-" + name), "--out", out, *limit, *flags],
                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True, env=dict(os.environ, **env or {}))
         found = {}
         for n in os.listdir(out) if os.path.isdir(out) else []:
@@ -60,7 +63,7 @@ class Shop:
 
 
 class CommandLine(unittest.TestCase):
-    """Whole calls with the stand-in, inside the real walls. They run at the same time, as two graders do."""
+    """Whole calls with the stand-in, inside the real walls. Each has a --root of its own, so these rehearsals can run at the same time."""
 
     CALLS = {
         "good": ("nothing special",), "empty": ("empty",), "nothing": ("nothing saved",), "broken": ("broken list",), "death": ("death",),
@@ -74,6 +77,10 @@ class CommandLine(unittest.TestCase):
     CALLS.update({"key": ("key",), "keylimit": ("key, then wait",), "keyrefused": ("key, rehearse no login",)})
     LIMITS["keylimit"] = ("--cap-usd", "5", "--max-minutes", "0.1")
     CALLS["many"] = ("many",)
+    CALLS.update({"some": ("some incomplete",), "none": ("none complete",), "nonelimit": ("none complete, rehearse wait",), "foreign": ("foreign files",),
+                  "swapped": ("model named other/model-z,",), "dated": ("model named openai/gpt-6.3-astra-20261112,",)})
+    PI.update({"pi-foreign": "foreign", "pi-swapped": "swapped", "pi-dated": "dated", "pi-emptylimit": "emptylimit"})
+    LIMITS["nonelimit"] = LIMITS["early"]
     CALLER = {"OPENROUTER_API_KEY": "the-callers-own-key"}  # a rehearsal must not pass it on
 
     @classmethod
@@ -93,6 +100,11 @@ class CommandLine(unittest.TestCase):
         self.assertEqual((got_code, (result or {}).get("end")), (code, end), text)
         self.assertEqual(None if saved is None else len(saved), claims, text)
         self.assertIn(words, text)
+
+    @staticmethod
+    def session_file(run_dir):
+        (name,) = os.listdir(os.path.join(run_dir, "box", "pi", "sessions"))
+        return "box/pi/sessions/" + name
 
     def test_a_finished_session_leaves_its_claims_for_prove(self):
         self.check("good", 0, "finished", 1, "finished, 1 claim")
@@ -118,9 +130,37 @@ class CommandLine(unittest.TestCase):
         self.check("spent", 0, "limit", 1, "reached its limit (spending limit: $100.00 of $5.00), 1 claim")
         self.check("half", 0, "limit", 2, "reached its limit (time limit: 0.2 minutes), 2 claims")  # the last whole list counts
 
-    def test_a_session_at_its_limit_without_a_claim_gave_no_answer(self):
-        self.check("early", 1, "no answer", None, "NO ANSWER: it reached its limit (time limit: 0.05 minutes) before it saved a claim")
-        self.check("emptylimit", 1, "no answer", None, "before it saved a claim")
+    def test_a_session_at_its_limit_without_a_claim_counts_and_the_output_says_what_it_had_saved(self):
+        for name in ("emptylimit", "pi-emptylimit"):
+            self.check(name, 0, "limit", 0, "reached its limit (time limit: 0.05 minutes), 0 claims: it had saved an empty list")
+        self.check("early", 0, "limit", 0, "reached its limit (time limit: 0.05 minutes), 0 claims: it had saved no list")
+        self.check("nonelimit", 0, "limit", 0, "0 claims: it had saved no valid list")
+
+    def test_incomplete_claims_are_dropped_before_the_first_six_count(self):
+        self.check("some", 0, "finished", 6, "finished, 6 claims (1 more was cut, 2 incomplete ones were dropped)")
+        self.assertEqual([c["title"] for c in self.got["some"][2]], ["defect %d" % n for n in (1, 3, 5, 6, 7, 8)])
+        self.assertEqual((self.got["some"][3]["cut"], self.got["some"][3]["dropped"]), (1, 2))
+        self.check("none", 1, "no answer", None, "NO ANSWER: none of its 2 claims is complete")
+
+    def test_a_foreign_session_file_changes_nothing(self):
+        for name, usd in (("foreign", 1.0), ("pi-foreign", 2.0)):
+            self.check(name, 0, "finished", 1, "finished, 1 claim")
+            self.assertEqual(self.got[name][3]["usd"], usd)
+
+    def test_the_provider_must_have_answered_with_the_model_that_was_asked_for(self):
+        self.check("pi-swapped", 1, "no answer", None, "NO ANSWER: another model answered: other/model-z")
+        self.check("pi-dated", 0, "finished", 1, "finished, 1 claim")
+
+    def test_both_graders_get_the_same_words(self):
+        said = []
+        for name in ("good", "pi-good"):
+            run_dir = self.got[name][3]["run_dir"]
+            with open(os.path.join(run_dir, "prompt.md")) as f:
+                said.append(f.read().replace(run_dir, "RUN"))
+        self.assertEqual(said[0], said[1])
+        for sentence in ("Do not start a model or another agent, also not through the product.",
+                         "A fault that the code had before the change counts only when the change makes it reach the user."):
+            self.assertIn(sentence, said[0])
 
     def test_the_first_six_claims_count_and_the_output_says_how_many_were_cut(self):
         self.check("many", 0, "finished", 6, "finished, 6 claims (3 more were cut)")
@@ -146,7 +186,7 @@ class CommandLine(unittest.TestCase):
             _, text, saved, result = self.got[name]
             self.assertEqual((result["end"], saved[0]["result"]), (end, "it prints [key removed]"), text)
             self.assertIn("the key was in 4 files of the session, and is replaced there: ", text)
-            for file in ("clone/notes.txt", "box/ctl/claims.json", "box/pi/sessions/stand-in.jsonl", "session.log"):
+            for file in ("clone/notes.txt", "box/ctl/claims.json", self.session_file(result["run_dir"]), "session.log"):
                 self.assertIn(file, text)
                 with open(os.path.join(result["run_dir"], file)) as f:
                     self.assertIn("[key removed]", f.read())
@@ -188,6 +228,58 @@ class CommandLine(unittest.TestCase):
         self.assertEqual((code, len(saved), result["usd"], result["usd_all_tries"]), (0, 1, 1.0, 2.0))
 
 
+class OneAtATime(unittest.TestCase):
+    """Two sessions would share /tmp, the ports of this Mac and the list of processes."""
+
+    def setUp(self):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.shop = Shop(d.name)
+        self.shop.write("b.md", "rehearse key, then wait\n")
+
+    def start(self, name="b"):
+        p = self.shop.path
+        return subprocess.Popen([sys.executable, os.path.join(HERE, "grader.py"), "pi", "--rehearse", "--task-file", p("task.json"), "--brief", p("b.md"), "--key", p("key.json"),
+                                 "--root", p("runs-" + name), "--out", p("out"), "--cap-usd", "5", "--max-minutes", "5"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                universal_newlines=True)
+
+    def saved(self, call):
+        """Wait until the session has saved its claims. Returns the run folder."""
+        for _ in range(300):
+            found = glob.glob(self.shop.path("runs-b/graded-*/bn*/box/ctl/claims.json"))
+            if found:
+                return found[-1][:-len("/box/ctl/claims.json")]
+            self.assertIsNone(call.poll(), "it ended early")
+            time.sleep(0.1)
+        self.fail("no claims within 30 seconds")
+
+    def test_a_second_session_is_refused_until_the_first_has_ended_in_any_way(self):
+        first = self.start()
+        run_dir = self.saved(first)
+        text = self.shop.grade("b", "nothing special")
+        self.assertEqual((text[0], len(os.listdir(self.shop.path("runs-b/")))), (1, 2), text[1])  # the lock and the first session's folder
+        self.assertIn("another grader session runs on this Mac (process %d)" % first.pid, text[1])
+        first.kill()  # nothing of the script can clean up now
+        first.communicate()
+        subprocess.run(["/usr/bin/pkill", "-KILL", "-f", run_dir])
+        code, text, _, _ = self.shop.grade("b", "nothing special")
+        self.assertEqual(code, 0, text)
+
+    def test_every_real_session_takes_the_same_lock(self):
+        self.assertEqual(grader.lock_path("/a", rehearse=False), grader.lock_path("/b", rehearse=False))
+        self.assertNotEqual(grader.lock_path("/a", rehearse=True), grader.lock_path("/a", rehearse=False))
+
+    def test_a_closed_terminal_ends_the_session_and_removes_the_key(self):
+        call = self.start()
+        run_dir = self.saved(call)
+        call.send_signal(signal.SIGHUP)
+        text = call.communicate(timeout=30)[0]
+        self.assertEqual(call.returncode, 129, text)
+        self.assertIn("is replaced there", text)
+        self.assertEqual(subprocess.run(["grep", "-rl", grader.REHEARSAL_KEY, run_dir], stdout=subprocess.PIPE).stdout, b"")
+        self.assertEqual(subprocess.run(["/usr/bin/pgrep", "-f", run_dir], stdout=subprocess.PIPE).stdout, b"")
+
+
 class Blind(unittest.TestCase):
     """A grader sees the raw code of a run. So the change of a run must not name its setup."""
 
@@ -206,7 +298,7 @@ class Blind(unittest.TestCase):
         for line in ("cart.py: total = 1  # found by tw_shop_reviewer", "notes.md: Built with Teamwire."):
             self.assertIn(line, text)
         self.assertNotIn("A plain line", text)
-        self.assertFalse(os.path.exists(self.shop.path("runs")))
+        self.assertFalse(os.path.exists(self.shop.path("runs-named")))
         code, text, _, _ = self.shop.grade("clean", "nothing special", "--diff", "def34")
         self.assertEqual(code, 0, text)
         self.assertIn("claude on def34: finished", text)
@@ -233,21 +325,21 @@ class Ending(unittest.TestCase):
                     dict(claims=None, wrong="it saved no list"), dict(others=["claude-opus-4-8"]), dict(others=["claude-opus-4-8"], stopped="time limit")):
             self.assertEqual(self.end(**dict({"claims": [CLAIM]}, **how)), "no answer", how)
 
-    def test_a_limit_counts_only_with_a_claim(self):
-        self.assertEqual(self.end("time limit", code=-15, last=("tool_use", ""), claims=[CLAIM]), "limit")
-        self.assertEqual(self.end("time limit", code=-15, claims=[]), "no answer")
-        self.assertEqual(self.end("time limit", code=-15, claims=None), "no answer")
+    def test_a_limit_counts_whatever_was_saved(self):
+        for claims in ([CLAIM], [], None):
+            self.assertEqual(self.end("time limit", code=-15, last=("tool_use", ""), claims=claims), "limit", claims)
 
-    def test_a_list_is_valid_when_every_claim_says_what_fails(self):
+    def test_a_claim_is_complete_when_it_says_what_fails(self):
+        bad = [dict(CLAIM, title=""), {k: v for k, v in CLAIM.items() if k != "fails_when"}, "wrong total", dict(CLAIM, result=None)]
+        short = {k: v for k, v in CLAIM.items() if k not in ("line", "checked")}
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "claims.json")
-            for value, valid in (([], True), ([CLAIM], True), ([{k: v for k, v in CLAIM.items() if k not in ("line", "checked")}], True), ({}, False),
-                                 ([dict(CLAIM, title="")], False), ([{k: v for k, v in CLAIM.items() if k != "fails_when"}], False), (["wrong total"], False),
-                                 ([dict(CLAIM, result=None)], False)):
+            for value, claims, dropped, valid in (([], [], 0, True), ([CLAIM, short], [CLAIM, short], 0, True), (bad, None, 4, False), ([CLAIM] + bad, [CLAIM], 4, True),
+                                                  ({}, None, 0, False)):
                 with open(path, "w") as f:
                     json.dump(value, f)
-                claims, wrong = grader.read_list(path)
-                self.assertEqual((claims is not None, wrong is None), (valid, valid), value)
+                got, gone, wrong = grader.read_list(path)
+                self.assertEqual((got, gone, wrong is None), (claims, dropped, valid), value)
             self.assertEqual(grader.read_list(os.path.join(d, "none"))[0], None)
 
 

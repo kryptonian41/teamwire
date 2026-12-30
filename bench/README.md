@@ -75,7 +75,7 @@ python3 bench/grade.py score --task-file $T --run-dir $RUN --ref bench --expecte
 #    Leave out both --run flags for a task that nobody ran: the key then holds the real change alone.
 python3 bench/pack.py --task-file $T --brief $B --run <session run> --run <team run> --out $OUT/pack --key-out $OUT/key.json
 # 7. Two graders of different vendors read each change, one session per grader and change. ID is the id in the name of a
-#    diff file. Sessions can run at the same time. Exit 1: no answer, so call that one again.
+#    diff file. Run them one after the other. Exit 1: no answer, so call that one again.
 ID=3f2a1
 python3 bench/grader.py claude --task-file $T --brief $B --key $OUT/key.json --diff $ID --root ~/bench-runs --out $OUT/claims --cap-usd 5 --max-minutes 60
 OPENROUTER_API_KEY="$(pi auth print-bearer-token --provider openrouter --min-expiry 1h)" \
@@ -100,10 +100,16 @@ and shell. Neither gets a setting, rule, skill, extension or MCP server of yours
 | The session | What the output and `<grader>-<id>.result.json` say | Exit |
 | --- | --- | --- |
 | Ended by itself and left a valid list | `finished` and the number of claims. An empty list is an answer: no serious defect found | 0 |
-| Was stopped at its price or its time, with a claim saved | `reached its limit`. The last whole list counts | 0 |
-| Died, was refused by its provider, was answered by another model, left no valid list, or reached its limit without a claim | `NO ANSWER` and the reason. The same call tries again, and `usd_all_tries` adds up | 1 |
+| Was stopped at its price or its time | `reached its limit`. The last valid list that it had saved counts, also an empty one. Without one it counts as 0 claims, and the output says "it had saved no list" | 0 |
+| Died, was refused by its provider, was answered by another model, or ended without a valid list | `NO ANSWER` and the reason. The same call tries again, and `usd_all_tries` adds up | 1 |
 
-- The first 6 claims count, and the output says how many more were cut.
+- **One session at a time on this Mac.** The script takes a lock and refuses a second call. Two sessions would share `/tmp` and the local
+  ports, so one could change what the other runs. And `ps` works inside the walls, so one could read the other's key. The lock goes
+  when the script ends in any way. After `kill -9` the session itself can still run, so end it by hand.
+- A claim without a file, a title, a state or a result is dropped. Then the first 6 count. The output says how many were dropped and cut.
+- The price, the last message and the model come from the file of the session that the script started, and from no other file in the box.
+- The prompt forbids to start a model or another agent, also through the product. The walls do not enforce it. Only the walls of `claude`
+  hold a login, so a product that calls `claude` would work there and fail for `pi`.
 - Every price is the list price, from the session's own file and `prices.json`. The script checks the limit every two seconds, and a
   session file gets the price of an answer when the answer is complete. So the last answer can pass the limit.
 - When the change of a run adds a line or a file name that names its setup, such as a word of teamwire, no session starts, and the

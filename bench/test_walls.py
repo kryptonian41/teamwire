@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from unittest import mock
 
+import grader
 import walls
 
 
@@ -59,11 +60,11 @@ class Opened(unittest.TestCase):
         self.run_dir = os.path.join(self.d, "bnaaa111")
         os.makedirs(os.path.join(self.run_dir, "clone"))
         for name in (".pi/agent/auth.json", ".pi/agent/mcp-auth.json", ".pi/agent/sessions/other.jsonl", ".pi/agent/cc-cli-logs/a.log",
-                     ".pi/agent/install/releases/1.0.0/pi.js", "Library/Keychains/login.db"):
+                     ".pi/agent/install/releases/1.0.0/pi.js", ".pi/agent/install/releases/0.9.0/pi.js", ".pi/agent/install/current-version", "Library/Keychains/login.db"):
             path = os.path.join(self.home, name)
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(path, "w") as f:
-                f.write("x")
+                f.write("1.0.0\n")
 
     def readable(self, **opened):
         """The files of the invented home that a command inside the walls can read."""
@@ -77,6 +78,11 @@ class Opened(unittest.TestCase):
         self.assertEqual(self.readable(), ["Library/Keychains/login.db"])
         self.assertEqual(self.readable(read=[self.home + "/.pi/agent/install/releases/1.0.0"], closed=[self.home + "/Library/Keychains"]),
                          [".pi/agent/install/releases/1.0.0/pi.js"])
+
+    def test_the_pi_grader_reads_its_own_program_and_no_login(self):
+        with mock.patch.dict(os.environ, HOME=self.home):
+            opened = grader.Pi.opening(self.run_dir, "k")
+        self.assertEqual(self.readable(**opened), [".pi/agent/install/releases/1.0.0/pi.js"])
 
     def test_a_host_and_a_variable_reach_only_the_run_that_got_them(self):
         with walls.Walls(self.run_dir, hosts=["openrouter.ai"], env={"SOME_KEY": "k"}) as w:
