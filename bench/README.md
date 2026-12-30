@@ -118,6 +118,15 @@ A run folder holds `clone/` and `box/`, which the run sees, and `run.json`, `pro
 `result.json`, `leaks.json` and the two ruling files, which it does not. `box/claude/projects` has the transcripts of the run. The
 leak search and the price also take a transcript elsewhere in the box.
 
+### What the first use showed
+
+- Keep the lid open. When it closes, every session breaks off. Stop such a run and repeat it.
+- In `prove.py`, a failing test alone proves little. 24 of 25 claims got one, and 8 counted after a blind reader had
+  asked three questions. Does the test fail for the claimed reason? Does the brief ask for the behaviour? Is the
+  defect serious in ordinary use?
+- `leaks.py` gave one false hit in four runs. The run had written that line with doubled backslashes inside a script.
+- The proxy prints a `BrokenPipeError` trace when a client hangs up early. The trace does no harm.
+
 ## Run a benchmark again
 
 The October 2026 study ran three tasks. Its results are in
