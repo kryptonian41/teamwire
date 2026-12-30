@@ -3,13 +3,16 @@
 use std::path::Path;
 use std::process::ExitCode;
 
-use teamwire_core::{Config, Liveness, Recipient, Role, TeamName, one_line};
+use teamwire_core::{Config, Liveness, MemberState, Recipient, Role, TeamName, one_line};
 use teamwire_store::{Ctx, NO_DATABASE_HINT, Store, StoreError};
 use teamwire_watch::{ContextView, StatusView, UndeliveredResult, WatchState};
 
 use crate::cmd::progress::freshness;
-use crate::cmd::shared::{REFUSED, STORE, caller_env, claims_member, fail, home_or_refuse, say};
+use crate::cmd::shared::{
+    REFUSED, STORE, caller_env, claims_member, fail, home_or_refuse, say, warn,
+};
 use crate::cmd::teams::refs_suffix;
+use crate::standing::{Grant, Standing, standing};
 use crate::wiring::Wiring;
 use crate::{Global, StatusArgs, USAGE};
 
@@ -111,8 +114,8 @@ pub(crate) fn results_block(results: &[UndeliveredResult]) -> Vec<String> {
 }
 
 /// The team's text. `role` is the member `--role` named, which also gets
-/// the tool call its session runs.
-fn render(view: &StatusView, role: Option<&Role>) -> String {
+/// the tool call its session runs. `grants` get one line each.
+fn render(view: &StatusView, role: Option<&Role>, grants: &[Grant]) -> String {
     let mut out = Vec::new();
     let name = view.team.as_ref().map_or("?", TeamName::as_str);
     out.push(format!(
@@ -148,6 +151,14 @@ fn render(view: &StatusView, role: Option<&Role>) -> String {
         out.push(format!(
             "lead: session {session} ({})",
             liveness_text(lead.liveness)
+        ));
+    }
+    for grant in grants {
+        out.push(format!(
+            "standing permission in {} for {}: {}",
+            grant.path,
+            grant.members.join(", "),
+            grant.actions.join(", ")
         ));
     }
     out.push(
@@ -309,7 +320,11 @@ pub(crate) fn run(args: &StatusArgs, global: &Global, wiring: &Wiring) -> ExitCo
             Err(code) => return code,
         }
     } else {
-        render(&view, role.as_ref())
+        let standing = standing_of(&home, &team, &view, wiring);
+        for warning in &standing.warnings {
+            warn(&format!("warning: {warning}"));
+        }
+        render(&view, role.as_ref(), &standing.grants)
     };
     say(&text);
     if unreadable(&view) {
@@ -332,6 +347,31 @@ fn hide_lead_from_members(view: &mut StatusView) {
     if claims_member(&caller_env(None)) {
         view.lead = None;
         view.progress = None;
+    }
+}
+
+/// The user's standing permissions for the repositories of the members `view`
+/// lists. Only the text for a lead or the user has them (ADR 0074): a member
+/// never pushes on its own, and an AFK run never pushes at all. Without the
+/// members' folders there is no line, and the lead asks.
+fn standing_of(home: &Path, team: &TeamName, view: &StatusView, wiring: &Wiring) -> Standing {
+    if claims_member(&caller_env(None)) || view.afk.is_some() || unreadable(view) {
+        return Standing::default();
+    }
+    let members = Store::open_read_only(home, team).and_then(|store| {
+        let members = store.read(|tx| tx.members()?.all_or_corrupt())?;
+        Ok(members
+            .into_iter()
+            .filter(|m| m.state != MemberState::Removed)
+            .map(|m| (m.role.to_string(), m.cwd))
+            .collect::<Vec<_>>())
+    });
+    match members {
+        Ok(members) => standing(home, wiring.platform.as_ref(), &members),
+        Err(e) => Standing {
+            warnings: vec![format!("the standing permissions could not be read: {e}")],
+            ..Standing::default()
+        },
     }
 }
 
@@ -414,7 +454,7 @@ mod tests {
             }],
             ..StatusView::default()
         };
-        let text = render(&view, None);
+        let text = render(&view, None, &[]);
         let lines: Vec<&str> = text.lines().collect();
         assert!(lines.contains(&"held for handoff: m004 -> impl"), "{text}");
         // The stuck block holds only the stuck row, indented under its head.
@@ -471,21 +511,21 @@ mod tests {
             members: vec![member("api", "working", Some(902))],
             ..StatusView::default()
         };
-        let text = render(&view, Some(&api));
+        let text = render(&view, Some(&api), &[]);
         assert!(text.contains("    tool: Bash, running 15m02s\n"), "{text}");
 
         let view = StatusView {
             members: vec![member("api", "working", None)],
             ..StatusView::default()
         };
-        let text = render(&view, Some(&api));
+        let text = render(&view, Some(&api), &[]);
         assert!(text.contains("    tool: none reported\n"), "{text}");
         // Without --role, or for a member that is not working, no tool line.
-        assert!(!render(&view, None).contains("tool:"));
+        assert!(!render(&view, None, &[]).contains("tool:"));
         let view = StatusView {
             members: vec![member("api", "quiet", None)],
             ..StatusView::default()
         };
-        assert!(!render(&view, Some(&api)).contains("tool:"));
+        assert!(!render(&view, Some(&api), &[]).contains("tool:"));
     }
 }

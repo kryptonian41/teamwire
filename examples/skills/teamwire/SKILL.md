@@ -36,10 +36,7 @@ fires, and then only the section the pointer names.
 
 ## Your tools
 
-The teamwire plugin's MCP server gives you nine tools,
-`mcp__plugin_teamwire_teamwire__<tool>`: `team_send`, `team_resend`,
-`team_log`, `team_members`, `team_status`, `team_teams`, `team_decisions`,
-`team_facts` and `team_fact`. Load all nine in one call before the first use:
+The teamwire plugin's MCP server gives you nine tools. Load all nine in one call before the first use:
 
 ```
 ToolSearch  query: "select:mcp__plugin_teamwire_teamwire__team_send,mcp__plugin_teamwire_teamwire__team_resend,mcp__plugin_teamwire_teamwire__team_status,mcp__plugin_teamwire_teamwire__team_members,mcp__plugin_teamwire_teamwire__team_log,mcp__plugin_teamwire_teamwire__team_teams,mcp__plugin_teamwire_teamwire__team_decisions,mcp__plugin_teamwire_teamwire__team_facts,mcp__plugin_teamwire_teamwire__team_fact"  max_results: 9
@@ -58,14 +55,13 @@ the current members stopped.
 2. Plan reviewer, or a plan-reviewer set the user chose, when a wrong plan would waste more than one implementer's work.
 3. Launch, then start the watch.
 4. Waves, each through the planning check, until the last planned member reports. One review round reads each finished diff: one reviewer, or a reviewer set the user chose.
-5. Integrator, when branches join (`teamwire preset integrator`).
-6. Closer (`teamwire preset closer`), new watch, when required below.
+5. Integrator, when branches join.
+6. Closer, new watch, when required below.
 7. Triage closer findings, at most two fix rounds per owner, then `teamwire verify`.
 8. Pull requests once the user agrees, then one comment round.
 9. `teamwire metrics`, accept or reject each fact proposal, then `teamwire close`.
 
-Leads stop early at steps 5 to 9. When `TEAM-COMPLETE` arrives, check this
-list. With an implementer and no closer:
+When `TEAM-COMPLETE` arrives, check this list. With an implementer and no closer:
 `TEAM-COMPLETE 3/3 done. If no wave is due: add the integrator when branches join, then the closer (teamwire preset closer).`
 and close prints `warning: no closer reported` when required below.
 
@@ -143,9 +139,8 @@ brief to files, run the planning check, then launch the plan reviewer alone
 from `teamwire preset plan-review`. When the user chose a plan-reviewer set, the set takes the place of the plan reviewer, from `teamwire preset plan-review-set`.
 Fix each finding that holds, contest one with a file the reviewer could
 read, and ask the user when the evidence is elsewhere. One review round reads each plan: one plan reviewer, or one plan-reviewer set.
-Never review the same plan twice, with one reviewer or with a set. Skip the
-plan reviewer for a team with one small, clear task. Fix the briefs once,
-then add the implementers with `teamwire launch --add`.
+Never review the same plan twice, with one reviewer or with a set.
+Fix the briefs once, then add the implementers with `teamwire launch --add`.
 
 **Settle the open questions.** With the user present, ask every question
 you would otherwise answer yourself, with your recommended answer: unclear
@@ -170,8 +165,6 @@ and each blocking question has an answer.
 ## Roles: every member has one
 
 Launch writes each member's seat rules, from its `kind`, into its prompt.
-Without `kind`, a worktree member is an implementer and a pane member an
-investigator.
 
 | Kind | Does | May not | Set `mode` |
 | --- | --- | --- | --- |
@@ -237,15 +230,14 @@ you write the briefs.
 
 ## Write the spec
 
-Start from `teamwire preset <name>`. Give every implementer `mode: worktree`, a `check` and `owns`, and a reader
+Give every implementer `mode: worktree`, a `check` and `owns`, and a reader
 `mode: pane`. Verify runs `check` with `sh -c`, so list paths in full, never
-in an unquoted variable. Set `base` on every member of a contract split or
-stacked branches. Add `.worktrees/` to `.gitignore` first.
+in an unquoted variable. Add `.worktrees/` to `.gitignore` first.
 
 - `set` puts a member in a set of readers (`sets.md`).
 - `quiet`: `"quiet": true` makes a member of any kind send no message.
 
-Titles, names, `refs`, `plugins`, `deadline_s` and the rest are in "Spec fields" in `reference.md`.
+The other fields are in "Spec fields" in `reference.md`.
 
 **Every coding member needs `setup`.** `setup` is a shell snippet, not a file name. Launch runs it
 as `sh -c <setup> teamwire-setup <dir>` before the tab opens, so `$1` is that directory, and so is `$TEAMWIRE_CHILD_CWD`.
@@ -338,8 +330,7 @@ Read the result file, never the terminal. teamwire rewrites
 `outbox/<role>.md`, so never aim a task there. A member's "tests pass" is a
 claim, not evidence. A generation succeeded only when `teamwire status` shows the member's result in that generation with the status you need.
 A message count, a clean `teamwire verify` or a `SKIPPED` check is not task success.
-An answer in chat or a finding is not a result either. A result from an
-older generation answers the older task, not your reprompt.
+An answer in chat or a finding is not a result either.
 
 A summary that starts with `nothing to do:` means the brief's "When to do
 nothing" case held. Verify's `no-commits` flag is then expected: waive it with the member's report as the reason.
@@ -349,10 +340,8 @@ cannot print until you reprompt the member or remove it.
 
 ### What you tell the user
 
-The user reads your chat to learn where things stand. **A routine event gets
-one line**: what happened and what you did. The report holds the
-detail. Write a full update only when a stage ends, the plan or the expected
-result changes, work is stuck, you need the user, or the work is finished:
+**A routine event gets one line**: what happened and what you did. Write a
+full update only when a stage ends, the plan or the expected result changes, work is stuck, you need the user, or the work is finished:
 
 ```
 Goal:      <end state>
@@ -411,11 +400,9 @@ and no MCP tools.
 
 ### Changing the team while it runs
 
-`teamwire launch --add --spec more.json` adds members, each through the
-planning check, never under a used role name. A member refused at setup never
-joined, so its name is free. Start a new team only for work that will not be
-integrated with this one. Each `--add` spec stands alone: give it `setup`, `plugins`, and `owns` checked
-against the running members.
+`teamwire launch --add --spec more.json` adds members, never under a used
+role name. A member refused at setup never joined, so its name is free. Start a new team only for work that will not be
+integrated with this one. Each `--add` spec stands alone: give it `setup`, `plugins` and `owns`.
 
 Remove a member with `teamwire close <team> --role <role>`, after a `--dry-run`:
 
@@ -432,7 +419,7 @@ It refuses an implementer with no passing
 verify at its current HEAD, and after an amend. It also refuses any other member while a closer runs in the team and has not reported since its latest start or reprompt.
 A team with no closer yet gets no closer refusal. It refuses a busy member
 unless you pass `--stop` and tell the user, and always refuses over
-uncommitted work. It keeps the branch.
+uncommitted work.
 
 A finished implementer whose verify is `FLAGGED` gets a waiver per flag,
 with the message that approved it as the reason. Use `--unverified` only when neither a waiver nor a fixed
@@ -512,9 +499,20 @@ That round is one reviewer, or one reviewer set and its reconciler.
    status is its last command's, and so is a pipe's: `verify | tee` returns
    `tee`'s 0. End with the test above. zsh keeps `$var` whole, so loop over
    a literal list: `rc=0; for r in api web; do teamwire verify <team> --role "$r" || rc=1; done; test "$rc" -eq 0`.
-5. **Open the pull requests once the user agrees.** Reprompt each owner, or
-   the integrator, to push and open its pull request, and watch them with
-   `teamwire pr-watch -R OWNER/REPO -i 45 3453` under `Monitor` and
+5. **Open the pull requests once the user agrees.** A line `standing permission in <path> for <members>: <actions>`
+   in `teamwire status <team>` is that agreement, given in advance, for those
+   actions. The line covers only the members it names. Run the command right
+   before the push. When it names the member that pushes, go on and tell the
+   user in one line. Otherwise, ask. Verify, the review round and a required
+   closer still come first. The line covers a push to `origin` and a pull
+   request in the same project as `origin`. Another remote, a pull request
+   into the project a fork came from, a merge, force push, tag, release,
+   deploy, push to a branch the team did not create, reply to a colleague or
+   evidence refresh needs a yes. Never edit its keys unless the user asks for
+   that exact change ("Standing permissions" in `reference.md`).
+
+   Reprompt each owner, or the integrator, to push and open its pull request,
+   and watch them with `teamwire pr-watch -R OWNER/REPO -i 45 3453` under `Monitor` and
    `timeout_ms: 1800000`. A pi lead calls `teamwire_pr_watch`, and
    each line is steered into its session. Read a `DONE` line's merge state
    before anyone merges ("Pull request lines" in `reference.md`).
@@ -554,11 +552,10 @@ teamwire close <team>              # only when you need no particular result
 
 The two flags do not combine, and both are
 for a whole-team close. `--expect` refuses unless the member's newest result is in that generation
-with that status; `skipped` and `clean` are not results. A refused reprompt starts no generation,
-so an expectation of the generation you meant to start fails.
+with that status; `skipped` and `clean` are not results. A refused reprompt starts no generation.
 A bare close refuses while a started member's current result is `blocked` or `failed`,
-or its current generation has no result after an older one had one. Never use `--abandon` to get past a refused send:
-fix the send and wait for its result. A close also refuses while a member's
+or its current generation has no result after an older one had one. Never use `--abandon` to get past a refused send.
+A close also refuses while a member's
 newest reprompt from you was refused or started no generation. Each member is checked on its own,
 and a later note or an `--expect` of the member's older result does not answer that reprompt.
 Send a new reprompt, check that `team_send` says `started generation N` or

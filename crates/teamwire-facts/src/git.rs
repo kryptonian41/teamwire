@@ -10,6 +10,11 @@ use teamwire_core::{Command, Platform, RunOutput};
 /// One git call reads a few objects; ten seconds bounds a hung filesystem.
 pub(crate) const GIT_TIMEOUT: Duration = Duration::from_secs(10);
 
+/// The variables that tell git which repository to use whatever folder it
+/// runs in. git sets them inside a hook. `Git` answers for its own folder,
+/// so with one of them every folder would seem to be one repository.
+const REPO_VARS: [&str; 3] = ["GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR"];
+
 /// One repository, addressed by a directory inside it.
 pub(crate) struct Git<'a> {
     platform: &'a dyn Platform,
@@ -31,10 +36,21 @@ impl<'a> Git<'a> {
     }
 
     fn run(&self, args: &[&str]) -> Result<RunOutput, String> {
-        let cmd = Command::new("git")
+        let mut cmd = Command::new("git")
             .args(["-c", "core.quotepath=off"])
             .args(args.iter().copied())
             .cwd(self.dir)
+            .env_clear();
+        // A `Command` can only add a variable or clear them all, so the
+        // process's own go back in, less the three.
+        for (name, value) in std::env::vars_os() {
+            if let (Some(name), Some(value)) = (name.to_str(), value.to_str())
+                && !REPO_VARS.contains(&name)
+            {
+                cmd = cmd.env(name, value);
+            }
+        }
+        let cmd = cmd
             .env("GIT_OPTIONAL_LOCKS", "0")
             .env("GIT_TERMINAL_PROMPT", "0");
         self.platform

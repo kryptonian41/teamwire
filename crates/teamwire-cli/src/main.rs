@@ -66,6 +66,7 @@ mod cmd {
 }
 mod args;
 mod recorded;
+mod standing;
 mod wiring;
 
 /// Exit code for a usage error.

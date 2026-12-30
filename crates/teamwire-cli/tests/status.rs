@@ -625,3 +625,216 @@ fn received_leaves_a_delivered_or_read_message_as_it_is() {
     assert_eq!(lead_row(&bed, &handed), DeliveryState::HandedOff);
     assert_eq!(lead_row(&bed, &read), DeliveryState::Acked);
 }
+
+fn git(dir: &std::path::Path, args: &[&str]) {
+    let out = std::process::Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(["-c", "user.name=t", "-c", "user.email=t@example.com"])
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
+/// A repository `name` beside the state directory's own files.
+fn repo(bed: &Bed, name: &str) -> std::path::PathBuf {
+    let dir = bed.home.path().join(name);
+    std::fs::create_dir_all(&dir).unwrap();
+    git(&dir, &["init", "-q", "-b", "main"]);
+    git(&dir, &["commit", "-q", "--allow-empty", "-m", "one"]);
+    dir
+}
+
+/// Adds member `name`, which works in `cwd`.
+fn add_in(bed: &mut Bed, name: &str, cwd: &std::path::Path) {
+    let now = teamwire_core::Clock::now(&bed.clock);
+    let new = teamwire_store::NewMember {
+        role: teamwire_core::Role::parse(name).unwrap(),
+        title: format!("the {name}"),
+        kind: teamwire_core::MemberKind::Implementer,
+        mode: teamwire_core::Mode::Pane,
+        harness: teamwire_core::HarnessId::from_static("claude-code"),
+        host: teamwire_core::HostId::from_static("herdr"),
+        cwd: cwd.to_path_buf(),
+        repo: None,
+        branch: None,
+        base: None,
+        base_sha: None,
+        check: None,
+        owns: vec![],
+        deadline_s: 1800,
+    };
+    bed.store.write(|tx| tx.insert_member(now, &new)).unwrap();
+}
+
+/// A team with a member in a worktree of `a`, one in `b` and one in `c`;
+/// `a` may be pushed, `b` may also get a pull request, `c` has no grant.
+fn granted() -> (Bed, [std::path::PathBuf; 2]) {
+    let mut bed = team();
+    let (a, b, c) = (repo(&bed, "a"), repo(&bed, "b"), repo(&bed, "c"));
+    let wt = bed.home.path().join("wt");
+    git(
+        &a,
+        &["worktree", "add", "-q", wt.to_str().unwrap(), "-b", "work"],
+    );
+    for (name, cwd) in [("one", &wt), ("two", &b), ("three", &b), ("four", &c)] {
+        add_in(&mut bed, name, cwd);
+    }
+    let config = format!(
+        "TEAMWIRE_STANDING_PUSH = \"{}, {}\"\nTEAMWIRE_STANDING_PULL_REQUEST = \"{}\"\n",
+        a.display(),
+        b.display(),
+        b.display()
+    );
+    std::fs::write(bed.home.path().join("config.toml"), config).unwrap();
+    (bed, [a, b])
+}
+
+fn standing_lines(out: &str) -> Vec<&str> {
+    out.lines()
+        .filter(|l| l.contains("standing permission"))
+        .collect()
+}
+
+#[test]
+fn status_shows_one_standing_permission_line_per_repository_until_the_grant_goes() {
+    let (mut bed, [a, b]) = granted();
+    let run = teamwire(&bed, &["status", "alpha"]);
+    assert_eq!(run.code, 0, "{}{}", run.out, run.err);
+    assert_eq!(
+        standing_lines(&run.out),
+        [
+            format!(
+                "standing permission in {} for one: push a branch",
+                a.display()
+            ),
+            format!(
+                "standing permission in {} for two, three: push a branch, open a pull request",
+                b.display()
+            ),
+        ]
+    );
+    assert!(!run.err.contains("warning"), "{}", run.err);
+
+    // A removed member's repository is no longer one of the team's.
+    let now = teamwire_core::Clock::now(&bed.clock);
+    let one = teamwire_core::Role::parse("one").unwrap();
+    bed.store
+        .write(|tx| tx.remove_member(now, &one, None, &serde_json::json!({})))
+        .unwrap();
+    let left = teamwire(&bed, &["status", "alpha"]).out;
+    assert_eq!(standing_lines(&left).len(), 1, "{left}");
+    assert!(!left.contains(&format!("in {} for", a.display())), "{left}");
+
+    // The file is read on every run, and a bad entry warns on stderr once.
+    std::fs::write(
+        bed.home.path().join("config.toml"),
+        "TEAMWIRE_STANDING_PUSH = \"a\"\n",
+    )
+    .unwrap();
+    let run = teamwire(&bed, &["status", "alpha"]);
+    assert_eq!(run.code, 0, "{}{}", run.out, run.err);
+    assert_eq!(standing_lines(&run.out), [""; 0]);
+    assert_eq!(
+        run.err.matches("warning: TEAMWIRE_STANDING_PUSH").count(),
+        1,
+        "{}",
+        run.err
+    );
+}
+
+#[test]
+fn an_environment_variable_grants_no_standing_permission() {
+    let (bed, [a, _]) = granted();
+    std::fs::write(bed.home.path().join("config.toml"), "OTHER = \"x\"\n").unwrap();
+    let a = a.to_str().unwrap();
+    let run = teamwire_with(
+        &bed,
+        &["status", "alpha"],
+        &[
+            ("TEAMWIRE_STANDING_PUSH", a),
+            ("TEAMWIRE_STANDING_PULL_REQUEST", a),
+        ],
+    );
+    assert_eq!(run.code, 0, "{}{}", run.out, run.err);
+    assert_eq!(standing_lines(&run.out), [""; 0]);
+}
+
+#[test]
+fn a_member_and_an_afk_run_see_no_standing_permission() {
+    let (mut bed, _) = granted();
+    // Any sign of a member hides the line, as it hides the lead.
+    for vars in [
+        &[("TEAMWIRE_TEAM", "alpha"), ("TEAMWIRE_ROLE", "one")][..],
+        &[("TEAMWIRE_TOKEN", "not-a-real-token")],
+        &[("TEAMWIRE_TOKEN_FILE", "/no/such/file")],
+    ] {
+        let run = teamwire_with(&bed, &["status", "alpha"], vars);
+        assert_eq!(run.code, 0, "{vars:?}: {}{}", run.out, run.err);
+        assert_eq!(standing_lines(&run.out), [""; 0], "{vars:?}");
+    }
+    assert_eq!(
+        standing_lines(&teamwire(&bed, &["status", "alpha"]).out).len(),
+        2
+    );
+    // A spent budget is still an AFK run.
+    for ends in ["2999-01-01T00:00:00.000Z", "2020-01-01T00:00:00.000Z"] {
+        make_afk(&mut bed, ends);
+        let run = teamwire(&bed, &["status", "alpha"]);
+        assert_eq!(standing_lines(&run.out), [""; 0], "{ends}");
+    }
+}
+
+#[test]
+fn a_standing_permission_changes_no_byte_of_the_json() {
+    let (bed, _) = granted();
+    let config = bed.home.path().join("config.toml");
+    // Ages count whole seconds, so a pair that straddles a second is read again.
+    let same = (0..5).any(|_| {
+        let text = std::fs::read(&config).unwrap();
+        let with = teamwire(&bed, &["status", "alpha", "--json"]);
+        std::fs::remove_file(&config).unwrap();
+        let without = teamwire(&bed, &["status", "alpha", "--json"]);
+        std::fs::write(&config, text).unwrap();
+        assert_eq!((with.code, without.code), (0, 0));
+        assert_eq!(with.err, without.err);
+        with.out == without.out
+    });
+    assert!(same, "a grant changes the JSON");
+}
+
+/// Git sets these variables inside a hook, and they point every git call at
+/// one repository. Each case names `c`, which has no permission.
+#[test]
+fn a_git_variable_in_the_shell_changes_no_standing_permission() {
+    let (bed, _) = granted();
+    let plain = teamwire(&bed, &["status", "alpha"]);
+    let expected = standing_lines(&plain.out);
+    assert_eq!(expected.len(), 2, "{}", plain.out);
+    let c = bed.home.path().join("c");
+    let (tree, dir) = (
+        c.display().to_string(),
+        c.join(".git").display().to_string(),
+    );
+    let mut wrong = Vec::new();
+    let cases = [
+        vec![("GIT_DIR", dir.as_str())],
+        vec![("GIT_WORK_TREE", tree.as_str())],
+        vec![("GIT_COMMON_DIR", dir.as_str())],
+        vec![("GIT_DIR", dir.as_str()), ("GIT_WORK_TREE", tree.as_str())],
+    ];
+    for vars in &cases {
+        let run = teamwire_with(&bed, &["status", "alpha"], vars);
+        assert_eq!(run.code, 0, "{vars:?}: {}{}", run.out, run.err);
+        if standing_lines(&run.out) != expected || run.err != plain.err {
+            wrong.push((vars, run.out, run.err));
+        }
+    }
+    let names: Vec<_> = wrong.iter().map(|(vars, ..)| vars).collect();
+    assert!(wrong.is_empty(), "{names:?}: {wrong:#?}");
+}
