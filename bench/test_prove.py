@@ -1,3 +1,4 @@
+import concurrent.futures
 import contextlib
 import io
 import json
@@ -73,6 +74,55 @@ class Judge(unittest.TestCase):
             self.assertEqual(self.judge(ended=ended), ("no answer", ended))
         self.commits()
         self.assertEqual(self.judge(ended="time limit reached")[0], "no answer")
+
+
+class GradedClone(unittest.TestCase):
+    """The code that a prover and a grader get, for the real change and for a run."""
+
+    @classmethod
+    def setUpClass(cls):
+        d = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(d.cleanup)
+        cls.d = os.path.realpath(d.name)
+        cls.repo = g.init(os.path.join(cls.d, "shop"))
+        base = g.commit(cls.repo, {"cart.py": "total = 0\n"})
+        g.commit(cls.repo, {"cart.py": "total = 1\n"}, msg="SECRET-7 one")
+        target = g.commit(cls.repo, {"voucher.py": "v = 2\n"}, msg="SECRET-8 two")
+        cls.task_file = os.path.join(cls.d, "task.json")
+        with open(cls.task_file, "w") as f:
+            json.dump({"task": "cart", "repo": cls.repo, "base": base, "target": target, "test_files": ["cart.py"], "test": "true", "size": "medium"}, f)
+        cls.run_dir = os.path.join(cls.d, "bnaaa111")
+        g.git(cls.d, "clone", "-q", cls.repo, os.path.join(cls.run_dir, "clone"))
+        g.git(os.path.join(cls.run_dir, "clone"), "checkout", "-q", "-b", "bench", base)
+        g.commit(os.path.join(cls.run_dir, "clone"), {"cart.py": "total = 11\n", "TASK.md": "a member's brief\n"}, msg="by tw_shop_writer")
+        with open(os.path.join(cls.run_dir, "run.json"), "w") as f:
+            json.dump({"parent": base}, f)
+
+    def graded(self, source):
+        """(the clone, the commit that prove.py names as the graded one)"""
+        with contextlib.redirect_stdout(io.StringIO()):
+            run_dir, commit = prove.graded_clone(prove.taskfile.load(self.task_file), self.task_file, source, os.path.join(self.d, "runs"), "grader")
+        return os.path.join(run_dir, "clone"), commit
+
+    def check(self, source, files):
+        clone, commit = self.graded(source)
+        self.assertEqual(g.git(clone, "rev-parse", "bench", "HEAD").split(), [commit, commit])
+        self.assertEqual(g.git(clone, "log", "--format=%an %s", "-1"), "bench Make the change")
+        self.assertEqual(g.git(clone, "rev-list", "--count", "bench"), "2")  # the start commit and the change
+        self.assertEqual({n: open(os.path.join(clone, n)).read() for n in os.listdir(clone) if n != ".git"}, files)
+        self.assertNotIn("SECRET", g.git(clone, "log", "--all", "--format=%B"))
+
+    def test_the_real_change_is_one_commit_with_neutral_words(self):
+        self.check({"source": "real change", "run_dir": None}, {"cart.py": "total = 1\n", "voucher.py": "v = 2\n"})
+
+    def test_the_change_of_a_run_is_one_commit_with_neutral_words(self):
+        self.check({"source": "team", "run_dir": self.run_dir}, {"cart.py": "total = 11\n"})
+
+    def test_two_that_start_at_the_same_time_get_a_folder_each(self):
+        with concurrent.futures.ThreadPoolExecutor(2) as pool:
+            started = [pool.submit(self.graded, {"source": "real change", "run_dir": None}) for _ in range(2)]
+        self.assertEqual([s.exception() for s in started], [None, None])
+        self.assertEqual(len({s.result()[0] for s in started}), 2)
 
 
 class Prove(unittest.TestCase):

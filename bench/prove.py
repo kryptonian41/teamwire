@@ -169,17 +169,23 @@ def judge(w, graded, command, out, ended="finished"):
     return "fits", "the proof fails on the graded change (exit %s) and passes after the fix" % codes[0]
 
 
-def prove(task, task_file, brief, claims, source, root, out, cap_usd, rehearse):
-    before = set(os.listdir(root)) if os.path.isdir(root) else set()
-    if clonemod.main(["--task-file", task_file, "--setup", "proof", "--root", root]) != 0:
+def graded_clone(task, task_file, source, root, setup):
+    """A new run folder whose clone holds the graded change as its newest commit. Returns (run folder, that commit)."""
+    os.makedirs(root, exist_ok=True)
+    own = tempfile.mkdtemp(prefix="graded-", dir=root)  # two graders may start at the same time
+    if clonemod.main(["--task-file", task_file, "--setup", setup, "--root", own]) != 0:
         raise SystemExit(1)
-    (name,) = [n for n in set(os.listdir(root)) - before if n.startswith("bn")]
-    run_dir = os.path.join(root, name)
-    clone = os.path.join(run_dir, "clone")
+    (name,) = os.listdir(own)
+    run_dir = os.path.join(own, name)
     with tempfile.TemporaryDirectory(prefix="bench-prove-") as tmp:
         link = os.path.join(os.path.realpath(tmp), "clone")
-        os.symlink(clone, link)
-        graded = tree_of(task, source, link)
+        os.symlink(os.path.join(run_dir, "clone"), link)
+        return run_dir, tree_of(task, source, link)
+
+
+def prove(task, task_file, brief, claims, source, root, out, cap_usd, rehearse):
+    run_dir, graded = graded_clone(task, task_file, source, root, "proof")
+    clone = os.path.join(run_dir, "clone")
     with walls.Walls(run_dir, task) as w:
         claude = runner.stand_in(w) if rehearse else "claude"
         d = runner.Driver(w, cap_usd, 1.0, claude, log=lambda *t: print(*t, flush=True))
