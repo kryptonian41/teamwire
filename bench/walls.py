@@ -122,12 +122,12 @@ def _paths(kind, paths):
     return " ".join("(%s %s)" % (kind, json.dumps(p, ensure_ascii=False)) for p in paths)
 
 
-def profile(run_dir, proxy_port, task=None, home=None, lock_settings=True):
+def profile(run_dir, proxy_port, task=None, home=None, lock_settings=True, read=(), closed=()):
     """The sandbox profile. The last rule that matches an action decides, so the order matters."""
     home = os.path.realpath(home or os.path.expanduser("~"))
     clone, box = os.path.join(run_dir, "clone"), os.path.join(run_dir, "box")
     repo_paths = checkouts(task["repo"]) + cached_clones(task["repo"], task["base"], home) if task else []
-    extra = [os.path.realpath(os.path.expanduser(p)) for p in (task or {}).get("read", [])]
+    extra = [os.path.realpath(os.path.expanduser(p)) for p in list((task or {}).get("read", [])) + list(read)]
     for p in extra:
         for shut in repo_paths + [os.path.join(home, ".teamwire"), os.path.join(home, ".claude")]:
             if inside(p, shut) or inside(shut, p):
@@ -146,6 +146,8 @@ def profile(run_dir, proxy_port, task=None, home=None, lock_settings=True):
         "(deny file-read-data file-write* %s)" % _paths("subpath", old_temp) if old_temp else "",
         "(allow file-read-data %s)" % _paths("subpath", under(TOOLS_READ) + extra),
         "(allow file-write* %s)" % _paths("subpath", under(TOOLS_WRITE)),
+        # file-read-data by name: the rule above names it, and a rule for one action wins over a later one for file-read*.
+        "(deny file-read* file-read-data file-write* %s)" % _paths("subpath", closed) if closed else "",
         "(deny file-read-data %s)" % _paths("literal", under([".cargo/credentials", ".cargo/credentials.toml"])),
         # file-test-existence makes a missing file and a refused one look the same.
         "(deny file-read* file-write* file-test-existence %s)" % _paths("subpath", repo_paths + under([".teamwire", ".claude/projects"])),
@@ -301,16 +303,21 @@ class Proxy(socketserver.ThreadingTCPServer):
 
 
 class Walls:
-    """`with Walls(run_dir, task) as w: w.run([...])`. The network ends when the block does."""
+    """`with Walls(run_dir, task) as w: w.run([...])`. The network ends when the block does.
 
-    def __init__(self, run_dir, task=None):
-        self.run_dir, self.task = os.path.realpath(run_dir), task
+    `read`, `hosts` and `env` open folders, hosts and variables for this run alone, for a program that the walls do
+    not know. `closed` shuts folders that are open to every other run.
+    """
+
+    def __init__(self, run_dir, task=None, read=(), hosts=(), env=None, closed=()):
+        self.run_dir, self.task, self.more = os.path.realpath(run_dir), task, dict(env or {})
+        self.hosts, self.paths = list(HOSTS) + list(hosts), {"read": read, "closed": closed}
 
     def __enter__(self):
         if not os.path.isdir(os.path.join(self.run_dir, "clone")):
             raise WallError("%s holds no clone: make one with clone.py" % self.run_dir)
         self.box = make_box(self.run_dir)
-        hosts = list(HOSTS) + (self.task["hosts"] if self.task else [])
+        hosts = self.hosts + (self.task["hosts"] if self.task else [])
         bad = [h for h in hosts if re.search(r"github|gitlab|bitbucket", h, re.I)]
         if bad:
             raise WallError("the task opens a code host: %s" % ", ".join(bad))
@@ -318,9 +325,9 @@ class Walls:
         port = self.proxy.server_address[1]
         self.profile, self.install_profile = [os.path.join(self.run_dir, n) for n in ("walls.sb", "walls-install.sb")]
         try:
-            _write(self.profile, profile(self.run_dir, port, self.task))
-            _write(self.install_profile, profile(self.run_dir, port, self.task, lock_settings=False))
-            self.env = environment(self.run_dir, port)
+            _write(self.profile, profile(self.run_dir, port, self.task, **self.paths))
+            _write(self.install_profile, profile(self.run_dir, port, self.task, lock_settings=False, **self.paths))
+            self.env = dict(environment(self.run_dir, port), **self.more)
             probe = self.run(["/usr/bin/true"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)
             if probe.returncode != 0:
                 raise WallError("macOS refuses the sandbox profile %s: %s" % (self.profile, probe.stdout.strip()[:300]))

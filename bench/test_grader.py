@@ -22,7 +22,7 @@ class Shop:
         self.base = g.commit(self.repo, {"cart.py": "total = 0\n"})
         self.target = g.commit(self.repo, {"cart.py": "total = 1\n"}, msg="SECRET-7 real")
         self.write("task.json", {"task": "cart", "repo": self.repo, "base": self.base, "target": self.target, "test_files": ["cart.py"],
-                                 "test": "true", "size": "medium"})
+                                 "test": "true", "size": "medium", "setup": "echo \"the setup sees [$OPENROUTER_API_KEY]\""})
         self.write("key.json", {"known_defect": None, "diffs": {"abc12": {"source": "real change", "run_dir": None}}})
 
     def path(self, name):
@@ -57,13 +57,22 @@ class CommandLine(unittest.TestCase):
     LIMITS = {"spent": ("--cap-usd", "5", "--max-minutes", "5"), "half": ("--cap-usd", "5", "--max-minutes", "0.2"),
               "early": ("--cap-usd", "5", "--max-minutes", "0.05"), "emptylimit": ("--cap-usd", "5", "--max-minutes", "0.05")}
 
+    PI = {"pi-good": "good", "pi-empty": "empty", "pi-nothing": "nothing", "pi-refusal": "refusal", "pi-death": "death", "pi-model": "model", "pi-spent": "spent",
+          "pi-key": "key", "pi-keylimit": "keylimit", "pi-keyrefused": "keyrefused"}
+    CALLS.update({"key": ("key",), "keylimit": ("key, then wait",), "keyrefused": ("key, rehearse no login",)})
+    LIMITS["keylimit"] = ("--cap-usd", "5", "--max-minutes", "0.1")
+    CALLER = {"OPENROUTER_API_KEY": "the-callers-own-key"}  # a rehearsal must not pass it on
+
     @classmethod
     def setUpClass(cls):
         d = tempfile.TemporaryDirectory()
         cls.addClassCleanup(d.cleanup)
         cls.shop = Shop(d.name)
         with concurrent.futures.ThreadPoolExecutor(6) as pool:
-            calls = {n: pool.submit(cls.shop.grade, n, *a, **({"limit": cls.LIMITS[n]} if n in cls.LIMITS else {})) for n, a in cls.CALLS.items()}
+            calls = {}
+            for name, (who, call) in dict({n: ("claude", n) for n in cls.CALLS}, **{n: ("pi", c) for n, c in cls.PI.items()}).items():
+                limit = {"limit": cls.LIMITS[call]} if call in cls.LIMITS else {}
+                calls[name] = pool.submit(cls.shop.grade, name, *cls.CALLS[call], who=who, env=cls.CALLER, **limit)
             cls.got = {n: c.result() for n, c in calls.items()}
 
     def check(self, name, code, end, claims, words):
@@ -99,6 +108,52 @@ class CommandLine(unittest.TestCase):
     def test_a_session_at_its_limit_without_a_claim_gave_no_answer(self):
         self.check("early", 1, "no answer", None, "NO ANSWER: it reached its limit (time limit: 0.05 minutes) before it saved a claim")
         self.check("emptylimit", 1, "no answer", None, "before it saved a claim")
+
+    def test_the_second_grader_ends_in_the_same_three_ways(self):
+        self.check("pi-good", 0, "finished", 1, "finished, 1 claim")
+        self.check("pi-empty", 0, "finished", 0, "finished, no serious defect found")
+        self.check("pi-spent", 0, "limit", 1, "reached its limit (spending limit: $400.00 of $5.00), 1 claim")
+        self.check("pi-nothing", 1, "no answer", None, "NO ANSWER: it saved no list")
+        self.check("pi-death", 1, "no answer", None, "NO ANSWER: the session ended with exit code 3")
+        self.check("pi-refusal", 1, "no answer", None, "NO ANSWER: its last message ended with `error`, not with `stop`: I cannot help with that.")
+        self.check("pi-model", 1, "no answer", None, "NO ANSWER: another model answered: claude-opus-4-8")
+
+    def test_both_graders_are_paid_at_list_price(self):
+        self.assertEqual(self.got["good"][3]["usd"], 1.0)  # 250,000 tokens at $4
+        self.assertEqual(self.got["pi-good"][3]["usd"], 2.0)  # at $8; the provider says it charged $0.01
+
+    def test_the_key_is_in_no_file_after_the_session_and_the_output_says_that_it_was(self):
+        for name, end in (("pi-key", "finished"), ("pi-keylimit", "limit")):
+            _, text, saved, result = self.got[name]
+            self.assertEqual((result["end"], saved[0]["result"]), (end, "it prints [key removed]"), text)
+            self.assertIn("the key was in 4 files of the session, and is replaced there: ", text)
+            for file in ("clone/notes.txt", "box/ctl/claims.json", "box/pi/sessions/stand-in.jsonl", "session.log"):
+                self.assertIn(file, text)
+                with open(os.path.join(result["run_dir"], file)) as f:
+                    self.assertIn("[key removed]", f.read())
+            left = subprocess.run(["grep", "-rl", grader.REHEARSAL_KEY, result["run_dir"], self.shop.path(name)], stdout=subprocess.PIPE).stdout
+            self.assertEqual((left, grader.REHEARSAL_KEY in text), (b"", False))
+        self.assertIn("the key was in no file of the session", self.got["pi-good"][1])
+        for words in (self.got["pi-keyrefused"][1], self.got["pi-keyrefused"][3]["ended"]):  # an error of the provider that names the key
+            self.assertIn("Your login has expired, key [key removed]", words)
+
+    def test_only_the_second_grader_gets_a_key_and_no_setup_command_does(self):
+        self.assertEqual(self.got["key"][2][0]["result"], "it prints None")
+        self.assertEqual(self.got["pi-key"][2][0]["title"], "a key of %d letters" % len(grader.REHEARSAL_KEY))  # and not the caller's
+        for name in ("pi-good", "good"):
+            with open(os.path.join(self.got[name][3]["run_dir"], "setup.log")) as f:
+                self.assertEqual(f.read(), "the setup sees []\n")
+        for name, (_, text, _, _) in self.got.items():
+            self.assertNotIn("the-callers-own-key", text, name)
+
+    def test_without_a_key_nothing_starts(self):
+        env = {k: v for k, v in os.environ.items() if k != "OPENROUTER_API_KEY"}
+        p = self.shop.path
+        r = subprocess.run([sys.executable, os.path.join(HERE, "grader.py"), "pi", "--task-file", p("task.json"), "--brief", p("good.md"), "--key", p("key.json"),
+                            "--root", p("never"), "--out", p("never-out"), "--cap-usd", "0", "--max-minutes", "0"], env=env,
+                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)
+        self.assertEqual((r.returncode, os.path.exists(p("never"))), (1, False), r.stdout)
+        self.assertIn("OPENROUTER_API_KEY", r.stdout)
 
     def test_nothing_that_a_stopped_session_started_still_runs(self):
         with open(os.path.join(self.got["spent"][3]["run_dir"], "box", "ctl", "started.txt")) as f:

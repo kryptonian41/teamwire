@@ -3,6 +3,7 @@ import os
 import subprocess
 import tempfile
 import unittest
+from unittest import mock
 
 import walls
 
@@ -45,6 +46,45 @@ class Box(unittest.TestCase):
         subprocess.run(command, shell=True, input=said, universal_newlines=True, check=True)
         self.assertEqual(os.listdir(os.path.join(self.run_dir, "box", "ctl", "turns")), [sid])
         self.assertTrue(os.path.exists(walls.turn_marker(os.path.join(self.run_dir, "box"), sid)))
+
+
+class Opened(unittest.TestCase):
+    """What a caller opens for one program, in the real sandbox and with an invented home folder."""
+
+    def setUp(self):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.d = os.path.realpath(d.name)
+        self.home = os.path.join(self.d, "home")
+        self.run_dir = os.path.join(self.d, "bnaaa111")
+        os.makedirs(os.path.join(self.run_dir, "clone"))
+        for name in (".pi/agent/auth.json", ".pi/agent/mcp-auth.json", ".pi/agent/sessions/other.jsonl", ".pi/agent/cc-cli-logs/a.log",
+                     ".pi/agent/install/releases/1.0.0/pi.js", "Library/Keychains/login.db"):
+            path = os.path.join(self.home, name)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w") as f:
+                f.write("x")
+
+    def readable(self, **opened):
+        """The files of the invented home that a command inside the walls can read."""
+        with mock.patch.dict(os.environ, HOME=self.home), walls.Walls(self.run_dir, **opened) as w:
+            paths = [os.path.join(folder, n) for folder, _, names in os.walk(self.home) for n in names]
+            script = 'for p; do /bin/cat "$p" >/dev/null 2>&1 && echo "$p"; done; true'
+            out = w.run(["/bin/sh", "-c", script, "sh"] + paths, stdout=subprocess.PIPE, universal_newlines=True).stdout
+            return sorted(os.path.relpath(p, self.home) for p in out.splitlines())
+
+    def test_an_opened_folder_opens_nothing_beside_it(self):
+        self.assertEqual(self.readable(), ["Library/Keychains/login.db"])
+        self.assertEqual(self.readable(read=[self.home + "/.pi/agent/install/releases/1.0.0"], closed=[self.home + "/Library/Keychains"]),
+                         [".pi/agent/install/releases/1.0.0/pi.js"])
+
+    def test_a_host_and_a_variable_reach_only_the_run_that_got_them(self):
+        with walls.Walls(self.run_dir, hosts=["openrouter.ai"], env={"SOME_KEY": "k"}) as w:
+            self.assertIn("openrouter.ai", w.proxy.hosts)
+            self.assertEqual(w.run(["/bin/sh", "-c", "echo $SOME_KEY"], stdout=subprocess.PIPE).stdout, b"k\n")
+        with walls.Walls(self.run_dir) as w:
+            self.assertNotIn("openrouter.ai", w.proxy.hosts)
+            self.assertEqual(w.run(["/bin/sh", "-c", "echo $SOME_KEY"], stdout=subprocess.PIPE).stdout, b"\n")
 
 
 if __name__ == "__main__":

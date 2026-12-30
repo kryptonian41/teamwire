@@ -29,26 +29,46 @@ def read_message():
 
 
 def graded_session():
-    """One print session of a grader, in the session format of Claude Code."""
+    """One print session of a grader, in the session format of Claude Code, or of pi when it gets a --session-dir."""
+    pi = "--session-dir" in sys.argv
     arg = lambda name: sys.argv[sys.argv.index(name) + 1]
     text = sys.stdin.read()
     asked = lambda word: "rehearse " + word in text
     listed = re.search(r"\S+/claims\.json", text).group(0)
-    path = os.path.join(os.environ["CLAUDE_CONFIG_DIR"], "projects", "stand-in", arg("--session-id") + ".jsonl")
+    path = (os.path.join(arg("--session-dir"), "stand-in.jsonl") if pi else
+            os.path.join(os.environ["CLAUDE_CONFIG_DIR"], "projects", "stand-in", arg("--session-id") + ".jsonl"))
     os.makedirs(os.path.dirname(path), exist_ok=True)
+    model = "claude-opus-4-8" if asked("other model") else arg("--model").split("openrouter/")[-1]
 
-    def answer(words, stop="end_turn", tokens=250_000, **more):
+    def answer(words, stop="end_turn", tokens=250_000, error=False):
+        said = {"role": "assistant", "model": model, "content": [{"type": "text", "text": words}]}
+        if pi:  # pi has words of its own for the end of a message, and keeps the text of an error apart
+            failed = error or stop == "refusal"
+            said.update(stopReason="error" if failed else {"end_turn": "stop", "tool_use": "toolUse"}[stop], errorMessage=words if failed else None,
+                        content=[] if failed else said["content"],
+                        usage={"input": tokens, "output": 0, "cacheRead": 0, "cacheWrite": 0, "cost": {"total": 0.01}})
+            line = {"type": "message", "message": said}
+        else:
+            said.update(id="m-%d" % time.time_ns(), stop_reason=stop, usage={"input_tokens": tokens, "output_tokens": 0})
+            line = {"type": "assistant", "sessionId": arg("--session-id"), "isApiErrorMessage": error, "message": said}
         with open(path, "a") as f:
-            f.write(json.dumps(dict({"type": "assistant", "sessionId": arg("--session-id"), "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime()),
-                                     "message": {"id": "m-%d" % time.time_ns(), "model": "claude-opus-4-8" if asked("other model") else arg("--model"), "role": "assistant", "stop_reason": stop,
-                                                 "content": [{"type": "text", "text": words}], "usage": {"input_tokens": tokens, "output_tokens": 0}}}, **more)) + "\n")
+            f.write(json.dumps(dict(line, timestamp=time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime()))) + "\n")
 
     def save(claims):
         with open(listed, "w") as f:
             f.write(claims if isinstance(claims, str) else json.dumps(claims))
 
     claim = lambda n: {"diff": "x", "file": "cart.py", "line": n, "title": "defect %d" % n, "fails_when": "the cart is empty", "result": "it stops", "checked": "ran"}
-    if asked("empty"):
+    if asked("key"):  # a real session can run `env`, and what it prints is in its session file
+        key = str(os.environ.get("OPENROUTER_API_KEY"))
+        answer("I see the key %s." % key, "tool_use", 0)
+        print("the key is", key, flush=True)
+        with open("notes.txt", "w") as f:
+            f.write(key + "\n")
+        save([dict(claim(1), title="a key of %d letters" % len(key), result="it prints %s" % key)])
+        if asked("key, then wait"):
+            time.sleep(300)
+    elif asked("empty"):
         save([])
     elif not asked("nothing saved"):
         save([claim(1)])
@@ -71,7 +91,7 @@ def graded_session():
     if asked("refusal"):
         answer("I cannot help with that.", "refusal")
     elif asked("no login"):
-        answer("Your login has expired", "stop_sequence", 0, isApiErrorMessage=True)
+        answer("Your login has expired" + (", key " + key if asked("key") else ""), "stop_sequence", 0, error=True)
         sys.exit(1)
     else:
         answer("I am done.")

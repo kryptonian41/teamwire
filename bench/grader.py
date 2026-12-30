@@ -3,11 +3,16 @@
 
   grader.py claude --task-file <task.json> --brief <brief.md> --key <key.json> --diff <id> \\
       --root ~/bench-runs --out <folder> --cap-usd 5 --max-minutes 60
+  OPENROUTER_API_KEY="$(pi auth print-bearer-token --provider openrouter --min-expiry 1h)" grader.py pi (the same flags)
 
 The key and the ids come from pack.py. A key with one diff needs no --diff. A fresh session gets a clone whose
 newest commit is the graded change, with neutral words. It reads the code, runs what it needs, and saves a
 JSON list of claims. It works inside the walls, with no setting, rule, skill, extension or MCP server of the user
-or of the repository.
+or of the repository. Both graders get the same words and the same four tools: read, write, edit and shell.
+
+pi's session has OPENROUTER_API_KEY in its environment, and could print it. After the session this script replaces the
+key in every file of the run that the session wrote, and says so. It never prints the key. The setup command and
+the other grader do not get it.
 
 The session ends in one of three ways, and <out>/<grader>-<id>.result.json says which:
 
@@ -24,6 +29,7 @@ import argparse
 import json
 import os
 import signal
+import stat
 import subprocess
 import sys
 import time
@@ -58,6 +64,7 @@ Save your claims as one JSON list in the file {claims}, at most {most} of them, 
 
 MOST = 6
 POLL_S = 2
+KEY, REHEARSAL_KEY, KEY_REMOVED = "OPENROUTER_API_KEY", "rehearsal-key-0000", "[key removed]"
 TOLD = ("file", "title", "fails_when", "result")  # what a failing test can be written from
 
 
@@ -67,6 +74,11 @@ class Claude:
 
     def __init__(self, w):
         self.w, self.sid = w, str(uuid.uuid4())
+
+    @staticmethod
+    def opening(run_dir, key):
+        """What the walls open for this grader beyond what every run has."""
+        return {}
 
     def command(self, program=None):
         return [program or "claude", "-p", "--safe-mode", "--strict-mcp-config", "--tools", "Bash,Read,Edit,Write", "--permission-mode", "bypassPermissions",
@@ -88,7 +100,46 @@ class Claude:
         return found
 
 
-GRADERS = {g.name: g for g in (Claude,)}
+class Pi:
+    """pi in print mode, with a config folder of its own in the box and every part from outside its program off."""
+    name, model, effort, finished = "pi", "openai/gpt-6.3-astra", walls.EFFORT, "stop"
+    HOME = os.path.expanduser("~/.pi/agent/install")
+
+    def __init__(self, w):
+        self.w, self.sessions = w, os.path.join(w.box, "pi", "sessions")
+
+    @classmethod
+    def release(cls):
+        """The folder of the installed version. The rest of ~/.pi/agent holds logins and other sessions, and stays closed."""
+        with open(os.path.join(cls.HOME, "current-version")) as f:
+            return os.path.join(cls.HOME, "releases", f.read().strip())
+
+    @classmethod
+    def opening(cls, run_dir, key):
+        return {"read": [cls.release()], "hosts": ["openrouter.ai"], "closed": [os.path.expanduser("~/Library/Keychains")],  # Claude's login is no part of it
+                "env": {KEY: key, "PI_CODING_AGENT_DIR": os.path.join(run_dir, "box", "pi"), "PI_OFFLINE": "1"}}
+
+    def command(self, program=None):
+        return [program or os.path.join(self.release(), "node_modules", ".bin", "pi"), "-p", "--no-extensions", "--no-mcp", "--no-skills", "--no-prompt-templates",
+                "--no-themes", "--no-context-files", "--no-approve", "--tools", "read,bash,edit,write", "--session-dir", self.sessions,
+                "--model", "openrouter/" + self.model, "--thinking", self.effort]
+
+    def paths(self):
+        return sorted(os.path.join(d, n) for d, _, names in os.walk(self.sessions) for n in names if n.endswith(".jsonl"))
+
+    def price(self, prices):
+        return cost.price_pi(self.paths(), prices, at_list=True)
+
+    def last(self):
+        found = None
+        for path in self.paths():
+            for m in (o.get("message") or {} for o in records(path)):
+                if m.get("role") == "assistant":
+                    found = m.get("stopReason"), m.get("errorMessage") or text_of(m)
+        return found
+
+
+GRADERS = {g.name: g for g in (Claude, Pi)}
 
 
 def records(path):
@@ -121,6 +172,26 @@ def read_list(path):
         if missing:
             return None, "claim %d of its list does not say: %s" % (n, ", ".join(missing))
     return claims, None
+
+
+def remove_key(key, folder, since):
+    """Replace the key in every file below `folder` that changed after `since`. Returns their names, and those that cannot be read."""
+    found, closed = [], []
+    for d, _, names in os.walk(folder):
+        for path in (os.path.join(d, n) for n in names):
+            try:
+                about = os.lstat(path)
+                if not stat.S_ISREG(about.st_mode) or about.st_ctime < since:
+                    continue
+                with open(path, "rb") as f:
+                    data = f.read()
+                if key.encode() in data:
+                    with open(path, "wb") as f:
+                        f.write(data.replace(key.encode(), KEY_REMOVED.encode()))
+                    found.append(os.path.relpath(path, folder))
+            except OSError:
+                closed.append(os.path.relpath(path, folder))
+    return sorted(found), sorted(closed)
 
 
 def ending(limit, code, last, normal, claims, wrong, others=()):
@@ -197,13 +268,22 @@ def watch(g, session, claims_file, cap_usd, max_minutes, prices):
     return limit, session.wait(), saved
 
 
-def grade(who, task, task_file, brief, diff, source, root, cap_usd, max_minutes, rehearse):
+def tell_key(found, closed):
+    if found:
+        print("the key was in %d files of the session, and is replaced there: %s" % (len(found), ", ".join(found)))
+    else:
+        print("the key was in no file of the session")
+    if closed:
+        print("WARNING: these files could not be searched for the key: %s" % ", ".join(closed))
+
+
+def grade(who, task, task_file, brief, diff, source, root, cap_usd, max_minutes, rehearse, key):
     """(result, claims or None) of one session"""
     run_dir, _ = prove.graded_clone(task, task_file, source, root, "grader")
     clone, begin = os.path.join(run_dir, "clone"), time.time()
     awake = subprocess.Popen(["/usr/bin/caffeinate", "-ims", "-w", str(os.getpid())])  # the Mac must not sleep now
     try:
-        with walls.Walls(run_dir, task) as w:
+        with walls.Walls(run_dir, task, **GRADERS[who].opening(run_dir, key)) as w:
             g, claims_file, prices = GRADERS[who](w), os.path.join(w.box, "ctl", "claims.json"), common.load_prices()
             setup = "Its dependencies were installed before the change, with `%s`." % task["setup"] if task["setup"] else ""
             with open(os.path.join(run_dir, "prompt.md"), "w") as f:
@@ -212,7 +292,13 @@ def grade(who, task, task_file, brief, diff, source, root, cap_usd, max_minutes,
                 session = subprocess.Popen(w.command(g.command(runner.stand_in(w) if rehearse else None)), cwd=clone, env=w.env, stdin=f, stdout=log,
                                            stderr=subprocess.STDOUT, start_new_session=True)
                 print("the session runs in %s" % run_dir, flush=True)
-                limit, code, saved = watch(g, session, claims_file, cap_usd, max_minutes, prices)
+                try:
+                    limit, code, saved = watch(g, session, claims_file, cap_usd, max_minutes, prices)
+                finally:
+                    if key:  # before anything of the session is read, printed or copied
+                        tell_key(*remove_key(key, run_dir, begin - 1))
+            if key:
+                saved = json.loads(json.dumps(saved).replace(key, KEY_REMOVED))
             claims, wrong = (saved, None) if limit else read_list(claims_file)
             priced = g.price(prices)
             others = sorted({m.split(":long")[0] for m in priced["by_model"]} - {g.model})
@@ -245,6 +331,10 @@ def main(argv=None):
     ap.add_argument("--max-minutes", type=float, required=True, help="the session is stopped after this time")
     ap.add_argument("--rehearse", action="store_true", help="start a stand-in for the grader, which costs nothing")
     a = ap.parse_args(argv)
+    key = os.environ.pop(KEY, "")  # out of the environment, so that no setup command and no other program gets it
+    key = (REHEARSAL_KEY if a.rehearse else key) if a.grader == Pi.name else ""
+    if a.grader == Pi.name and not key:
+        raise SystemExit("error: %s is not set. The first lines of --help show the call that sets it" % KEY)
     with open(a.key) as f:
         diffs = json.load(f)["diffs"]
     diff = a.diff or (list(diffs)[0] if len(diffs) == 1 else None)
@@ -264,7 +354,7 @@ def main(argv=None):
         before = old["usd_all_tries"]
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))  # so that the session is stopped too
     result, claims = grade(a.grader, task, a.task_file, brief, diff, diffs[diff], os.path.realpath(os.path.expanduser(a.root)), a.cap_usd,
-                           a.max_minutes, a.rehearse)
+                           a.max_minutes, a.rehearse, key)
     result["usd_all_tries"] = round(result["usd"] + before, 4)
     os.makedirs(out, exist_ok=True)
     for name, value in ((stem + ".json", claims), (stem + ".result.json", result)):
